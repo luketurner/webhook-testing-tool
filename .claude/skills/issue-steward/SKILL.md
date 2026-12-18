@@ -57,7 +57,7 @@ Investigate the codebase before you write anything: read the code the issue touc
 2. Implement the plan. Follow `CLAUDE.md`: bun only, no `any`, `claude: ` commit prefix, update `src/docs`.
 3. Add or update spec files. Run `bun run format`, `bun run compile`, and the relevant `bun test <files>`; fix failures. Run the full `bun test` once before you push.
 4. Run the functional tests from the plan and collect evidence by following the `functional-testing` skill. Spec files don't replace this.
-5. Push the branch and open a PR against `main`. The body has: summary, "Fixes #<n>", the approved plan (or a link to that comment), what changed vs the plan, the spec tests added, and a **Functional testing evidence** section with the screenshots and request/response transcripts. Then add `luketurner` as assignee and request their review, as separate calls (best effort).
+5. Push the branch and open a PR against `main`. The body has: summary, "Fixes #<n>", the approved plan (or a link to that comment), what changed vs the plan, the spec tests added, and a **Functional testing evidence** section with the screenshots and request/response transcripts. Then add `luketurner` as assignee (best effort). Don't request a review: the PR is authored by Luke's account, and GitHub refuses that.
 6. **Unsubscribe from the new PR right away** (`unsubscribe_pr_activity`) so the PR shepherd run that the new PR starts can own review, fixes and merge. Don't address review comments yourself.
 7. Comment on the issue with `<!-- claude-agent:pr -->` and the PR link.
 

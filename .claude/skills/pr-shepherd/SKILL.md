@@ -67,7 +67,7 @@ Post a short PR comment: rounds run, what was fixed, why it didn't need human re
 ## 3b. Hand off to Luke
 
 1. Add the label `needs-human-review` (create it first if missing: `gh api -X POST repos/luketurner/webhook-testing-tool/labels -f name=needs-human-review -f color=d93f0b`).
-2. Request Luke's review (`gh api -X POST .../pulls/<n>/requested_reviewers -f 'reviewers[]=luketurner'`, best effort).
+2. Assign the PR to `luketurner` (`gh api -X POST repos/luketurner/webhook-testing-tool/issues/<n>/assignees -f 'assignees[]=luketurner'`). Don't request a review: PRs authored by Luke's account can't request his review.
 3. Post one PR comment: why it needs a human, what's unresolved, what you recommend.
 4. Notify Luke: say the same in this thread (it shows up as waiting on him), and send a push notification if a notification tool is available.
 5. End the turn and stay subscribed.
