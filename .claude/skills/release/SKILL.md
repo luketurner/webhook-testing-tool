@@ -94,12 +94,12 @@ Wait for the PR's checks (end the turn; CI events wake you). Then:
 
 1. If any check other than `claude-review` failed, don't merge. Hand off to Luke (step 6). (`claude-review` fails until the PR has the `claude-approved` label; the shepherd skips release PRs, so this skill adds the label itself.)
 2. Confirm the PR is mergeable and its branch still contains the current `origin/main` (if `main` moved, rebuild the release commit on the new `main`, re-check step 2 for new commits, and push again).
-3. **Tag first**, on the PR's head commit, so the publish workflow finds the tag when the merge lands on `main`:
+3. Add the `claude-approved` label (`gh api -X POST repos/luketurner/webhook-testing-tool/issues/<n>/labels -f 'labels[]=claude-approved'`) and wait for the `claude-review` check on the head commit to pass (end the turn; the CI event wakes you). If the head commit changed meanwhile (for example you rebuilt the release commit), the label was dropped: go back to step 2.
+4. **Tag the final head**, the PR head commit that just passed `claude-review` and will be merged, so the publish workflow finds the tag when the merge lands on `main`:
    ```sh
    gh api -X POST repos/luketurner/webhook-testing-tool/git/refs -f ref=refs/tags/v<x.y.z> -f sha=<PR head sha>
    ```
-4. Add the `claude-approved` label (`gh api -X POST repos/luketurner/webhook-testing-tool/issues/<n>/labels -f 'labels[]=claude-approved'`) and wait for the `claude-review` check on the head commit to pass (end the turn; the CI event wakes you).
-5. Merge with a **merge commit** (not squash or rebase), so the tagged commit is part of `main`:
+5. Merge with a **merge commit** (not squash or rebase), so the tagged commit is part of `main`, pinning the same sha:
    ```sh
    gh api -X PUT repos/luketurner/webhook-testing-tool/pulls/<n>/merge -f merge_method=merge -f sha=<PR head sha>
    ```

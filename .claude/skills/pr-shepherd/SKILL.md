@@ -70,7 +70,7 @@ Run the full `bun test` on the head commit. Confirm `mergeable` is true and that
    ```sh
    gh api -X POST repos/luketurner/webhook-testing-tool/issues/<n>/labels -f 'labels[]=claude-approved'
    ```
-2. Wait for the `claude-review` check on the head commit to pass (end the turn; the CI event wakes you). If the head commit changed meanwhile, the label was dropped: go back to step 1 for the new commits.
+2. Wait for the `claude-review` check on the head commit to pass (end the turn; the CI event wakes you). If the head commit changed meanwhile, the label was dropped: go back to the review loop (section 1) for the new commits, then return to 3a.
 3. Merge, pinning the reviewed commit so a late push can't slip in:
    ```sh
    gh api -X PUT repos/luketurner/webhook-testing-tool/pulls/<n>/merge -f merge_method=squash -f sha=<reviewed head sha>

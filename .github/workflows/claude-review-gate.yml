@@ -3,42 +3,66 @@
 # shepherd is still reviewing it.
 #
 # The `claude-review` check passes only while the PR carries the
-# `claude-approved` label. Any new push removes the label, so approval
-# always refers to the latest commit. Mark `claude-review` as a required
-# status check in the "Main Protection" ruleset for this to take effect.
+# `claude-approved` label. A push (or reopening the PR) removes the label
+# and fails the check, so approval always refers to the latest commit.
+# Mark `claude-review` as a required status check in the "Main Protection"
+# ruleset for this to take effect.
+#
+# Runs on `pull_request_target`, so the workflow definition always comes from
+# the base branch: a PR can't edit this file to make its own check pass.
+# It never checks out or runs PR code. Decisions are made from the PR's live
+# state (labels, head SHA) read through the API, and runs for one PR are
+# serialized, so out-of-order or racing events can't pass a stale commit.
 #
 # Who adds the label: the PR shepherd, right before it merges; the release
 # skill, for release PRs; or Luke by hand, to merge a handed-off PR himself.
 name: claude-review-gate
 run-name: "Claude review gate: #${{ github.event.pull_request.number }}"
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
 permissions: {}
+concurrency:
+  group: claude-review-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
 jobs:
   claude-review:
     name: claude-review
     runs-on: ubuntu-latest
     permissions:
       issues: write
-      pull-requests: write
+      pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       PR: ${{ github.event.pull_request.number }}
       ACTION: ${{ github.event.action }}
-      APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'claude-approved') }}
+      EVENT_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
-      - name: Drop stale approval after new commits
-        if: github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'claude-approved')
-        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/claude-approved"
-      - name: Require approval of the head commit
+      - name: Drop approval when the head commit may have changed
+        if: github.event.action == 'synchronize' || github.event.action == 'reopened'
         run: |
-          if [ "$ACTION" = "synchronize" ]; then
-            echo "::error::New commits were pushed; the PR needs a fresh review (label claude-approved)."
+          # A 404 means the label wasn't present, which is fine. Any other
+          # failure must fail the job so a surviving label can't pass later.
+          if ! out=$(gh api -X DELETE "repos/$REPO/issues/$PR/labels/claude-approved" 2>&1); then
+            case "$out" in
+              *"HTTP 404"*|*"Label does not exist"*) ;;
+              *) echo "::error::Could not remove the claude-approved label: $out"; exit 1 ;;
+            esac
+          fi
+          echo "::error::The PR was updated or reopened; it needs a fresh review (label claude-approved)."
+          exit 1
+      - name: Require approval of the head commit
+        if: github.event.action != 'synchronize' && github.event.action != 'reopened'
+        run: |
+          live=$(gh api "repos/$REPO/pulls/$PR" --jq '[.head.sha, ([.labels[].name] | index("claude-approved") != null)] | @tsv')
+          live_sha=$(printf '%s' "$live" | cut -f1)
+          approved=$(printf '%s' "$live" | cut -f2)
+          if [ "$live_sha" != "$EVENT_SHA" ]; then
+            echo "::error::The head commit changed since this event ($EVENT_SHA -> $live_sha); a newer run decides."
             exit 1
           fi
-          if [ "$APPROVED" != "true" ]; then
+          if [ "$approved" != "true" ]; then
             echo "::error::Waiting for the PR shepherd's review. Merge is allowed once the PR has the claude-approved label."
             exit 1
           fi
