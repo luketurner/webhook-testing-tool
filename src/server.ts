@@ -37,6 +37,14 @@ import { startTcpServer } from "./tcp-server";
 import { acmeManager } from "@/acme-manager";
 import { assertGeneratedSelfSignedCert } from "./util/generate-cert";
 
+for (const name of ["WTT_WEBHOOK_H2_PORT", "WTT_PUBLIC_WEBHOOK_H2_PORT"]) {
+  if (process.env[name]) {
+    console.warn(
+      `${name} is ignored: the separate HTTP/2 port was removed; HTTP/2 is served on WTT_WEBHOOK_SSL_PORT.`,
+    );
+  }
+}
+
 console.log(`Using database: ${DB_FILE}`);
 await migrateDb();
 

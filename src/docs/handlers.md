@@ -130,7 +130,7 @@ This is useful for testing client behavior with:
 - Incomplete responses
 - Custom protocols over HTTP connections
 
-**Note:** `resp.socket` only works over HTTP/1.1. Raw bytes would corrupt HTTP/2's binary framing, so a request served over [HTTP/2](./http2.md) has its stream reset instead.
+**Note:** `resp.socket` only works over HTTP/1.1. When [HTTP/2](./http2.md) is enabled, it is served on the same HTTPS port, and clients that offer h2 (curl's default over https, browsers) will negotiate it, so force HTTP/1.1 (e.g. `curl --http1.1`). Raw bytes would corrupt HTTP/2's binary framing, so a request served over [HTTP/2](./http2.md) has its stream reset instead.
 
 ### Context Object (`ctx`)
 

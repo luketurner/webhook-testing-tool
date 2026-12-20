@@ -58,7 +58,7 @@ Individual DATA, WINDOW_UPDATE, PRIORITY, PING, and GOAWAY frames are **not** re
 
 Four differences show up on HTTP/2:
 
-- **`resp.socket` does nothing.** Raw socket writes would corrupt HTTP/2's binary framing, so a handler that sets `resp.socket` resets the stream with an internal error instead. Protocol breakers only work over HTTP/1.1.
+- **`resp.socket` does nothing.** Raw socket writes would corrupt HTTP/2's binary framing, so a handler that sets `resp.socket` resets the stream with an internal error instead. Protocol breakers only work over HTTP/1.1. Because HTTP/2 shares the HTTPS port, clients that offer h2 (curl's default over https, browsers) negotiate h2 there, so force HTTP/1.1 when testing raw socket responses, e.g. `curl --http1.1`.
 - **Aborting closes the stream, not the connection.** Throwing `AbortSocketError` cancels the stream. The request is still recorded, with no response.
 - **Connection-specific response headers are stripped.** HTTP/2 forbids `connection`, `keep-alive`, `transfer-encoding`, `upgrade`, and `proxy-connection`. If a handler sets one, `wtt` removes it before responding.
 - **Response header names arrive lowercased,** and there is no status reason phrase to set.

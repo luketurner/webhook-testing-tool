@@ -185,8 +185,16 @@ function listenTls(
   port: number,
   label: string,
 ): Promise<void> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    // AIDEV-NOTE: Bind errors (e.g. EADDRINUSE) are emitted asynchronously as
+    // 'error' events, so they must reject here for callers' fallbacks to run.
+    const onError = (err: Error) => {
+      server.close();
+      reject(err);
+    };
+    server.once("error", onError);
     server.listen(port, () => {
+      server.off("error", onError);
       console.log(`${label} listening on port ${port}`);
       resolve();
     });

@@ -5,11 +5,14 @@ import http2 from "node:http2";
 import tls from "tls";
 import { getAllRequestEvents } from "@/request-events/model";
 import { createHandler } from "@/handlers/model";
-import { TEST_SSL_PORT } from "@/test-config";
+import { readFileSync } from "fs";
+import { TEST_CERT_PATH, TEST_SSL_PORT } from "@/test-config";
 import { randomUUID } from "@/util/uuid";
 
 // AIDEV-NOTE: test-setup.ts starts the webhook server with SSL and HTTP/2 both
 // enabled, so TEST_SSL_PORT is the combined HTTP/1.1 + HTTP/2 TLS listener.
+
+const TEST_CA = readFileSync(TEST_CERT_PATH);
 
 interface Result {
   status: number;
@@ -26,7 +29,8 @@ function h1Request(path: string): Promise<Result> {
       host: "localhost",
       port: TEST_SSL_PORT,
       path,
-      rejectUnauthorized: false,
+      ca: TEST_CA,
+      servername: "localhost",
       // A fresh connection per request so ALPN is negotiated each time.
       agent: false,
       ALPNProtocols: ["http/1.1"],
@@ -43,7 +47,8 @@ function h1Request(path: string): Promise<Result> {
 
 async function h2Request(path: string): Promise<Result> {
   const client = http2.connect(`https://localhost:${TEST_SSL_PORT}`, {
-    rejectUnauthorized: false,
+    ca: TEST_CA,
+    servername: "localhost",
   });
   try {
     return await new Promise<Result>((resolve, reject) => {
@@ -68,7 +73,8 @@ function rawTlsRequest(path: string, alpn?: string[]): Promise<string> {
       {
         host: "localhost",
         port: TEST_SSL_PORT,
-        rejectUnauthorized: false,
+        ca: TEST_CA,
+        servername: "localhost",
         ALPNProtocols: alpn,
       },
       () => {
