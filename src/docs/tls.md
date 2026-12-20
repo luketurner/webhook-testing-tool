@@ -62,7 +62,7 @@ Let's Encrypt always validates `http-01` by connecting to port 80 of your domain
 
 `wtt` treats a certificate as valid while it has more than 30 days to run. It checks 60 seconds after startup and every 24 hours thereafter, and requests a replacement when the certificate falls inside that window.
 
-When a renewal succeeds the new certificate takes effect immediately: `wtt` reloads it on every live TLS listener in place. Bun has no `setSecureContext`, so each listener is re-created and re-listened on its existing port — no restart is required.
+When a renewal succeeds the new certificate takes effect immediately: `wtt` swaps it onto every live TLS listener in place, without closing the port or restarting. New connections get the renewed certificate; connections that are already open are not affected.
 
 The renewal check runs whenever ACME is enabled and at least one TLS listener is on (`WTT_WEBHOOK_SSL_ENABLED` or `WTT_WEBHOOK_H2_ENABLED`), so an HTTP/2-only deployment is renewed too.
 

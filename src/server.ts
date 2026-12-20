@@ -31,8 +31,8 @@ import {
 } from "@/config";
 import { startDashboardServer } from "./dashboard/server";
 import { migrateDb } from "./db";
-import { startWebhookServer, restartHttpsServer } from "./webhook-server";
-import { restartHttp2Server } from "./webhook-server/http2/server";
+import { startWebhookServer } from "./webhook-server";
+import { rotateTlsCertificate } from "./webhook-server/rotate-tls-certificate";
 import { initializeAdminUser } from "./auth/init-user";
 import { startTcpServer } from "./tcp-server";
 import { acmeManager } from "@/acme-manager";
@@ -75,59 +75,53 @@ const webhookServer = await startWebhookServer({
 if (ACME_ENABLED && (WEBHOOK_SSL_ENABLED || WEBHOOK_H2_ENABLED)) {
   console.log("Starting ACME certificate renewal scheduler");
 
+  // Renew the ACME certificate if it is close to expiry, then swap the renewed
+  // certificate onto each live TLS listener in place.
+  const renewAndRotate = async () => {
+    console.log("Checking ACME certificate for renewal");
+    const renewed = await acmeManager.renewIfNeeded();
+    if (!renewed) {
+      console.log("Certificate renewal not needed yet");
+      return;
+    }
+
+    console.log("Certificate renewed successfully. Rotating TLS listeners...");
+
+    // renewIfNeeded() has already written the new certificate to disk;
+    // this load returns it without another ACME round-trip.
+    const certInfo = await acmeManager.obtainCertificate();
+    const credentials = {
+      key: certInfo.privateKey,
+      cert: certInfo.certificate,
+    };
+
+    if (webhookServer.httpsServer) {
+      rotateTlsCertificate(webhookServer.httpsServer, credentials);
+      console.log("HTTPS listener: certificate rotated in place");
+    }
+
+    if (webhookServer.http2Server) {
+      rotateTlsCertificate(webhookServer.http2Server, credentials);
+      console.log("HTTP/2 listener: certificate rotated in place");
+    }
+  };
+
   // Check for certificate renewal every 24 hours
-  const renewalInterval = setInterval(
+  setInterval(
     async () => {
       try {
-        console.log("Checking ACME certificate for renewal");
-        const renewed = await acmeManager.renewIfNeeded();
-
-        if (renewed) {
-          console.log(
-            "Certificate renewed successfully. Reloading TLS listeners...",
-          );
-
-          // renewIfNeeded() has already written the new certificate to disk;
-          // this load returns it without another ACME round-trip.
-          const certInfo = await acmeManager.obtainCertificate();
-
-          // Rotate the certificate on each live TLS listener. Bun lacks
-          // tls.Server#setSecureContext, so each listener is re-created and
-          // re-listened on its existing port rather than left closed.
-          if (webhookServer.httpsServer) {
-            webhookServer.httpsServer = await restartHttpsServer(
-              webhookServer.httpsServer,
-              WEBHOOK_SSL_PORT,
-              { key: certInfo.privateKey, cert: certInfo.certificate },
-            );
-            console.log("HTTPS listener restarted with renewed certificate");
-          }
-
-          if (webhookServer.http2Server) {
-            webhookServer.http2Server = await restartHttp2Server(
-              webhookServer.http2Server,
-              {
-                port: WEBHOOK_H2_PORT,
-                certPath: SSL_CERT_PATH,
-                keyPath: SSL_KEY_PATH,
-              },
-            );
-            console.log("HTTP/2 listener restarted with renewed certificate");
-          }
-        } else {
-          console.log("Certificate renewal not needed yet");
-        }
+        await renewAndRotate();
       } catch (error) {
         console.error("Certificate renewal check failed:", error);
       }
     },
     24 * 60 * 60 * 1000,
-  ); // 24 hours
+  );
 
-  // Also check immediately on startup
+  // Also check shortly after startup
   setTimeout(async () => {
     try {
-      await acmeManager.renewIfNeeded();
+      await renewAndRotate();
     } catch (error) {
       console.error("Initial certificate renewal check failed:", error);
     }
