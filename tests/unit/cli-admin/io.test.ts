@@ -28,7 +28,7 @@ describe("I/O Utilities", () => {
   // Note: promptPassword and promptConfirm are difficult to unit test
   // as they require actual terminal input. These will be tested via
   // integration tests and manual testing.
-  test.todo("T012: promptPassword masks password input");
-  test.todo("T012: promptConfirm returns true for 'y' or 'yes'");
-  test.todo("T012: promptConfirm returns false for other inputs");
+  test.todo("T012: promptPassword masks password input", () => {});
+  test.todo("T012: promptConfirm returns true for 'y' or 'yes'", () => {});
+  test.todo("T012: promptConfirm returns false for other inputs", () => {});
 });

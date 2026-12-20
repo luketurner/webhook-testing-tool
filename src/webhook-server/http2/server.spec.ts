@@ -269,11 +269,21 @@ describe("HTTP/2 abort and raw-socket handling", () => {
       order: 0,
     });
 
-    // Same as above: the reset arrives before any HEADERS frame, so the client
-    // observes a clean 'end' with no `:status` rather than an error.
-    const result = await h2Request("/h2-raw");
-    expect(result.status).toBe(0);
-    expect(result.body).toBe("");
+    // AIDEV-NOTE: The server resets with NGHTTP2_INTERNAL_ERROR before any
+    // HEADERS frame. Bun <= 1.4 ends the client stream cleanly with no `:status`;
+    // Bun 1.5+ (like Node) rejects with ERR_HTTP2_STREAM_ERROR for any reset
+    // code other than CANCEL. Accept either: no response status is received.
+    const outcome = await h2Request("/h2-raw").then(
+      (result) => ({ result, error: null }),
+      (error: unknown) => ({ result: null, error }),
+    );
+    if (outcome.result) {
+      expect(outcome.result.status).toBe(0);
+      expect(outcome.result.body).toBe("");
+    } else {
+      expect(outcome.error).toMatchObject({ code: "ERR_HTTP2_STREAM_ERROR" });
+      expect(String(outcome.error)).toContain("NGHTTP2_INTERNAL_ERROR");
+    }
 
     await new Promise((r) => setTimeout(r, 100));
 
