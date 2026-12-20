@@ -14,7 +14,8 @@
     "compile": "tsc",
     "build:tailwind": "tailwindcss -m -i ./src/dashboard/index.css -o ./src/dashboard/index.compiled.css",
     "build": "bun run build:tailwind && bakery build",
-    "bakery": "bakery"
+    "bakery": "bakery",
+    "check:bun-version": "bun run scripts/check-bun-version.ts"
   },
   "author": "Luke Turner",
   "license": "MIT",
@@ -44,7 +45,7 @@
     "@tanstack/react-virtual": "^3.14.9",
     "@types/basic-auth": "^1.1.8",
     "@types/body-parser": "^1.19.6",
-    "@types/bun": "^1.2.13",
+    "@types/bun": "~1.5.0",
     "@types/express": "^5.0.3",
     "@types/luxon": "^3.6.2",
     "@types/marked": "^6.0.0",
