@@ -1,0 +1,45 @@
+# Blocks merging until the PR shepherd (or Luke) has approved the PR's
+# current head commit, so another session can't merge a PR while the
+# shepherd is still reviewing it.
+#
+# The `claude-review` check passes only while the PR carries the
+# `claude-approved` label. Any new push removes the label, so approval
+# always refers to the latest commit. Mark `claude-review` as a required
+# status check in the "Main Protection" ruleset for this to take effect.
+#
+# Who adds the label: the PR shepherd, right before it merges; the release
+# skill, for release PRs; or Luke by hand, to merge a handed-off PR himself.
+name: claude-review-gate
+run-name: "Claude review gate: #${{ github.event.pull_request.number }}"
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
+permissions: {}
+jobs:
+  claude-review:
+    name: claude-review
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      ACTION: ${{ github.event.action }}
+      APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'claude-approved') }}
+    steps:
+      - name: Drop stale approval after new commits
+        if: github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'claude-approved')
+        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/claude-approved"
+      - name: Require approval of the head commit
+        run: |
+          if [ "$ACTION" = "synchronize" ]; then
+            echo "::error::New commits were pushed; the PR needs a fresh review (label claude-approved)."
+            exit 1
+          fi
+          if [ "$APPROVED" != "true" ]; then
+            echo "::error::Waiting for the PR shepherd's review. Merge is allowed once the PR has the claude-approved label."
+            exit 1
+          fi
+          echo "Approved: PR has the claude-approved label."

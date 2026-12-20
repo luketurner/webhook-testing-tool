@@ -92,19 +92,20 @@ The `Main Protection` ruleset requires a PR to change `main`.
 
 Wait for the PR's checks (end the turn; CI events wake you). Then:
 
-1. If any check failed, don't merge. Hand off to Luke (step 6).
+1. If any check other than `claude-review` failed, don't merge. Hand off to Luke (step 6). (`claude-review` fails until the PR has the `claude-approved` label; the shepherd skips release PRs, so this skill adds the label itself.)
 2. Confirm the PR is mergeable and its branch still contains the current `origin/main` (if `main` moved, rebuild the release commit on the new `main`, re-check step 2 for new commits, and push again).
 3. **Tag first**, on the PR's head commit, so the publish workflow finds the tag when the merge lands on `main`:
    ```sh
    gh api -X POST repos/luketurner/webhook-testing-tool/git/refs -f ref=refs/tags/v<x.y.z> -f sha=<PR head sha>
    ```
-4. Merge with a **merge commit** (not squash or rebase), so the tagged commit is part of `main`:
+4. Add the `claude-approved` label (`gh api -X POST repos/luketurner/webhook-testing-tool/issues/<n>/labels -f 'labels[]=claude-approved'`) and wait for the `claude-review` check on the head commit to pass (end the turn; the CI event wakes you).
+5. Merge with a **merge commit** (not squash or rebase), so the tagged commit is part of `main`:
    ```sh
-   gh api -X PUT repos/luketurner/webhook-testing-tool/pulls/<n>/merge -f merge_method=merge
+   gh api -X PUT repos/luketurner/webhook-testing-tool/pulls/<n>/merge -f merge_method=merge -f sha=<PR head sha>
    ```
    If the merge fails, delete the tag (`gh api -X DELETE repos/luketurner/webhook-testing-tool/git/refs/tags/v<x.y.z>`) and hand off.
-5. Watch the `publish-release` run for the merge commit (`gh api 'repos/luketurner/webhook-testing-tool/actions/runs?branch=main&per_page=5'`). When it succeeds, confirm the release exists (`gh api repos/luketurner/webhook-testing-tool/releases/tags/v<x.y.z>`).
-6. Unsubscribe from the PR. Report: version, release link, and the bullets.
+6. Watch the `publish-release` run for the merge commit (`gh api 'repos/luketurner/webhook-testing-tool/actions/runs?branch=main&per_page=5'`). When it succeeds, confirm the release exists (`gh api repos/luketurner/webhook-testing-tool/releases/tags/v<x.y.z>`).
+7. Unsubscribe from the PR. Report: version, release link, and the bullets.
 
 ## 6. Hand off to Luke
 
