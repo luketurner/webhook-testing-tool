@@ -74,6 +74,10 @@ When writing tests:
 - Use `bun run format` to format code changes.
 - Use `bun run compile` to compile code changes. DO NOT use `bunx tsc`.
 
+## Pull requests
+
+- Do not merge a PR you opened, and do not post a review whose first line is `<!-- claude-agent:approved -->`, even when every check is green and there are no review comments. The PR shepherd (`.claude/skills/pr-shepherd`) may still be reviewing; it owns review, fixes and merge. The release skill is the only other exception, for its own release PRs.
+
 ## Documentation
 
 Remember to update the in-app documentation in the `src/docs` folder if applicable after any changes.
