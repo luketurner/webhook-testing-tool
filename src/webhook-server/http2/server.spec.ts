@@ -1,5 +1,5 @@
 import { getAllRequestEvents } from "@/request-events/model";
-import { TEST_H2_PORT } from "@/test-config";
+import { TEST_SSL_PORT } from "@/test-config";
 import { describe, expect, test } from "bun:test";
 import http2 from "node:http2";
 import { createHandler } from "@/handlers/model";
@@ -21,7 +21,7 @@ async function h2Request(
     headers?: Record<string, string>;
   } = {},
 ): Promise<H2Result> {
-  const client = http2.connect(`https://localhost:${TEST_H2_PORT}`, {
+  const client = http2.connect(`https://localhost:${TEST_SSL_PORT}`, {
     rejectUnauthorized: false,
   });
 
@@ -130,8 +130,6 @@ describe("HTTP/2 webhook server", () => {
   });
 
   test("captures TLS info on the HTTP/2 path", async () => {
-    // AIDEV-NOTE: This PASSES, unlike the equivalent HTTP/1 test in https.spec.ts
-    // which is marked test.failing due to https://github.com/oven-sh/bun/issues/16834
     await h2Request("/h2-tls");
     const event = getAllRequestEvents().find(
       (e) => e.request_url === "/h2-tls",

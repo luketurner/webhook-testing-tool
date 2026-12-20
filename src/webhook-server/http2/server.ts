@@ -1,57 +1,57 @@
 import "@/server-only";
-import http2, { type Http2SecureServer } from "node:http2";
-import fs from "fs";
-import { ACME_ENABLED } from "@/config";
-import { acmeManager } from "@/acme-manager";
+import http2, {
+  type Http2SecureServer,
+  type Http2ServerRequest,
+  type Http2ServerResponse,
+} from "node:http2";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { handleHttp2Stream } from "./stream-handler";
+import type { TlsCredentials } from "../rotate-tls-certificate";
 
-export interface Http2ServerOptions {
-  port: number;
-  certPath: string;
-  keyPath: string;
-}
+export type Http1RequestHandler = (
+  req: IncomingMessage,
+  res: ServerResponse,
+) => void;
 
-export async function startHttp2WebhookServer({
-  port,
-  certPath,
-  keyPath,
-}: Http2ServerOptions): Promise<Http2SecureServer> {
-  let credentials: { key: string | Buffer; cert: string | Buffer };
-
-  if (ACME_ENABLED) {
-    await acmeManager.initialize();
-    const certInfo = await acmeManager.obtainCertificate();
-    credentials = { key: certInfo.privateKey, cert: certInfo.certificate };
-  } else {
-    credentials = {
-      key: fs.readFileSync(keyPath),
-      cert: fs.readFileSync(certPath),
-    };
-  }
-
-  // AIDEV-NOTE: `allowHTTP1` is pinned to false on purpose.
-  //  1. Bun ignores `allowHTTP1: true` and advertises only `h2` via ALPN
-  //     (https://github.com/oven-sh/bun/issues/26721), so HTTP/1.1 clients get a
-  //     TLS "no application protocol" alert. That is why HTTP/2 lives on its own
-  //     port instead of sharing the HTTPS port. If that bug is fixed, the ports
-  //     could be merged.
-  //  2. Pinning it false makes this listener behave identically on Bun and Node.
-  //
-  // AIDEV-NOTE: NEVER attach a 'request' listener to this server. Bun emits BOTH
-  // 'stream' and 'request' for a single HTTP/2 request, so a second listener would
-  // race the stream handler, respond first, and trigger ERR_HTTP2_INVALID_STREAM.
+/**
+ * Builds (but does not start) a TLS server that serves HTTP/1.1 and HTTP/2 on
+ * the same port. ALPN picks the protocol per connection: HTTP/2 sessions are
+ * handled by `handleHttp2Stream`, and HTTP/1.x requests go to `http1Handler`
+ * (the Express app).
+ */
+export function createCombinedTlsServer(
+  credentials: TlsCredentials,
+  http1Handler: Http1RequestHandler,
+): Http2SecureServer {
+  // AIDEV-NOTE: `allowHTTP1: true` makes the server advertise both `h2` and
+  // `http/1.1` via ALPN (and accept clients that offer no ALPN at all). Older
+  // versions of this code kept HTTP/2 on its own port because of
+  // https://github.com/oven-sh/bun/issues/26721; that no longer reproduces on
+  // Bun 1.4.x / 1.5.x (covered by shared-tls-port.spec.ts).
   const server = http2.createSecureServer({
     ...credentials,
-    allowHTTP1: false,
+    allowHTTP1: true,
   });
 
   server.on("stream", handleHttp2Stream);
-  server.on("error", (err) => console.error("HTTP/2 server error:", err));
 
-  return new Promise<Http2SecureServer>((resolve) => {
-    server.listen(port, () => {
-      console.log(`HTTP/2 webhook server listening on port ${port}`);
-      resolve(server);
-    });
-  });
+  // AIDEV-NOTE: Bun emits BOTH 'stream' and 'request' for a single HTTP/2
+  // request. The stream handler owns HTTP/2, so the 'request' listener must
+  // ignore h2 requests; otherwise it would race the stream handler, respond
+  // twice, and trigger ERR_HTTP2_INVALID_STREAM. With allowHTTP1, HTTP/1.x
+  // requests arrive as plain http.IncomingMessage / http.ServerResponse.
+  server.on(
+    "request",
+    (
+      req: Http2ServerRequest | IncomingMessage,
+      res: Http2ServerResponse | ServerResponse,
+    ) => {
+      if (req.httpVersion === "2.0") return;
+      http1Handler(req as IncomingMessage, res as ServerResponse);
+    },
+  );
+
+  server.on("error", (err) => console.error("TLS webhook server error:", err));
+
+  return server;
 }

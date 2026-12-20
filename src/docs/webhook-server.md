@@ -4,15 +4,14 @@ The webhook server accepts any HTTP request on any path, records it, and replies
 
 ## Listeners
 
-`wtt` can run three HTTP listeners at once. All three share the same handlers and record into the same request log.
+`wtt` can run two HTTP listeners at once. Both share the same handlers and record into the same request log.
 
 | Protocol | Default port | Enabled by |
 | --- | --- | --- |
 | HTTP/1.1, cleartext | `3000` | always listening |
-| HTTP/1.1 over TLS | `3443` | `WTT_WEBHOOK_SSL_ENABLED` |
-| HTTP/2 over TLS | `3444` | `WTT_WEBHOOK_H2_ENABLED` |
+| HTTP/1.1 over TLS, plus HTTP/2 when enabled | `3443` | `WTT_WEBHOOK_SSL_ENABLED` or `WTT_WEBHOOK_H2_ENABLED` |
 
-The cleartext listener cannot be turned off. Both TLS listeners need a certificate, which `wtt` will generate for you; see [TLS](./tls.md). HTTP/2 occupies a separate port rather than sharing the HTTPS one, for reasons covered in [HTTP/2](./http2.md).
+The cleartext listener cannot be turned off. The TLS listener needs a certificate, which `wtt` will generate for you; see [TLS](./tls.md). With `WTT_WEBHOOK_H2_ENABLED`, the HTTPS port serves both HTTP/1.1 and HTTP/2 and ALPN picks the protocol per connection; see [HTTP/2](./http2.md).
 
 Behind a reverse proxy, set the `WTT_PUBLIC_*` variables so the dashboard shows the URLs your clients actually use. See [Configuration](./configuration.md).
 
@@ -31,7 +30,7 @@ Every request becomes a **request event**, stored in SQLite and streamed to the 
 | `response_headers`, `response_body` | What was actually transmitted, not merely what a handler asked for. Express adds `content-length` and `etag` on its own, and those appear here. |
 | `response_timestamp` | When the response was sent. |
 | `http_version` | `1.1` or `2.0`. |
-| `tls_info` | Negotiated protocol, cipher, and certificate. Populated only for HTTP/2 requests; see [TLS](./tls.md). |
+| `tls_info` | Negotiated protocol, cipher, and certificate. Populated for requests on the HTTPS port; see [TLS](./tls.md). |
 | `http2_info` | Pseudo-headers, stream, and SETTINGS frames. See [HTTP/2](./http2.md). |
 | `status` | `running` while handlers execute, then `complete` or `error`. |
 

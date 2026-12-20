@@ -25,7 +25,8 @@ import {
   type SentResponse,
 } from "./process-request";
 import type { Http2SecureServer } from "node:http2";
-import { startHttp2WebhookServer } from "./http2/server";
+import { createCombinedTlsServer } from "./http2/server";
+import type { TlsCredentials } from "./rotate-tls-certificate";
 
 // NOTE: Express is used for the webhook server instead of Bun.serve() because we want to
 // be able to inspect the final HTTP response sent to the client (including content-length, etc.)
@@ -159,15 +160,37 @@ export interface WebhookServerOptions {
     port: number;
   };
   http2?: {
+    // When enabled, the TLS listener on `ssl.port` also advertises h2 via ALPN
+    // (and is started even if `ssl.enabled` is false).
     enabled: boolean;
-    port: number;
   };
 }
 
 export interface WebhookServerResp {
   server: http.Server;
-  httpsServer?: https.Server;
-  http2Server?: Http2SecureServer;
+  httpsServer?: https.Server | Http2SecureServer;
+}
+
+function createTlsServer(
+  credentials: TlsCredentials,
+  http2Enabled: boolean,
+): https.Server | Http2SecureServer {
+  return http2Enabled
+    ? createCombinedTlsServer(credentials, app)
+    : https.createServer(credentials, app);
+}
+
+function listenTls(
+  server: https.Server | Http2SecureServer,
+  port: number,
+  label: string,
+): Promise<void> {
+  return new Promise((resolve) => {
+    server.listen(port, () => {
+      console.log(`${label} listening on port ${port}`);
+      resolve();
+    });
+  });
 }
 
 export async function startWebhookServer({
@@ -175,91 +198,75 @@ export async function startWebhookServer({
   ssl,
   http2,
 }: WebhookServerOptions): Promise<WebhookServerResp> {
-  return new Promise<WebhookServerResp>(async (resolve) => {
-    // Start HTTP server
-    const server: http.Server = app.listen(port, () => {
-      console.log(`HTTP webhook server listening on port ${port}`);
-    });
+  // Start HTTP server
+  const server: http.Server = app.listen(port, () => {
+    console.log(`HTTP webhook server listening on port ${port}`);
+  });
 
-    let http2Server: Http2SecureServer | undefined;
-    if (http2?.enabled) {
-      try {
-        http2Server = await startHttp2WebhookServer({
-          port: http2.port,
-          certPath: ssl.certPath,
-          keyPath: ssl.keyPath,
-        });
-      } catch (err) {
-        console.error("Failed to start HTTP/2 server:", err);
-      }
+  const http2Enabled = !!http2?.enabled;
+  if (!ssl.enabled && !http2Enabled) {
+    return { server };
+  }
+
+  const label = http2Enabled
+    ? "HTTPS webhook server (HTTP/1.1 + HTTP/2)"
+    : "HTTPS webhook server";
+
+  try {
+    let credentials: TlsCredentials;
+
+    if (ACME_ENABLED) {
+      // Initialize ACME manager
+      await acmeManager.initialize();
+
+      // Obtain or load certificate
+      const certInfo = await acmeManager.obtainCertificate();
+
+      credentials = {
+        key: certInfo.privateKey,
+        cert: certInfo.certificate,
+      };
+
+      console.log(`Using ACME certificate (expires: ${certInfo.expiresAt})`);
+    } else {
+      // Use self-signed certificates
+      credentials = {
+        key: fs.readFileSync(ssl.keyPath),
+        cert: fs.readFileSync(ssl.certPath),
+      };
+
+      console.log("Using self-signed certificate");
     }
 
-    // Start HTTPS server if enabled
-    if (ssl.enabled) {
+    const httpsServer = createTlsServer(credentials, http2Enabled);
+    await listenTls(httpsServer, ssl.port, label);
+    return { server, httpsServer };
+  } catch (err) {
+    console.error("Failed to start HTTPS server:", err);
+
+    // Fall back to self-signed certificate if ACME fails
+    if (ACME_ENABLED) {
+      console.log("Falling back to self-signed certificate");
       try {
-        let httpsOptions: https.ServerOptions;
-
-        if (ACME_ENABLED) {
-          // Initialize ACME manager
-          await acmeManager.initialize();
-
-          // Obtain or load certificate
-          const certInfo = await acmeManager.obtainCertificate();
-
-          httpsOptions = {
-            key: certInfo.privateKey,
-            cert: certInfo.certificate,
-          };
-
-          console.log(
-            `Using ACME certificate (expires: ${certInfo.expiresAt})`,
-          );
-        } else {
-          // Use self-signed certificates
-          httpsOptions = {
+        const httpsServer = createTlsServer(
+          {
             key: fs.readFileSync(ssl.keyPath),
             cert: fs.readFileSync(ssl.certPath),
-          };
-
-          console.log("Using self-signed certificate");
-        }
-
-        const httpsServer = https.createServer(httpsOptions, app);
-        httpsServer.listen(ssl.port, () => {
-          console.log(`HTTPS webhook server listening on port ${ssl.port}`);
-          resolve({ server, httpsServer, http2Server });
-        });
-      } catch (err) {
-        console.error("Failed to start HTTPS server:", err);
-
-        // Fall back to self-signed certificate if ACME fails
-        if (ACME_ENABLED) {
-          console.log("Falling back to self-signed certificate");
-          try {
-            const httpsOptions = {
-              key: fs.readFileSync(ssl.keyPath),
-              cert: fs.readFileSync(ssl.certPath),
-            };
-
-            const httpsServer = https.createServer(httpsOptions, app);
-            httpsServer.listen(ssl.port, () => {
-              console.log(
-                `HTTPS webhook server listening on port ${ssl.port} (using fallback certificate)`,
-              );
-              resolve({ server, httpsServer, http2Server });
-            });
-          } catch (fallbackErr) {
-            console.error("Failed to use fallback certificate:", fallbackErr);
-            console.log("Continuing with HTTP only");
-            resolve({ server, http2Server });
-          }
-        } else {
-          console.log("Continuing with HTTP only");
-          resolve({ server, http2Server });
-        }
+          },
+          http2Enabled,
+        );
+        await listenTls(
+          httpsServer,
+          ssl.port,
+          `${label} (using fallback certificate)`,
+        );
+        return { server, httpsServer };
+      } catch (fallbackErr) {
+        console.error("Failed to use fallback certificate:", fallbackErr);
       }
-    } else {
-      resolve({ server, http2Server });
     }
-  });
+
+    console.log("Continuing with HTTP only");
+    return { server };
+  }
 }

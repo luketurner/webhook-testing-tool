@@ -1,6 +1,6 @@
 # TLS
 
-`wtt` can terminate TLS on the webhook server, the HTTP/2 server, and the admin dashboard. Certificates come from one of three places: a self-signed certificate `wtt` generates, a certificate you supply, or Let's Encrypt over ACME.
+`wtt` can terminate TLS on the webhook server (HTTPS, and HTTP/2 when enabled) and the admin dashboard. Certificates come from one of three places: a self-signed certificate `wtt` generates, a certificate you supply, or Let's Encrypt over ACME.
 
 The [TCP server](./tcp-connections.md) does not support TLS.
 
@@ -50,7 +50,7 @@ export WTT_ACME_EMAIL=admin@example.com
 export WTT_ACME_STAGING=true
 ```
 
-`wtt` requests a certificate for every domain in `WTT_ACME_DOMAINS` and stores it, along with the ACME account key, under `WTT_ACME_CERT_PATH`. Certificates are used by the HTTPS and [HTTP/2](./http2.md) webhook listeners. If the ACME exchange fails at startup, `wtt` falls back to the self-signed certificate, and failing that serves cleartext HTTP only.
+`wtt` requests a certificate for every domain in `WTT_ACME_DOMAINS` and stores it, along with the ACME account key, under `WTT_ACME_CERT_PATH`. Certificates are used by the HTTPS webhook listener, which also serves [HTTP/2](./http2.md) when enabled. If the ACME exchange fails at startup, `wtt` falls back to the self-signed certificate, and failing that serves cleartext HTTP only.
 
 ### Validation happens on the webhook port
 
@@ -62,14 +62,14 @@ Let's Encrypt always validates `http-01` by connecting to port 80 of your domain
 
 `wtt` treats a certificate as valid while it has more than 30 days to run. It checks 60 seconds after startup and every 24 hours thereafter, and requests a replacement when the certificate falls inside that window.
 
-When a renewal succeeds the new certificate takes effect immediately: `wtt` swaps it onto every live TLS listener in place, without closing the port or restarting. New connections get the renewed certificate; connections that are already open are not affected.
+When a renewal succeeds the new certificate takes effect immediately: `wtt` swaps it onto the live HTTPS listener in place, without closing the port or restarting. New connections get the renewed certificate; connections that are already open are not affected.
 
-The renewal check runs whenever ACME is enabled and at least one TLS listener is on (`WTT_WEBHOOK_SSL_ENABLED` or `WTT_WEBHOOK_H2_ENABLED`), so an HTTP/2-only deployment is renewed too.
+The renewal check runs whenever ACME is enabled and the HTTPS listener is on (`WTT_WEBHOOK_SSL_ENABLED` or `WTT_WEBHOOK_H2_ENABLED`). New connections get the renewed certificate whether they use HTTP/1.1 or HTTP/2.
 
 ## Inspecting TLS on a request
 
 When TLS details are available, a captured request gains a **TLS** section in the dashboard showing the negotiated protocol version, the cipher suite, whether the session was resumed, and the peer certificate's subject, issuer, validity window, and fingerprint.
 
-In practice you will only ever see this section on **HTTP/2** requests. Bun does not expose the underlying socket for HTTP/1.1 requests ([bun#16834](https://github.com/oven-sh/bun/issues/16834)), so `tls_info` is empty for every request to the cleartext and HTTPS listeners. If you need to inspect a negotiated cipher, send the request to the HTTP/2 port.
+You will see this section on every request to the HTTPS port, over HTTP/1.1 or [HTTP/2](./http2.md). Requests to the cleartext listener have no TLS section.
 
 Client certificates are never requested, so the peer certificate is the server's own.

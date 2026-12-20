@@ -51,8 +51,7 @@ See [TLS](./tls.md).
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `WTT_WEBHOOK_H2_ENABLED` | `false` | Serve HTTP/2 over TLS on a third port. Requires a certificate, but does not require `WTT_WEBHOOK_SSL_ENABLED`. |
-| `WTT_WEBHOOK_H2_PORT` | `3444` | Port for the HTTP/2 server. |
+| `WTT_WEBHOOK_H2_ENABLED` | `false` | Also serve HTTP/2 on the HTTPS port (`WTT_WEBHOOK_SSL_PORT`). Starts the HTTPS listener even if `WTT_WEBHOOK_SSL_ENABLED` is not set. |
 
 See [HTTP/2](./http2.md).
 
@@ -85,5 +84,4 @@ Behind a reverse proxy, the port a client connects to differs from the port `wtt
 | --- | --- |
 | `WTT_PUBLIC_WEBHOOK_PORT` | `WTT_WEBHOOK_PORT` |
 | `WTT_PUBLIC_WEBHOOK_SSL_PORT` | `WTT_WEBHOOK_SSL_PORT` |
-| `WTT_PUBLIC_WEBHOOK_H2_PORT` | `WTT_WEBHOOK_H2_PORT` |
 | `WTT_PUBLIC_TCP_PORT` | `WTT_TCP_PORT` |

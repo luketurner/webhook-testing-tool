@@ -8,32 +8,32 @@
 export WTT_WEBHOOK_H2_ENABLED=true
 ```
 
-That is the whole configuration. The server listens on `WTT_WEBHOOK_H2_PORT`, which defaults to `3444`, and generates a self-signed certificate if you have not supplied one. It does not require `WTT_WEBHOOK_SSL_ENABLED`; the two listeners are independent.
+That is the whole configuration. HTTP/2 is served on the HTTPS port, `WTT_WEBHOOK_SSL_PORT` (default `3443`), alongside HTTP/1.1. `wtt` generates a self-signed certificate if you have not supplied one.
+
+Enabling HTTP/2 also starts the HTTPS listener, so `WTT_WEBHOOK_SSL_ENABLED` is not required. With HTTP/2 off, the HTTPS port serves HTTP/1.1 only.
+
+### One port, both protocols
+
+The HTTPS port advertises both `h2` and `http/1.1` via ALPN, and each connection uses whichever protocol the client picks. Clients that prefer HTTP/2 when offered, such as curl and browsers, will use it; clients that ask for HTTP/1.1, or offer no ALPN at all, get HTTP/1.1. That is why HTTP/2 is opt-in: turning it on changes the protocol many clients use on the HTTPS port. See [Webhook server](./webhook-server.md).
 
 `wtt` speaks `h2` over TLS only. Cleartext HTTP/2, whether by prior knowledge or by `Upgrade: h2c`, is not supported.
-
-### Why a separate port
-
-Ordinarily one TLS port serves both HTTP/1.1 and HTTP/2, and ALPN picks between them per connection. Bun ignores the option that would allow this and advertises only `h2` ([bun#26721](https://github.com/oven-sh/bun/issues/26721)), so an HTTP/1.1 client reaching that port gets a TLS `no application protocol` alert rather than a response.
-
-Rather than break HTTP/1.1, `wtt` gives HTTP/2 its own port. Send `h2` traffic to `3444` and everything else to `3000` or `3443`. See [Webhook server](./webhook-server.md).
 
 ## Trying it
 
 ```bash
-curl -sk --http2 -X POST https://localhost:3444/h2-demo \
+curl -sk --http2 -X POST https://localhost:3443/h2-demo \
   -H 'content-type: application/json' \
   -d '{"hello":"h2"}' \
   -w '\n[HTTP/%{http_version}]\n'
 ```
 
-`-k` skips verification of the self-signed certificate and `--http2` forces the protocol. The trailing output should read `[HTTP/2]`.
+`-k` skips verification of the self-signed certificate and `--http2` asks for HTTP/2. The trailing output should read `[HTTP/2]`. Run the same command with `--http1.1` instead and the same port answers over HTTP/1.1.
 
 In the dashboard the request carries an `H2` badge in the list and an `HTTP/2.0` badge on the detail page.
 
 ## What gets recorded
 
-An HTTP/2 request captures everything an HTTP/1.1 request does, plus an **HTTP/2** section and, uniquely, a populated **TLS** section. See [TLS](./tls.md) for why HTTP/2 is the only place TLS details appear.
+An HTTP/2 request captures everything an HTTP/1.1 request does, plus an **HTTP/2** section. Like any request on the HTTPS port, it also has a **TLS** section; see [TLS](./tls.md).
 
 **Connection and stream**
 
