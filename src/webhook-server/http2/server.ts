@@ -51,6 +51,25 @@ export function createCombinedTlsServer(
     },
   );
 
+  // AIDEV-NOTE: Having a 'request' listener enables the http2 compat layer for
+  // every stream. For an `Expect` header other than `100-continue` it replies
+  // 417 and ends the stream itself before 'request', unless a
+  // 'checkExpectation' listener exists (in which case that listener is called
+  // instead and owns the response). Registering one lets the stream handler
+  // answer h2 requests normally, rather than hitting ERR_HTTP2_HEADERS_SENT on
+  // an already-answered stream. HTTP/1.x keeps Node's default: 417 and end.
+  server.on(
+    "checkExpectation",
+    (
+      req: Http2ServerRequest | IncomingMessage,
+      res: Http2ServerResponse | ServerResponse,
+    ) => {
+      if (req.httpVersion === "2.0") return;
+      res.writeHead(417);
+      res.end();
+    },
+  );
+
   server.on("error", (err) => console.error("TLS webhook server error:", err));
 
   return server;

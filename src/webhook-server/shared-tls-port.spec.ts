@@ -20,7 +20,10 @@ interface Result {
   alpn: string | false | null | undefined;
 }
 
-function h1Request(path: string): Promise<Result> {
+function h1Request(
+  path: string,
+  headers: https.RequestOptions["headers"] = {},
+): Promise<Result> {
   return new Promise((resolve, reject) => {
     // https.RequestOptions doesn't declare ALPNProtocols, but the options are
     // passed through to tls.connect().
@@ -29,6 +32,7 @@ function h1Request(path: string): Promise<Result> {
       host: "localhost",
       port: TEST_SSL_PORT,
       path,
+      headers,
       ca: TEST_CA,
       servername: "localhost",
       // A fresh connection per request so ALPN is negotiated each time.
@@ -45,14 +49,21 @@ function h1Request(path: string): Promise<Result> {
   });
 }
 
-async function h2Request(path: string): Promise<Result> {
+async function h2Request(
+  path: string,
+  headers: http2.OutgoingHttpHeaders = {},
+): Promise<Result> {
   const client = http2.connect(`https://localhost:${TEST_SSL_PORT}`, {
     ca: TEST_CA,
     servername: "localhost",
   });
   try {
     return await new Promise<Result>((resolve, reject) => {
-      const req = client.request({ ":method": "GET", ":path": path });
+      const req = client.request({
+        ":method": "GET",
+        ":path": path,
+        ...headers,
+      });
       let status = 0;
       let body = "";
       req.on("response", (h) => (status = Number(h[":status"])));
@@ -143,6 +154,20 @@ describe("shared HTTP/1.1 + HTTP/2 TLS port", () => {
       .map((e) => e.http_version)
       .sort();
     expect(versions).toEqual(["1.1", "2.0"]);
+  });
+
+  test("HTTP/2 request with an unknown Expect header gets a normal response", async () => {
+    const result = await h2Request("/shared-h2-expect", { expect: "foo" });
+    expect(result.status).toBe(200);
+
+    await Bun.sleep(100);
+    expect(eventsFor("/shared-h2-expect")).toHaveLength(1);
+  });
+
+  test("HTTP/1.1 request with an unknown Expect header gets 417", async () => {
+    // Matches Node's default for unsupported Expect values.
+    const result = await h1Request("/shared-h1-expect", { expect: "foo" });
+    expect(result.status).toBe(417);
   });
 
   test("clients that offer no ALPN fall back to HTTP/1.1", async () => {
