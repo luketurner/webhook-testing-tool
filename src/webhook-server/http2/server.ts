@@ -46,7 +46,15 @@ export function createCombinedTlsServer(
       req: Http2ServerRequest | IncomingMessage,
       res: Http2ServerResponse | ServerResponse,
     ) => {
-      if (req.httpVersion === "2.0") return;
+      if (req.httpVersion === "2.0") {
+        // AIDEV-NOTE: The compat layer pushes DATA into this Http2ServerRequest
+        // and may pause the stream once its buffer fills (~16 KB). Nothing
+        // reads it, so drain it; otherwise large h2 bodies never reach 'end'
+        // in handleHttp2Stream. Resuming only keeps data flowing; the stream
+        // handler's own 'data' listeners still see every chunk.
+        (req as Http2ServerRequest).resume();
+        return;
+      }
       http1Handler(req as IncomingMessage, res as ServerResponse);
     },
   );

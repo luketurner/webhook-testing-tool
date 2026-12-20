@@ -279,8 +279,10 @@ export function useServerUrls() {
   const tcpHost = `${hostname}:${tcpPort}`;
 
   const getFullUrl = (path: string) => {
-    // use HTTPS if we can, otherwise fall back to HTTP
-    const baseUrl = httpsUrl || httpUrl;
+    // Use HTTPS only when SSL is explicitly enabled; with h2 alone the
+    // certificate may be self-signed, which would break copied commands.
+    const baseUrl =
+      httpsUrl && serverConfig?.webhookSslEnabled ? httpsUrl : httpUrl;
     // Ensure path doesn't start with /, since baseUrl ends with /
     const normalizedPath = path.startsWith("/") ? path.slice(1) : path;
     return `${baseUrl}${normalizedPath}`;
