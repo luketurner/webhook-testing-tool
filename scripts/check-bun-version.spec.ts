@@ -18,6 +18,7 @@ const matching: BunVersionSources = {
   toolVersions: "bun 1.5\n",
   packageJson: pkg("~1.5.0"),
   dockerfile: docker("1.5"),
+  devcontainerDockerfile: docker("1.5"),
   runningVersion: "1.5.3",
 };
 
@@ -125,6 +126,25 @@ describe("checkBunVersions", () => {
     ]);
   });
 
+  test("flags a devcontainer Dockerfile mismatch", () => {
+    const result = checkBunVersions(
+      { ...matching, devcontainerDockerfile: docker("1.4") },
+      { strictRunning: true },
+    );
+    expect(result.errors).toEqual([
+      "BUN_VERSION in .devcontainer/Dockerfile is on 1.4, expected 1.5",
+    ]);
+  });
+
+  test("flags a devcontainer Dockerfile with no BUN_VERSION", () => {
+    const result = checkBunVersions(
+      { ...matching, devcontainerDockerfile: "FROM node:24\n" },
+      { strictRunning: true },
+    );
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toContain(".devcontainer/Dockerfile");
+  });
+
   test("running Bun mismatch is an error in strict mode", () => {
     const result = checkBunVersions(
       { ...matching, runningVersion: "1.6.0" },
@@ -153,10 +173,11 @@ describe("checkBunVersions", () => {
         ...matching,
         packageJson: pkg("~1.4.0"),
         dockerfile: "FROM oven/bun:debian\n",
+        devcontainerDockerfile: docker("1.4"),
       },
       { strictRunning: true },
     );
-    expect(result.errors).toHaveLength(2);
+    expect(result.errors).toHaveLength(3);
   });
 
   test("throws when .tool-versions is malformed", () => {

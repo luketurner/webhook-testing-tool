@@ -215,7 +215,7 @@ To upgrade Bun, in its own PR:
 
 1. Change the version in `.tool-versions` (e.g. `bun 1.6`).
 2. Run `bun add @types/bun@~1.6.0`.
-3. Update `ARG BUN_VERSION` in [development.Dockerfile](./development.Dockerfile).
+3. Update `ARG BUN_VERSION` in [development.Dockerfile](./development.Dockerfile) and in [.devcontainer/Dockerfile](./.devcontainer/Dockerfile).
 4. Run `bun run check:bun-version`, `bun run compile` and `bun run test`, and fix anything that broke.
 
 `bun run check:bun-version` (also run in CI) fails if these disagree, or if CI runs a different Bun.

@@ -83,8 +83,9 @@ RUN sh -c "$(wget -O- https://github.com/deluan/zsh-in-docker/releases/download/
 # Install Claude
 RUN curl -fsSL https://claude.ai/install.sh | bash
 
-# Install Bun
-RUN npm install -g bun
+# Install Bun (keep in sync with .tool-versions; checked by `bun run check:bun-version`)
+ARG BUN_VERSION=1.5
+RUN npm install -g bun@${BUN_VERSION}
 
 # superpowers
 RUN claude plugin marketplace add obra/superpowers-marketplace

@@ -4,6 +4,7 @@
  *
  * - the `@types/bun` range in package.json (must be `~X.Y.Z` or exact `X.Y.Z`)
  * - `ARG BUN_VERSION` in development.Dockerfile
+ * - `ARG BUN_VERSION` in .devcontainer/Dockerfile
  * - the running Bun (an error in CI, a warning locally)
  *
  * Usage:
@@ -21,6 +22,7 @@ export interface BunVersionSources {
   toolVersions: string;
   packageJson: string;
   dockerfile: string;
+  devcontainerDockerfile: string;
   runningVersion: string;
 }
 
@@ -122,6 +124,9 @@ export function checkBunVersions(
   compare("BUN_VERSION in development.Dockerfile", () =>
     parseDockerfileBunVersion(sources.dockerfile),
   );
+  compare("BUN_VERSION in .devcontainer/Dockerfile", () =>
+    parseDockerfileBunVersion(sources.devcontainerDockerfile),
+  );
 
   const running = parseRunningVersion(sources.runningVersion);
   if (running !== expected) {
@@ -141,6 +146,7 @@ if (import.meta.main) {
         toolVersions: await read(".tool-versions"),
         packageJson: await read("package.json"),
         dockerfile: await read("development.Dockerfile"),
+        devcontainerDockerfile: await read(".devcontainer/Dockerfile"),
         runningVersion: Bun.version,
       },
       { strictRunning: Boolean(process.env.CI) },
