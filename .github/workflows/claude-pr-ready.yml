@@ -10,7 +10,7 @@ name: claude-pr-ready
 run-name: "Claude PR shepherd: #${{ github.event.pull_request.number }}"
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review]
+    types: [opened, ready_for_review]
 permissions: {}
 jobs:
   fire:
