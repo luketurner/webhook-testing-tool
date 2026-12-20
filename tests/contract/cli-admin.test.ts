@@ -22,11 +22,18 @@ describe("CLI Mode Detection - Contract Tests", () => {
 
 // Contract tests for change-email command
 describe("change-email Command - Contract Tests", () => {
-  test.todo("T019: change-email success case - requires actual CLI spawn");
+  test.todo(
+    "T019: change-email success case - requires actual CLI spawn",
+    () => {},
+  );
   test.todo(
     "T020: change-email invalid email format - requires actual CLI spawn",
+    () => {},
   );
-  test.todo("T021: change-email missing argument - requires actual CLI spawn");
+  test.todo(
+    "T021: change-email missing argument - requires actual CLI spawn",
+    () => {},
+  );
 
   // Note: These tests require spawning the actual CLI process
   // They will be implemented as integration tests instead for now
@@ -35,10 +42,17 @@ describe("change-email Command - Contract Tests", () => {
 
 // Contract tests for change-password command
 describe("change-password Command - Contract Tests", () => {
-  test.todo("T022: change-password success case - requires actual CLI spawn");
-  test.todo("T023: change-password weak password - requires actual CLI spawn");
+  test.todo(
+    "T022: change-password success case - requires actual CLI spawn",
+    () => {},
+  );
+  test.todo(
+    "T023: change-password weak password - requires actual CLI spawn",
+    () => {},
+  );
   test.todo(
     "T024: change-password mismatch confirmation - requires actual CLI spawn",
+    () => {},
   );
 
   // Note: These tests require spawning the actual CLI process with password prompts
@@ -47,14 +61,17 @@ describe("change-password Command - Contract Tests", () => {
 
 // Contract tests for export-db command (will be added in Phase 4)
 describe("export-db Command - Contract Tests", () => {
-  test.todo("T040: export-db success with default filename");
-  test.todo("T041: export-db success with custom path");
-  test.todo("T042: export-db file already exists (decline overwrite)");
+  test.todo("T040: export-db success with default filename", () => {});
+  test.todo("T041: export-db success with custom path", () => {});
+  test.todo(
+    "T042: export-db file already exists (decline overwrite)",
+    () => {},
+  );
 });
 
 // Contract tests for help command (will be added in Phase 5)
 describe("help Command - Contract Tests", () => {
-  test.todo("T057: --help flag output");
-  test.todo("T058: help command output");
-  test.todo("T059: unrecognized command error");
+  test.todo("T057: --help flag output", () => {});
+  test.todo("T058: help command output", () => {});
+  test.todo("T059: unrecognized command error", () => {});
 });
