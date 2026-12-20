@@ -52,11 +52,12 @@ Hand off to Luke if **any** of these hold:
 - More than about 500 changed lines outside tests, or the intent of the PR is unclear
 - Functional evidence is missing, or shows something not working
 - The PR is not mergeable (conflicts you couldn't resolve cleanly), or tests fail on the head commit
+- A required `pr-checks` job (test, format, compile, build) fails on the head commit and you couldn't fix it
 - Anything else where you'd want a second pair of human eyes. When in doubt, hand off.
 
 ## 3a. Auto-merge
 
-Run the full `bun test` on the head commit. Confirm `mergeable` is true. Then:
+Run the full `bun test` on the head commit. Confirm `mergeable` is true and that every `pr-checks` job (test, format, compile, build) has passed on the head commit (`gh api repos/luketurner/webhook-testing-tool/commits/<sha>/check-runs`). If they are still running, end the turn and let the CI event wake you. Then:
 
 ```sh
 gh api -X PUT repos/luketurner/webhook-testing-tool/pulls/<n>/merge -f merge_method=squash
