@@ -32,7 +32,7 @@ import {
 import { startDashboardServer } from "./dashboard/server";
 import { migrateDb } from "./db";
 import { startWebhookServer } from "./webhook-server";
-import { rotateTlsCertificate } from "./webhook-server/rotate-tls-certificate";
+import { createRenewAndRotate } from "./webhook-server/renew-and-rotate";
 import { initializeAdminUser } from "./auth/init-user";
 import { startTcpServer } from "./tcp-server";
 import { acmeManager } from "@/acme-manager";
@@ -76,35 +76,29 @@ if (ACME_ENABLED && (WEBHOOK_SSL_ENABLED || WEBHOOK_H2_ENABLED)) {
   console.log("Starting ACME certificate renewal scheduler");
 
   // Renew the ACME certificate if it is close to expiry, then swap the renewed
-  // certificate onto each live TLS listener in place.
-  const renewAndRotate = async () => {
-    console.log("Checking ACME certificate for renewal");
-    const renewed = await acmeManager.renewIfNeeded();
-    if (!renewed) {
-      console.log("Certificate renewal not needed yet");
-      return;
-    }
-
-    console.log("Certificate renewed successfully. Rotating TLS listeners...");
-
-    // renewIfNeeded() has already written the new certificate to disk;
-    // this load returns it without another ACME round-trip.
-    const certInfo = await acmeManager.obtainCertificate();
-    const credentials = {
-      key: certInfo.privateKey,
-      cert: certInfo.certificate,
-    };
-
-    if (webhookServer.httpsServer) {
-      rotateTlsCertificate(webhookServer.httpsServer, credentials);
-      console.log("HTTPS listener: certificate rotated in place");
-    }
-
-    if (webhookServer.http2Server) {
-      rotateTlsCertificate(webhookServer.http2Server, credentials);
-      console.log("HTTP/2 listener: certificate rotated in place");
-    }
-  };
+  // certificate onto each live TLS listener in place (retrying on failure).
+  const listeners = [
+    webhookServer.httpsServer && {
+      name: "HTTPS",
+      server: webhookServer.httpsServer,
+    },
+    webhookServer.http2Server && {
+      name: "HTTP/2",
+      server: webhookServer.http2Server,
+    },
+  ].filter((l) => !!l);
+  const renewAndRotate = createRenewAndRotate(
+    {
+      renewIfNeeded: () => acmeManager.renewIfNeeded(),
+      // renewIfNeeded() has already written the new certificate to disk;
+      // this load returns it without another ACME round-trip.
+      loadCredentials: async () => {
+        const certInfo = await acmeManager.obtainCertificate();
+        return { key: certInfo.privateKey, cert: certInfo.certificate };
+      },
+    },
+    listeners,
+  );
 
   // Check for certificate renewal every 24 hours
   setInterval(

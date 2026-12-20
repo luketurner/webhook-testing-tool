@@ -72,13 +72,17 @@ async function startH2(
   return server;
 }
 
-function peerFingerprint(port: number, alpn?: string[]): Promise<string> {
+function peerFingerprint(
+  port: number,
+  ca: Buffer[],
+  alpn?: string[],
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const socket = tls.connect(
       {
         host: "localhost",
         port,
-        rejectUnauthorized: false,
+        ca,
         servername: "localhost",
         ALPNProtocols: alpn,
       },
@@ -99,6 +103,7 @@ function fingerprintOf(cert: Buffer): string {
 /** GET / over an existing agent; resolves with status and the local port used. */
 function httpsGet(
   port: number,
+  ca: Buffer[],
   agent: https.Agent,
 ): Promise<{ status: number; localPort: number | undefined }> {
   return new Promise((resolve, reject) => {
@@ -108,7 +113,8 @@ function httpsGet(
         port,
         path: "/",
         agent,
-        rejectUnauthorized: false,
+        ca,
+        servername: "localhost",
       },
       (res) => {
         const localPort = res.socket.localPort;
@@ -141,12 +147,16 @@ describe("rotateTlsCertificate", () => {
     const b = await makeCert("https-b");
     const server = await startHttps(port, a);
 
-    expect(await peerFingerprint(port)).toBe(fingerprintOf(a.cert));
+    expect(await peerFingerprint(port, [a.cert, b.cert])).toBe(
+      fingerprintOf(a.cert),
+    );
 
     rotateTlsCertificate(server, { key: b.key, cert: b.cert });
 
     expect(server.listening).toBe(true);
-    expect(await peerFingerprint(port)).toBe(fingerprintOf(b.cert));
+    expect(await peerFingerprint(port, [a.cert, b.cert])).toBe(
+      fingerprintOf(b.cert),
+    );
   });
 
   it("keeps an open HTTPS keep-alive connection working across the swap", async () => {
@@ -158,12 +168,12 @@ describe("rotateTlsCertificate", () => {
     const agent = new https.Agent({ keepAlive: true, maxSockets: 1 });
     cleanups.push(() => agent.destroy());
 
-    const before = await httpsGet(port, agent);
+    const before = await httpsGet(port, [a.cert, b.cert], agent);
     expect(before.status).toBe(200);
 
     rotateTlsCertificate(server, { key: b.key, cert: b.cert });
 
-    const after = await httpsGet(port, agent);
+    const after = await httpsGet(port, [a.cert, b.cert], agent);
     expect(after.status).toBe(200);
     // Same client socket: the connection was not dropped by the swap.
     expect(after.localPort).toBe(before.localPort);
@@ -176,12 +186,15 @@ describe("rotateTlsCertificate", () => {
     const server = await startH2(port, a);
 
     const session = http2.connect(`https://localhost:${port}`, {
-      rejectUnauthorized: false,
+      ca: [a.cert, b.cert],
+      servername: "localhost",
     });
     cleanups.push(() => session.close());
 
     expect(await h2Get(session)).toBe(200);
-    expect(await peerFingerprint(port, ["h2"])).toBe(fingerprintOf(a.cert));
+    expect(await peerFingerprint(port, [a.cert, b.cert], ["h2"])).toBe(
+      fingerprintOf(a.cert),
+    );
 
     rotateTlsCertificate(server, { key: b.key, cert: b.cert });
 
@@ -189,7 +202,9 @@ describe("rotateTlsCertificate", () => {
     expect(await h2Get(session)).toBe(200);
     expect(session.closed).toBe(false);
     // New handshakes get the new certificate.
-    expect(await peerFingerprint(port, ["h2"])).toBe(fingerprintOf(b.cert));
+    expect(await peerFingerprint(port, [a.cert, b.cert], ["h2"])).toBe(
+      fingerprintOf(b.cert),
+    );
   });
 
   it("throws on a mismatched key and keeps serving the old certificate", async () => {
@@ -203,6 +218,8 @@ describe("rotateTlsCertificate", () => {
     ).toThrow();
 
     expect(server.listening).toBe(true);
-    expect(await peerFingerprint(port)).toBe(fingerprintOf(a.cert));
+    expect(await peerFingerprint(port, [a.cert, b.cert])).toBe(
+      fingerprintOf(a.cert),
+    );
   });
 });
