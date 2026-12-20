@@ -123,4 +123,8 @@ export const resetDb = () => {
   clearTcpHandlerExecutions();
   clearTcpConnections();
   clearTcpHandlers();
+  // The clear* functions keep archived rows, so remove those too to give
+  // each test a clean slate.
+  db.run(`DELETE FROM requests`);
+  db.run(`DELETE FROM tcp_connections`);
 };

@@ -5,18 +5,13 @@ import * as jose from "jose";
 import { createMcpServer } from "./server";
 import {
   createRequestEvent,
-  deleteRequestEvent,
   getAllRequestEventsMeta,
   getRequestEvent,
 } from "@/request-events/model";
 import { TEST_PORT } from "@/test-config";
 import { parseBase64 } from "@/util/base64";
 import { createHandlerExecution } from "@/handler-executions/model";
-import {
-  createTcpConnection,
-  deleteTcpConnection,
-  getTcpConnection,
-} from "@/tcp-connections/model";
+import { createTcpConnection, getTcpConnection } from "@/tcp-connections/model";
 import { createHandler, getAllHandlers, getHandler } from "@/handlers/model";
 import type { RequestEvent } from "@/request-events/schema";
 import type { TcpConnection } from "@/tcp-connections/schema";
@@ -180,9 +175,6 @@ describe("mcp/server", () => {
         ).text,
       );
       expect(fullList).toHaveLength(2);
-
-      // resetDb() leaves archived rows behind; clean up explicitly
-      deleteRequestEvent(archived.id);
     });
 
     test("get-http-request returns full event with handler executions", async () => {
@@ -237,9 +229,6 @@ describe("mcp/server", () => {
       expect(isError).toBe(false);
       expect(JSON.parse(text).archived_timestamp).toBeNumber();
       expect(getRequestEvent(event.id).archived_timestamp).toBeNumber();
-
-      // resetDb() leaves archived rows behind; clean up explicitly
-      deleteRequestEvent(event.id);
     });
 
     test("send-http-request sends a request that gets captured", async () => {
@@ -335,9 +324,6 @@ describe("mcp/server", () => {
       });
       expect(isError).toBe(false);
       expect(getTcpConnection(connection.id)?.archived_timestamp).toBeNumber();
-
-      // resetDb() leaves archived rows behind; clean up explicitly
-      deleteTcpConnection(connection.id);
     });
   });
 
