@@ -1,0 +1,62 @@
+* Uses proxy env variable no_proxy == 'localhost,127.0.0.1,::1,127.0.0.0/8,0.0.0.0/8,::,169.254.0.0/16,api.anthropic.com,api-staging.anthropic.com,api-pr-preview.anthropic.com,mcp-proxy.anthropic.com,mcp-proxy-staging.anthropic.com,registry.npmjs.org,jsr.io,npm.jsr.io,pypi.org,files.pythonhosted.org,index.crates.io,proxy.golang.org,host.docker.internal,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,.svc.cluster.local,*.svc.cluster.local'
+* Host localhost:3443 was resolved.
+* IPv6: ::1
+* IPv4: 127.0.0.1
+*   Trying 127.0.0.1:3443...
+* Connected to localhost (127.0.0.1) port 3443
+* ALPN: curl offers http/1.1
+} [5 bytes data]
+* TLSv1.3 (OUT), TLS handshake, Client hello (1):
+} [512 bytes data]
+* TLSv1.3 (IN), TLS handshake, Server hello (2):
+{ [122 bytes data]
+* TLSv1.3 (IN), TLS handshake, Encrypted Extensions (8):
+{ [21 bytes data]
+* TLSv1.3 (IN), TLS handshake, Certificate (11):
+{ [1440 bytes data]
+* TLSv1.3 (IN), TLS handshake, CERT verify (15):
+{ [520 bytes data]
+* TLSv1.3 (IN), TLS handshake, Finished (20):
+{ [52 bytes data]
+* TLSv1.3 (OUT), TLS change cipher, Change cipher spec (1):
+} [1 bytes data]
+* TLSv1.3 (OUT), TLS handshake, Finished (20):
+} [52 bytes data]
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519 / RSASSA-PSS
+* ALPN: server accepted http/1.1
+* Server certificate:
+*  subject: C=US; ST=State; L=City; O=Organization; CN=localhost
+*  start date: Dec 20 18:53:58 2026 GMT
+*  expire date: Dec 20 18:53:58 2027 GMT
+*  issuer: C=US; ST=State; L=City; O=Organization; CN=localhost
+*  SSL certificate verify result: self-signed certificate (18), continuing anyway.
+*   Certificate level 0: Public key type RSA (4096/152 Bits/secBits), signed using sha256WithRSAEncryption
+* using HTTP/1.x
+} [5 bytes data]
+> POST /issue10/h1 HTTP/1.1
+> Host: localhost:3443
+> User-Agent: curl/8.5.0
+> Accept: */*
+> content-type: application/json
+> Content-Length: 12
+> 
+} [12 bytes data]
+* TLSv1.3 (IN), TLS handshake, Newsession Ticket (4):
+{ [246 bytes data]
+* TLSv1.3 (IN), TLS handshake, Newsession Ticket (4):
+{ [246 bytes data]
+* old SSL session ID is stale, removing
+{ [5 bytes data]
+< HTTP/1.1 200 OK
+< X-Powered-By: Express
+< Content-Type: application/json; charset=utf-8
+< Content-Length: 14
+< ETag: W/"e-QlsUp1vTYvBgYHrHCBYe2n/q268"
+< Date: Sun, 20 Dec 2026 18:54:02 GMT
+< Connection: keep-alive
+< Keep-Alive: timeout=5
+< 
+{ [14 bytes data]
+* Connection #0 to host localhost left intact
+{"status":200}
+[HTTP/1.1]

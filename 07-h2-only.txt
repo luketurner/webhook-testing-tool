@@ -1,0 +1,14 @@
+$ WTT_WEBHOOK_H2_ENABLED=true bun run dev   # WTT_WEBHOOK_SSL_ENABLED unset
+Generating new self-signed certificate /tmp/tmp.4tEmRKLwu4/certs/cert.pem...
+Admin server listening on port 3001
+Using self-signed certificate
+HTTP webhook server listening on port 3000
+HTTPS webhook server (HTTP/1.1 + HTTP/2) listening on port 3443
+TCP server listening on port 3002
+
+$ curl -sk --http1.1 https://localhost:3443/issue10/h2-only-h1 -w "[HTTP/%{http_version}]"
+{"status":200}
+[HTTP/1.1]
+$ curl -sk --http2 https://localhost:3443/issue10/h2-only-h2 -w "[HTTP/%{http_version}]"
+{"status":200}
+[HTTP/2]

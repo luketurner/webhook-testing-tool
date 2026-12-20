@@ -1,0 +1,25 @@
+$ WTT_WEBHOOK_SSL_ENABLED=true bun run dev   # h2 off
+Generating new self-signed certificate /tmp/tmp.kLUirvMWQp/certs/cert.pem...
+Admin server listening on port 3001
+Using self-signed certificate
+HTTP webhook server listening on port 3000
+HTTPS webhook server listening on port 3443
+TCP server listening on port 3002
+
+$ curl -sk --http2 -v https://localhost:3443/issue10/h2-off
+* ALPN: curl offers h2,http/1.1
+{ [122 bytes data]
+{ [21 bytes data]
+{ [1440 bytes data]
+{ [520 bytes data]
+{ [52 bytes data]
+* ALPN: server accepted http/1.1
+> GET /issue10/h2-off HTTP/1.1
+{ [5 bytes data]
+{ [246 bytes data]
+{ [246 bytes data]
+{ [5 bytes data]
+< HTTP/1.1 200 OK
+{ [14 bytes data]
+{"status":200}
+[HTTP/1.1]
