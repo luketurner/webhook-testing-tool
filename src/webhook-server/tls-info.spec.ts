@@ -83,6 +83,23 @@ describe("extractTlsInfo", () => {
     expect(info).not.toHaveProperty("alpnProtocol");
   });
 
+  test("keeps other fields if a certificate getter throws", () => {
+    const info = extractTlsInfo(
+      fakeSocket({
+        getCertificate: () => {
+          throw new Error("boom");
+        },
+      }),
+    );
+    expect(info).toMatchObject({
+      protocol: "TLSv1.3",
+      serverName: "example.test",
+      alpnProtocol: "http/1.1",
+    });
+    expect(info?.cipher?.name).toBe("TLS_AES_128_GCM_SHA256");
+    expect(info).not.toHaveProperty("localCertificate");
+  });
+
   test("returns null if the socket throws", () => {
     const info = extractTlsInfo(
       fakeSocket({

@@ -1,9 +1,9 @@
 import "@/server-only";
 import type { DetailedPeerCertificate, PeerCertificate, TLSSocket } from "tls";
-import type {
-  DistinguishedName,
-  TLSCertificate,
-  TLSInfo,
+import {
+  toDistinguishedName,
+  type TLSCertificate,
+  type TLSInfo,
 } from "@/request-events/tls-info";
 
 interface MaybeTlsSocket {
@@ -57,15 +57,21 @@ export function extractTlsInfo(socket: unknown): TLSInfo | null {
       tlsInfo.alpnProtocol = tlsSocket.alpnProtocol;
     }
 
-    if (typeof tlsSocket.getCertificate === "function") {
-      const localCertificate = toCertificate(tlsSocket.getCertificate());
-      if (localCertificate) tlsInfo.localCertificate = localCertificate;
-    }
+    // Certificates are extracted separately so that a failure in one doesn't
+    // discard the rest of the TLS info.
+    const localCertificate = safeCertificate(() =>
+      typeof tlsSocket.getCertificate === "function"
+        ? tlsSocket.getCertificate()
+        : null,
+    );
+    if (localCertificate) tlsInfo.localCertificate = localCertificate;
 
-    if (typeof tlsSocket.getPeerCertificate === "function") {
-      const peerCertificate = toCertificate(tlsSocket.getPeerCertificate());
-      if (peerCertificate) tlsInfo.peerCertificate = peerCertificate;
-    }
+    const peerCertificate = safeCertificate(() =>
+      typeof tlsSocket.getPeerCertificate === "function"
+        ? tlsSocket.getPeerCertificate()
+        : null,
+    );
+    if (peerCertificate) tlsInfo.peerCertificate = peerCertificate;
 
     if (Object.keys(tlsInfo).length === 0) {
       return null;
@@ -74,6 +80,15 @@ export function extractTlsInfo(socket: unknown): TLSInfo | null {
     return tlsInfo;
   } catch (err) {
     console.error("Failed to extract TLS info:", err);
+    return null;
+  }
+}
+
+function safeCertificate(get: () => unknown): TLSCertificate | null {
+  try {
+    return toCertificate(get() as object | null);
+  } catch (err) {
+    console.error("Failed to extract TLS certificate:", err);
     return null;
   }
 }
@@ -101,18 +116,4 @@ export function toCertificate(
 
 function stringOrNull(value: unknown): string | null {
   return typeof value === "string" && value ? value : null;
-}
-
-function toDistinguishedName(value: unknown): DistinguishedName | null {
-  if (!value || typeof value !== "object") return null;
-  const result: DistinguishedName = {};
-  for (const [key, v] of Object.entries(value)) {
-    if (typeof v === "string") {
-      result[key] = v;
-    } else if (Array.isArray(v)) {
-      const strings = v.filter((x): x is string => typeof x === "string");
-      if (strings.length > 0) result[key] = strings;
-    }
-  }
-  return Object.keys(result).length > 0 ? result : null;
 }

@@ -80,6 +80,8 @@ Requests to the cleartext listener have no TLS section.
 
 `wtt` never requests client certificates, so no client certificate is captured.
 
+In `tls_info`, `localCertificate` is the server's certificate and `peerCertificate` is the client's certificate only. Requests recorded by older versions have no `localCertificate`, and their `peerCertificate` is the server's own certificate (the dashboard labels it as a peer certificate captured by an older version).
+
 The same data is stored as the request's `tls_info` field, which [handlers](./handlers.md) can read as `ctx.requestEvent.tls_info`:
 
 ```json

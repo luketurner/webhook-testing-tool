@@ -11,6 +11,21 @@ describe("tlsInfoSchema", () => {
     expect(tlsInfoSchema.parse(old)).toEqual(old);
   });
 
+  test("tolerates legacy rows with non-string distinguished name values", () => {
+    const parsed = tlsInfoSchema.parse({
+      protocol: "TLSv1.3",
+      localCertificate: {
+        subject: { CN: "localhost", weird: 5, nested: { a: 1 }, OU: ["A", 2] },
+        issuer: [1, 2],
+      },
+    });
+    expect(parsed.localCertificate?.subject).toEqual({
+      CN: "localhost",
+      OU: ["A"],
+    });
+    expect(parsed.localCertificate?.issuer).toBeNull();
+  });
+
   test("parses the full shape", () => {
     const full = {
       protocol: "TLSv1.2",
@@ -35,12 +50,6 @@ describe("tlsInfoSchema", () => {
       peerCertificate: null,
     };
     expect(tlsInfoSchema.parse(full)).toEqual(full);
-  });
-
-  test("rejects a distinguished name with non-string values", () => {
-    expect(() =>
-      tlsInfoSchema.parse({ localCertificate: { subject: { CN: 5 } } }),
-    ).toThrow();
   });
 });
 

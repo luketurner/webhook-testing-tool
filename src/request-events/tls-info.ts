@@ -7,9 +7,30 @@ import { z } from "zod/v4";
  * A certificate subject or issuer, e.g. `{ CN: "localhost", O: "Example" }`.
  * Attributes that appear more than once (e.g. several OUs) come back as arrays.
  */
-export const distinguishedNameSchema = z.record(
-  z.string(),
-  z.union([z.string(), z.array(z.string())]),
+export type DistinguishedName = Record<string, string | string[]>;
+
+/**
+ * Keeps only string / string[] attribute values of a distinguished name,
+ * returning null if nothing usable remains. Also used when parsing stored
+ * rows, so legacy rows with odd values degrade instead of failing to parse.
+ */
+export function toDistinguishedName(value: unknown): DistinguishedName | null {
+  if (!value || typeof value !== "object") return null;
+  const result: DistinguishedName = {};
+  for (const [key, v] of Object.entries(value)) {
+    if (typeof v === "string") {
+      result[key] = v;
+    } else if (Array.isArray(v)) {
+      const strings = v.filter((x): x is string => typeof x === "string");
+      if (strings.length > 0) result[key] = strings;
+    }
+  }
+  return Object.keys(result).length > 0 ? result : null;
+}
+
+export const distinguishedNameSchema = z.preprocess(
+  toDistinguishedName,
+  z.record(z.string(), z.union([z.string(), z.array(z.string())])).nullable(),
 );
 
 export const tlsCertificateSchema = z.object({
@@ -41,7 +62,6 @@ export const tlsInfoSchema = z.object({
   peerCertificate: tlsCertificateSchema.nullish(),
 });
 
-export type DistinguishedName = z.infer<typeof distinguishedNameSchema>;
 export type TLSCertificate = z.infer<typeof tlsCertificateSchema>;
 export type TLSInfo = z.infer<typeof tlsInfoSchema>;
 

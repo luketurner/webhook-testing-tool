@@ -49,7 +49,11 @@ export function TlsInfoSection({ info }: TlsInfoSectionProps) {
 
         {info.peerCertificate && (
           <TlsCertificateDetails
-            title="Client certificate"
+            title={
+              info.localCertificate
+                ? "Client certificate"
+                : "Peer certificate (captured by an older version)"
+            }
             certificate={info.peerCertificate}
           />
         )}
