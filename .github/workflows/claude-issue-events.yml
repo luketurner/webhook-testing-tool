@@ -1,0 +1,53 @@
+# Wakes the "Issue steward" Claude scheduled task when an issue is opened,
+# edited or reopened, or when someone comments on an issue.
+#
+# Native scheduled-task GitHub triggers can't fire on issue comments, so this
+# workflow calls the task's API trigger instead.
+#
+# Setup (repository secrets):
+#   CLAUDE_ISSUE_STEWARD_FIRE_URL  the task's Fire URL
+#   CLAUDE_ISSUE_STEWARD_TOKEN     the task's API token
+name: claude-issue-events
+run-name: "Claude issue steward: #${{ github.event.issue.number }}"
+on:
+  issues:
+    types: [opened, edited, reopened]
+  issue_comment:
+    types: [created]
+permissions: {}
+concurrency:
+  group: claude-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+jobs:
+  fire:
+    # Only the repo owner can wake the agent (the repo is public). Skip PR
+    # comments (the PR shepherd watches those) and the agent's own comments,
+    # which post as the owner but carry a hidden marker.
+    if: >-
+      github.event.sender.login == 'luketurner' &&
+      github.event.issue.pull_request == null &&
+      (github.event_name != 'issue_comment' ||
+        !contains(github.event.comment.body, '<!-- claude-agent'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fire scheduled task
+        env:
+          FIRE_URL: ${{ secrets.CLAUDE_ISSUE_STEWARD_FIRE_URL }}
+          TOKEN: ${{ secrets.CLAUDE_ISSUE_STEWARD_TOKEN }}
+          ISSUE: ${{ github.event.issue.number }}
+          EVENT: ${{ github.event_name }}.${{ github.event.action }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: |
+          if [ -z "$FIRE_URL" ] || [ -z "$TOKEN" ]; then
+            echo "::warning::Claude issue steward secrets are not set; skipping."
+            exit 0
+          fi
+          text=$(jq -rn --arg i "$ISSUE" --arg e "$EVENT" --arg c "$COMMENT_ID" \
+            '"issue=\($i) event=\($e) comment_id=\($c)"')
+          body=$(jq -n --arg t "$text" '{text: $t}')
+          curl --fail-with-body -sS -X POST "$FIRE_URL" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
+            -H "anthropic-version: 2023-06-01" \
+            -H "Content-Type: application/json" \
+            -d "$body"
