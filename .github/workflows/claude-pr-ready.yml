@@ -1,6 +1,7 @@
-# Wakes the "PR shepherd" Claude scheduled task when a draft PR is marked
-# ready for review. PRs opened as ready are covered by the task's native
-# "Pull request → opened" trigger (the shepherd skips drafts there).
+# Wakes the "PR shepherd" Claude scheduled task when a PR is opened ready for
+# review, or when a draft PR is marked ready. Opening a draft does nothing.
+# (The task's native GitHub "opened" trigger didn't fire, so this workflow
+# handles both events.)
 #
 # Setup (repository secrets):
 #   CLAUDE_PR_SHEPHERD_FIRE_URL  the task's Fire URL
@@ -9,13 +10,15 @@ name: claude-pr-ready
 run-name: "Claude PR shepherd: #${{ github.event.pull_request.number }}"
 on:
   pull_request:
-    types: [ready_for_review]
+    types: [opened, reopened, ready_for_review]
 permissions: {}
 jobs:
   fire:
-    # Only the repo owner's PRs (the repo is public). Fork PRs don't get
-    # secrets anyway.
-    if: github.event.pull_request.user.login == 'luketurner'
+    # Only the repo owner's non-draft PRs (the repo is public). Fork PRs
+    # don't get secrets anyway.
+    if: >-
+      github.event.pull_request.user.login == 'luketurner' &&
+      !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - name: Fire scheduled task
@@ -23,12 +26,13 @@ jobs:
           FIRE_URL: ${{ secrets.CLAUDE_PR_SHEPHERD_FIRE_URL }}
           TOKEN: ${{ secrets.CLAUDE_PR_SHEPHERD_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
+          EVENT: pull_request.${{ github.event.action }}
         run: |
           if [ -z "$FIRE_URL" ] || [ -z "$TOKEN" ]; then
             echo "::warning::Claude PR shepherd secrets are not set; skipping."
             exit 0
           fi
-          body=$(jq -n --arg p "$PR" '{text: "pr=\($p) event=pull_request.ready_for_review"}')
+          body=$(jq -n --arg p "$PR" --arg e "$EVENT" '{text: "pr=\($p) event=\($e)"}')
           curl --fail-with-body -sS -X POST "$FIRE_URL" \
             -H "Authorization: Bearer $TOKEN" \
             -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
