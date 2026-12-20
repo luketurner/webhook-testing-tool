@@ -13,6 +13,16 @@ export type Http1RequestHandler = (
   res: ServerResponse,
 ) => void;
 
+// AIDEV-NOTE: The compat layer pushes DATA into the Http2ServerRequest and may
+// pause the stream once its buffer fills (~16 KB). Nothing reads it, so drain
+// it; otherwise large h2 bodies never reach 'end' in handleHttp2Stream.
+// Resuming only keeps data flowing; the stream handler's own 'data' listeners
+// still see every chunk. Needed from both 'request' and 'checkExpectation'
+// because the compat layer emits only one of them per stream.
+function drainHttp2Request(req: Http2ServerRequest): void {
+  req.resume();
+}
+
 /**
  * Builds (but does not start) a TLS server that serves HTTP/1.1 and HTTP/2 on
  * the same port. ALPN picks the protocol per connection: HTTP/2 sessions are
@@ -47,12 +57,7 @@ export function createCombinedTlsServer(
       res: Http2ServerResponse | ServerResponse,
     ) => {
       if (req.httpVersion === "2.0") {
-        // AIDEV-NOTE: The compat layer pushes DATA into this Http2ServerRequest
-        // and may pause the stream once its buffer fills (~16 KB). Nothing
-        // reads it, so drain it; otherwise large h2 bodies never reach 'end'
-        // in handleHttp2Stream. Resuming only keeps data flowing; the stream
-        // handler's own 'data' listeners still see every chunk.
-        (req as Http2ServerRequest).resume();
+        drainHttp2Request(req as Http2ServerRequest);
         return;
       }
       http1Handler(req as IncomingMessage, res as ServerResponse);
@@ -72,7 +77,10 @@ export function createCombinedTlsServer(
       req: Http2ServerRequest | IncomingMessage,
       res: Http2ServerResponse | ServerResponse,
     ) => {
-      if (req.httpVersion === "2.0") return;
+      if (req.httpVersion === "2.0") {
+        drainHttp2Request(req as Http2ServerRequest);
+        return;
+      }
       res.writeHead(417);
       res.end();
     },

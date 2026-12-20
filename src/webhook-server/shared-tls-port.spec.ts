@@ -197,6 +197,40 @@ describe("shared HTTP/1.1 + HTTP/2 TLS port", () => {
     expect(Buffer.from(body ?? "", "base64").length).toBe(payload.length);
   });
 
+  test("HTTP/2 POST with an unknown Expect header and a large body completes and is recorded in full", async () => {
+    const payload = Buffer.alloc(200 * 1024, "a");
+    const client = http2.connect(`https://localhost:${TEST_SSL_PORT}`, {
+      ca: TEST_CA,
+      servername: "localhost",
+    });
+    try {
+      const status = await new Promise<number>((resolve, reject) => {
+        const req = client.request({
+          ":method": "POST",
+          ":path": "/shared-h2-expect-large",
+          "content-type": "application/octet-stream",
+          expect: "foo",
+        });
+        let code = 0;
+        req.on("response", (h) => (code = Number(h[":status"])));
+        req.on("data", () => {});
+        req.on("end", () => resolve(code));
+        req.on("error", reject);
+        req.end(payload);
+      });
+      expect(status).toBe(200);
+    } finally {
+      client.close();
+    }
+
+    await Bun.sleep(100);
+    const events = eventsFor("/shared-h2-expect-large");
+    expect(events).toHaveLength(1);
+    const body = events[0].request_body;
+    expect(body).toBeTruthy();
+    expect(Buffer.from(body ?? "", "base64").length).toBe(payload.length);
+  });
+
   test("HTTP/1.1 request with an unknown Expect header gets 417", async () => {
     // Matches Node's default for unsupported Expect values.
     const result = await h1Request("/shared-h1-expect", { expect: "foo" });
