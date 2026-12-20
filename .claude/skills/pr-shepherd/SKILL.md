@@ -15,6 +15,7 @@ Find the PR number: from the GitHub event that started this run (PR opened), or 
 
 - Stop without commenting if the author isn't `luketurner`, or if the PR is a draft.
 - Stop without commenting if the PR body's first line is `<!-- claude-agent:release -->`. Release PRs are opened and merged by the `release` skill.
+- If the PR already has the `needs-human-review` label, or earlier `<!-- claude-agent:shepherd -->` handoff comments (a reopened PR that was already handed off), treat this run as a resume of step 4: review again, but merge only when Luke has explicitly said so on the PR.
 - Call `subscribe_pr_activity` for the PR so human comments, reviews and pushes wake this thread later. If it says another agent is already watching (the issue steward that opened the PR may not have let go yet), carry on and call it again after the first round.
 
 Mark everything you or the fixer post on GitHub with a first line `<!-- claude-agent:shepherd -->` and end it with:

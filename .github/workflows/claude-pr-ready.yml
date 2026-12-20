@@ -14,10 +14,12 @@ on:
 permissions: {}
 jobs:
   fire:
-    # Only the repo owner's non-draft PRs (the repo is public). Fork PRs
-    # don't get secrets anyway.
+    # Only the repo owner's non-draft PRs, and only when the repo owner
+    # triggered the event (the repo is public). Fork PRs don't get secrets
+    # anyway.
     if: >-
       github.event.pull_request.user.login == 'luketurner' &&
+      github.event.sender.login == 'luketurner' &&
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
