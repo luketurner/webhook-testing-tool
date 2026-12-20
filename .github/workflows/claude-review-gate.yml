@@ -1,12 +1,15 @@
 # Blocks merging until the PR shepherd (or Luke) has approved the PR's
-# current head commit, so another session can't merge a PR while the
-# shepherd is still reviewing it.
+# current head commit, which stops accidental early merges while the
+# shepherd is still reviewing. It relies on the CLAUDE.md convention that
+# sessions don't post the approval themselves. It is not a security boundary
+# between sessions: every session posts as Luke's account, so any of them
+# could post the marker. It does stop fork users and non-owners.
 #
 # Approval is a PR review (event COMMENT) that is bound to a commit through
 # its `commit_id`, authored by the repository owner, whose body's first line
 # is exactly `<!-- claude-agent:approved -->`. Shepherd round reviews use
 # `<!-- claude-agent:shepherd -->` and never carry this marker. The owner
-# check means fork users can't approve.
+# check means fork users and non-owners can't approve.
 #
 # The `claude-review` check passes only if such a review exists for the PR's
 # live head commit. Nothing is ever deleted or mutated: each run is a pure
