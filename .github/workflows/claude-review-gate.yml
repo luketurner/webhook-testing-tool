@@ -11,8 +11,13 @@
 # Runs on `pull_request_target`, so the workflow definition always comes from
 # the base branch: a PR can't edit this file to make its own check pass.
 # It never checks out or runs PR code. Decisions are made from the PR's live
-# state (labels, head SHA) read through the API, and runs for one PR are
-# serialized, so out-of-order or racing events can't pass a stale commit.
+# state (labels, head SHA) read through the API.
+#
+# Two jobs share the check name `claude-review`, with mutually exclusive
+# conditions. The revoke job (push/reopen) deliberately has no concurrency
+# group: GitHub cancels an older *pending* run when a newer one queues in the
+# same group, which could cancel a revoke before it removed the label. The
+# require job is serialized per PR so racing events can't pass a stale commit.
 #
 # Who adds the label: the PR shepherd, right before it merges; the release
 # skill, for release PRs; or Luke by hand, to merge a handed-off PR himself.
@@ -22,12 +27,11 @@ on:
   pull_request_target:
     types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
 permissions: {}
-concurrency:
-  group: claude-review-gate-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
 jobs:
-  claude-review:
+  # Push or reopen: drop approval, then fail. No concurrency group (see above).
+  claude-review-revoke:
     name: claude-review
+    if: github.event.action == 'synchronize' || github.event.action == 'reopened'
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -36,11 +40,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       PR: ${{ github.event.pull_request.number }}
-      ACTION: ${{ github.event.action }}
-      EVENT_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
-      - name: Drop approval when the head commit may have changed
-        if: github.event.action == 'synchronize' || github.event.action == 'reopened'
+      - name: Drop approval of the previous head commit
         run: |
           # A 404 means the label wasn't present, which is fine. Any other
           # failure must fail the job so a surviving label can't pass later.
@@ -52,14 +53,39 @@ jobs:
           fi
           echo "::error::The PR was updated or reopened; it needs a fresh review (label claude-approved)."
           exit 1
+  # Every other event: pass only if the live head is this event's commit and
+  # the PR carries the label.
+  claude-review-require:
+    name: claude-review
+    if: github.event.action != 'synchronize' && github.event.action != 'reopened'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: claude-review-gate-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      issues: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      EVENT_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
       - name: Require approval of the head commit
-        if: github.event.action != 'synchronize' && github.event.action != 'reopened'
         run: |
           live=$(gh api "repos/$REPO/pulls/$PR" --jq '[.head.sha, ([.labels[].name] | index("claude-approved") != null)] | @tsv')
           live_sha=$(printf '%s' "$live" | cut -f1)
           approved=$(printf '%s' "$live" | cut -f2)
           if [ "$live_sha" != "$EVENT_SHA" ]; then
-            echo "::error::The head commit changed since this event ($EVENT_SHA -> $live_sha); a newer run decides."
+            # The head moved on, so any approval may refer to another commit:
+            # drop it. A 404 (no label) is fine; any other failure fails closed.
+            if ! out=$(gh api -X DELETE "repos/$REPO/issues/$PR/labels/claude-approved" 2>&1); then
+              case "$out" in
+                *"HTTP 404"*|*"Label does not exist"*) ;;
+                *) echo "::error::Could not remove the claude-approved label: $out"; exit 1 ;;
+              esac
+            fi
+            echo "::error::The head commit changed since this event ($EVENT_SHA -> $live_sha); approval dropped, a newer run decides."
             exit 1
           fi
           if [ "$approved" != "true" ]; then
