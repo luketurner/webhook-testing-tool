@@ -68,8 +68,36 @@ The renewal check runs whenever ACME is enabled and the HTTPS listener is on (`W
 
 ## Inspecting TLS on a request
 
-When TLS details are available, a captured request gains a **TLS** section in the dashboard showing the negotiated protocol version, the cipher suite, whether the session was resumed, and the peer certificate's subject, issuer, validity window, and fingerprint.
+Every request to the HTTPS port, over HTTP/1.1 or [HTTP/2](./http2.md), gains a **TLS** section in the dashboard. It shows:
 
-You will see this section on every request to the HTTPS port, over HTTP/1.1 or [HTTP/2](./http2.md). Requests to the cleartext listener have no TLS section.
+- The negotiated TLS version (e.g. `TLSv1.3`) and cipher suite, plus the cipher's IANA name when it differs from the OpenSSL name.
+- The ALPN protocol the connection agreed on: `http/1.1` or `h2`.
+- The SNI server name the client asked for, when it sent one.
+- Whether the TLS session was resumed or new.
+- The **Server certificate** the connection used: subject, issuer, validity window, serial number, key size, and SHA-1 and SHA-256 fingerprints. When the certificate is rotated (for example by an ACME renewal), each request shows the certificate its own connection used.
 
-Client certificates are never requested, so the peer certificate is the server's own.
+Requests to the cleartext listener have no TLS section.
+
+`wtt` never requests client certificates, so no client certificate is captured.
+
+The same data is stored as the request's `tls_info` field, which [handlers](./handlers.md) can read as `ctx.requestEvent.tls_info`:
+
+```json
+{
+  "protocol": "TLSv1.3",
+  "cipher": { "name": "TLS_AES_256_GCM_SHA384", "standardName": "TLS_AES_256_GCM_SHA384", "version": "TLSv1.3" },
+  "isSessionReused": false,
+  "serverName": "localhost",
+  "alpnProtocol": "http/1.1",
+  "localCertificate": {
+    "subject": { "CN": "localhost", "O": "Organization" },
+    "issuer": { "CN": "localhost", "O": "Organization" },
+    "valid_from": "Dec 20 23:37:47 2026 GMT",
+    "valid_to": "Dec 20 23:37:47 2027 GMT",
+    "serialNumber": "53B6C4FCF660F72D0DAA60E18480D27939A6387A",
+    "bits": 4096,
+    "fingerprint": "DC:D6:AC:…",
+    "fingerprint256": "2B:07:CC:…"
+  }
+}
+```

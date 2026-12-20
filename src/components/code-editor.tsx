@@ -29,6 +29,17 @@ loader.init().then((monaco) => {
 
     declare type KVList<T> = Array<KVPair<T>>;
 
+    declare interface TLSCertificate {
+      subject?: Record<string, string | string[]> | null;
+      issuer?: Record<string, string | string[]> | null;
+      valid_from?: string | null;
+      valid_to?: string | null;
+      fingerprint?: string | null;
+      fingerprint256?: string | null;
+      serialNumber?: string | null;
+      bits?: number | null;
+    }
+
     declare interface TLSInfo {
       protocol?: string | null;
       cipher?: {
@@ -37,13 +48,10 @@ loader.init().then((monaco) => {
         version?: string | null;
       } | null;
       isSessionReused?: boolean | null;
-      peerCertificate?: {
-        subject?: any;
-        issuer?: any;
-        valid_from?: string | null;
-        valid_to?: string | null;
-        fingerprint?: string | null;
-      } | null;
+      serverName?: string | null;
+      alpnProtocol?: string | null;
+      localCertificate?: TLSCertificate | null;
+      peerCertificate?: TLSCertificate | null;
     }
 
     declare interface RequestEvent {

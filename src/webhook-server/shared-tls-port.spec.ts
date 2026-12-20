@@ -125,6 +125,10 @@ describe("shared HTTP/1.1 + HTTP/2 TLS port", () => {
     expect(event?.tls_info).not.toBeNull();
     expect(event?.tls_info?.protocol).toMatch(/^TLSv1/);
     expect(event?.tls_info?.cipher?.name).toBeTruthy();
+    expect(event?.tls_info?.alpnProtocol).toBe("http/1.1");
+    expect(event?.tls_info?.serverName).toBe("localhost");
+    expect(event?.tls_info?.localCertificate?.subject?.CN).toBe("localhost");
+    expect(event?.tls_info?.localCertificate?.fingerprint256).toBeTruthy();
   });
 
   test("HTTP/2 negotiates h2 on the same port and is recorded once", async () => {
@@ -139,6 +143,9 @@ describe("shared HTTP/1.1 + HTTP/2 TLS port", () => {
     expect(events[0].http_version).toBe("2.0");
     expect(events[0].http2_info?.alpn_protocol).toBe("h2");
     expect(events[0].tls_info).not.toBeNull();
+    expect(events[0].tls_info?.alpnProtocol).toBe("h2");
+    expect(events[0].tls_info?.serverName).toBe("localhost");
+    expect(events[0].tls_info?.localCertificate?.subject?.CN).toBe("localhost");
   });
 
   test("HTTP/1.1 and HTTP/2 requests interleave on the same port", async () => {
