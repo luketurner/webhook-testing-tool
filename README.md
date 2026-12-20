@@ -253,6 +253,6 @@ Then add the resulting key (in `/home/node/.ssh/id_ed25519.pub`) as a deploy key
 
 ## SSL/TLS Configuration
 
-`wtt` terminates TLS on the webhook server, the HTTP/2 server, and the admin dashboard, using a self-signed certificate, a certificate you supply, or one obtained from Let's Encrypt over ACME. (ACME support is still a work in progress.)
+`wtt` terminates TLS on the webhook server (HTTPS, plus HTTP/2 when enabled) and the admin dashboard, using a self-signed certificate, a certificate you supply, or one obtained from Let's Encrypt over ACME. (ACME support is still a work in progress.)
 
 See the [TLS manual page](./src/docs/tls.md).

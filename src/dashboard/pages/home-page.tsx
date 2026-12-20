@@ -14,7 +14,7 @@ export const HomePage = () => {
     search: "",
   });
   const { data: handlers } = useResourceList<Handler>("handlers");
-  const { httpUrl, httpsUrl, h2Url, tcpHost } = useServerUrls();
+  const { httpUrl, httpsUrl, h2Enabled, tcpHost } = useServerUrls();
 
   const recentRequests = requestsData?.pages[0]?.events.slice(0, 5) ?? [];
   const activeHandlers =
@@ -122,12 +122,12 @@ export const HomePage = () => {
                 <TableCell>{httpUrl}</TableCell>
               </TableRow>
               <TableRow>
-                <TableCell>Webhook (HTTPS)</TableCell>
+                <TableCell>
+                  {h2Enabled
+                    ? "Webhook (HTTPS, HTTP/1.1 + HTTP/2)"
+                    : "Webhook (HTTPS)"}
+                </TableCell>
                 <TableCell>{httpsUrl || "N/A"}</TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell>Webhook (HTTP/2)</TableCell>
-                <TableCell>{h2Url || "N/A"}</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell>TCP</TableCell>

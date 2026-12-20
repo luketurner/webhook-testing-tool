@@ -9,7 +9,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { assertGeneratedSelfSignedCert } from "@/util/generate-cert";
 import { findAvailablePorts } from "@/util/port-finder";
-import { startHttp2WebhookServer } from "./http2/server";
+import { createCombinedTlsServer } from "./http2/server";
 import { rotateTlsCertificate } from "./rotate-tls-certificate";
 
 setDefaultTimeout(30000);
@@ -63,12 +63,12 @@ async function startH2(
   port: number,
   certs: CertFiles,
 ): Promise<Http2SecureServer> {
-  const server = await startHttp2WebhookServer({
-    port,
-    certPath: certs.certPath,
-    keyPath: certs.keyPath,
-  });
+  const server = createCombinedTlsServer(
+    { key: certs.key, cert: certs.cert },
+    (_req, res) => res.end("ok"),
+  );
   cleanups.push(() => server.close());
+  await new Promise<void>((resolve) => server.listen(port, () => resolve()));
   return server;
 }
 
@@ -205,6 +205,30 @@ describe("rotateTlsCertificate", () => {
     expect(await peerFingerprint(port, [a.cert, b.cert], ["h2"])).toBe(
       fingerprintOf(b.cert),
     );
+  });
+
+  it("rotates the combined listener for both HTTP/1.1 and HTTP/2 clients", async () => {
+    const [port] = await findAvailablePorts(4600, 4999, 1);
+    const a = await makeCert("combined-a");
+    const b = await makeCert("combined-b");
+    const server = await startH2(port, a);
+    const ca = [a.cert, b.cert];
+
+    expect(await peerFingerprint(port, ca, ["http/1.1"])).toBe(
+      fingerprintOf(a.cert),
+    );
+    expect(await peerFingerprint(port, ca, ["h2"])).toBe(fingerprintOf(a.cert));
+
+    rotateTlsCertificate(server, { key: b.key, cert: b.cert });
+
+    expect(await peerFingerprint(port, ca, ["http/1.1"])).toBe(
+      fingerprintOf(b.cert),
+    );
+    expect(await peerFingerprint(port, ca, ["h2"])).toBe(fingerprintOf(b.cert));
+
+    const agent = new https.Agent({ keepAlive: false });
+    cleanups.push(() => agent.destroy());
+    expect((await httpsGet(port, ca, agent)).status).toBe(200);
   });
 
   it("throws on a mismatched key and keeps serving the old certificate", async () => {

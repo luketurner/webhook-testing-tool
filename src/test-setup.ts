@@ -4,7 +4,6 @@ import {
   TEST_KEY_PATH,
   TEST_PORT,
   TEST_SSL_PORT,
-  TEST_H2_PORT,
   TEST_TEMP_DIR,
 } from "./test-config";
 
@@ -18,13 +17,12 @@ import type { Http2SecureServer } from "node:http2";
 import { assertGeneratedSelfSignedCert } from "./util/generate-cert";
 
 let server: http.Server;
-let httpsServer: https.Server;
-let http2Server: Http2SecureServer | undefined;
+let httpsServer: https.Server | Http2SecureServer | undefined;
 
 beforeAll(async () => {
   await migrateDb();
   await assertGeneratedSelfSignedCert(TEST_CERT_PATH, TEST_KEY_PATH);
-  ({ server, httpsServer, http2Server } = await startWebhookServer({
+  ({ server, httpsServer } = await startWebhookServer({
     port: TEST_PORT,
     ssl: {
       enabled: true,
@@ -34,7 +32,6 @@ beforeAll(async () => {
     },
     http2: {
       enabled: true,
-      port: TEST_H2_PORT,
     },
   }));
 });
@@ -42,7 +39,6 @@ beforeAll(async () => {
 afterAll(async () => {
   server.close();
   httpsServer?.close();
-  http2Server?.close();
   // // Clean up test certificates
   // Disabled because regenerating the certificates before each suite runs is kinda slow.
   // try {

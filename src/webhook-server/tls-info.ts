@@ -6,10 +6,9 @@ interface MaybeTlsSocket {
   encrypted?: boolean;
 }
 
-// AIDEV-NOTE: This does not work for HTTP/1 sockets in Bun due to
-// https://github.com/oven-sh/bun/issues/16834 -- it returns null there.
-// It DOES work on the HTTP/2 path (session.socket), which is the first place
-// tls_info is ever populated under Bun.
+// AIDEV-NOTE: Works for both HTTP/1.1 requests on the HTTPS port (req.socket)
+// and the HTTP/2 path (session.socket) on Bun 1.5. Older Bun versions returned
+// null for HTTP/1 sockets (https://github.com/oven-sh/bun/issues/16834).
 export function extractTlsInfo(socket: unknown): TLSInfo | null {
   const maybe = socket as MaybeTlsSocket | null | undefined;
   if (!maybe || !maybe.encrypted) {

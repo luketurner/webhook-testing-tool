@@ -239,11 +239,9 @@ export interface ServerConfig {
   webhookPort: number;
   webhookSslPort: number;
   webhookSslEnabled: boolean;
-  webhookH2Port: number;
   webhookH2Enabled: boolean;
   publicWebhookPort?: number;
   publicWebhookSslPort?: number;
-  publicWebhookH2Port?: number;
   tcpPort: number;
   publicTcpPort?: number;
 }
@@ -271,23 +269,24 @@ export function useServerUrls() {
     serverConfig?.publicWebhookSslPort || serverConfig?.webhookSslPort || 443;
   const tcpPort = serverConfig?.publicTcpPort || serverConfig?.tcpPort || 3000;
 
-  const h2Port =
-    serverConfig?.publicWebhookH2Port || serverConfig?.webhookH2Port || 443;
-
   const httpUrl = `http://${hostname}${httpPort == 80 ? "" : `:${httpPort}`}/`;
   const httpsUrl =
-    serverConfig?.publicWebhookSslPort || serverConfig?.webhookSslEnabled
+    serverConfig?.publicWebhookSslPort ||
+    serverConfig?.webhookSslEnabled ||
+    serverConfig?.webhookH2Enabled
       ? `https://${hostname}${httpsPort == 443 ? "" : `:${httpsPort}`}/`
-      : null;
-  const h2Url =
-    serverConfig?.publicWebhookH2Port || serverConfig?.webhookH2Enabled
-      ? `https://${hostname}${h2Port == 443 ? "" : `:${h2Port}`}/`
       : null;
   const tcpHost = `${hostname}:${tcpPort}`;
 
   const getFullUrl = (path: string) => {
-    // use HTTPS if we can, otherwise fall back to HTTP
-    const baseUrl = httpsUrl || httpUrl;
+    // Use HTTPS when a public SSL port is set (e.g. a proxy terminates TLS) or
+    // SSL is explicitly enabled; with h2 alone the certificate may be
+    // self-signed, which would break copied commands.
+    const baseUrl =
+      httpsUrl &&
+      (serverConfig?.publicWebhookSslPort || serverConfig?.webhookSslEnabled)
+        ? httpsUrl
+        : httpUrl;
     // Ensure path doesn't start with /, since baseUrl ends with /
     const normalizedPath = path.startsWith("/") ? path.slice(1) : path;
     return `${baseUrl}${normalizedPath}`;
@@ -296,7 +295,7 @@ export function useServerUrls() {
   return {
     httpUrl,
     httpsUrl,
-    h2Url,
+    h2Enabled: !!serverConfig?.webhookH2Enabled,
     tcpHost,
     getFullUrl,
   };

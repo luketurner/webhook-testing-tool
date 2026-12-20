@@ -27,7 +27,6 @@ import {
   TCP_PORT,
   DASHBOARD_SSL_ENABLED,
   WEBHOOK_H2_ENABLED,
-  WEBHOOK_H2_PORT,
 } from "@/config";
 import { startDashboardServer } from "./dashboard/server";
 import { migrateDb } from "./db";
@@ -37,6 +36,14 @@ import { initializeAdminUser } from "./auth/init-user";
 import { startTcpServer } from "./tcp-server";
 import { acmeManager } from "@/acme-manager";
 import { assertGeneratedSelfSignedCert } from "./util/generate-cert";
+
+for (const name of ["WTT_WEBHOOK_H2_PORT", "WTT_PUBLIC_WEBHOOK_H2_PORT"]) {
+  if (process.env[name]) {
+    console.warn(
+      `${name} is ignored: the separate HTTP/2 port was removed; HTTP/2 is served on WTT_WEBHOOK_SSL_PORT.`,
+    );
+  }
+}
 
 console.log(`Using database: ${DB_FILE}`);
 await migrateDb();
@@ -65,28 +72,19 @@ const webhookServer = await startWebhookServer({
   },
   http2: {
     enabled: WEBHOOK_H2_ENABLED,
-    port: WEBHOOK_H2_PORT,
   },
 });
 
-// Schedule certificate renewal checks if ACME is enabled. Either TLS listener
-// (HTTPS or HTTP/2) can be the one holding the ACME certificate, so the
-// scheduler must run whenever ACME is on and at least one of them is enabled.
+// Schedule certificate renewal checks if ACME is enabled. The HTTPS listener
+// (which also serves HTTP/2 when enabled) starts when either flag is on.
 if (ACME_ENABLED && (WEBHOOK_SSL_ENABLED || WEBHOOK_H2_ENABLED)) {
   console.log("Starting ACME certificate renewal scheduler");
 
   // Renew the ACME certificate if it is close to expiry, then swap the renewed
-  // certificate onto each live TLS listener in place (retrying on failure).
-  const listeners = [
-    webhookServer.httpsServer && {
-      name: "HTTPS",
-      server: webhookServer.httpsServer,
-    },
-    webhookServer.http2Server && {
-      name: "HTTP/2",
-      server: webhookServer.http2Server,
-    },
-  ].filter((l) => !!l);
+  // certificate onto the live TLS listener in place (retrying on failure).
+  const listeners = webhookServer.httpsServer
+    ? [{ name: "HTTPS", server: webhookServer.httpsServer }]
+    : [];
   const renewAndRotate = createRenewAndRotate(
     {
       renewIfNeeded: () => acmeManager.renewIfNeeded(),
