@@ -1,0 +1,28 @@
+# Installs the Bun version pinned in .tool-versions. Run actions/checkout
+# first so the file is there.
+#
+# `bun 1.5` in .tool-versions installs the newest 1.5.x patch; an exact
+# version such as `bun 1.5.2` installs exactly that.
+name: Set up Bun
+description: Install the Bun version pinned in .tool-versions
+runs:
+  using: composite
+  steps:
+    - name: Read Bun version from .tool-versions
+      id: version
+      shell: bash
+      run: |
+        v=$(awk '$1 == "bun" { print $2 }' .tool-versions)
+        if [ -z "$v" ]; then
+          echo "::error file=.tool-versions::No bun entry in .tool-versions"
+          exit 1
+        fi
+        # setup-bun installs exactly X.Y.0 for a bare "X.Y", so ask for X.Y.x
+        if [[ "$v" =~ ^[0-9]+\.[0-9]+$ ]]; then v="$v.x"; fi
+        echo "version=$v" >> "$GITHUB_OUTPUT"
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version: ${{ steps.version.outputs.version }}
+    - name: Show Bun version
+      shell: bash
+      run: bun --version

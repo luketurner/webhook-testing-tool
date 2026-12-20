@@ -207,6 +207,19 @@ bun run test
 
 View the UI at http://localhost:3001/ (login with user `admin@example.com` / password `admin123` for local development)
 
+### Bun version
+
+The Bun version is pinned to one minor line (for example `1.5`) in [.tool-versions](./.tool-versions). [mise](https://mise.jdx.dev/) reads it for local development, and CI and the release build read it through [.github/actions/setup-bun](./.github/actions/setup-bun/action.yml). Patch releases (1.5.x) are picked up automatically; minor and major upgrades are deliberate.
+
+To upgrade Bun, in its own PR:
+
+1. Change the version in `.tool-versions` (e.g. `bun 1.6`).
+2. Run `bun add @types/bun@~1.6.0`.
+3. Update `ARG BUN_VERSION` in [development.Dockerfile](./development.Dockerfile).
+4. Run `bun run check:bun-version`, `bun run compile` and `bun run test`, and fix anything that broke.
+
+`bun run check:bun-version` (also run in CI) fails if these disagree, or if CI runs a different Bun.
+
 Some other useful commands:
 
 ```bash
