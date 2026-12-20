@@ -76,7 +76,7 @@ When writing tests:
 
 ## Pull requests
 
-- Do not merge a PR you opened, and do not add the `claude-approved` label, even when every check is green and there are no review comments. The PR shepherd (`.claude/skills/pr-shepherd`) may still be reviewing; it owns review, fixes and merge. The release skill is the only other exception, for its own release PRs.
+- Do not merge a PR you opened, and do not post a review whose first line is `<!-- claude-agent:approved -->`, even when every check is green and there are no review comments. The PR shepherd (`.claude/skills/pr-shepherd`) may still be reviewing; it owns review, fixes and merge. The release skill is the only other exception, for its own release PRs.
 
 ## Documentation
 

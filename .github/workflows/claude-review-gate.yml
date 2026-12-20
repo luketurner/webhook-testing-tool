@@ -2,94 +2,74 @@
 # current head commit, so another session can't merge a PR while the
 # shepherd is still reviewing it.
 #
-# The `claude-review` check passes only while the PR carries the
-# `claude-approved` label. A push (or reopening the PR) removes the label
-# and fails the check, so approval always refers to the latest commit.
-# Mark `claude-review` as a required status check in the "Main Protection"
-# ruleset for this to take effect.
+# Approval is a PR review (event COMMENT) that is bound to a commit through
+# its `commit_id`, authored by the repository owner, whose body's first line
+# is exactly `<!-- claude-agent:approved -->`. Shepherd round reviews use
+# `<!-- claude-agent:shepherd -->` and never carry this marker. The owner
+# check means fork users can't approve.
+#
+# The `claude-review` check passes only if such a review exists for the PR's
+# live head commit. Nothing is ever deleted or mutated: each run is a pure
+# function of the event's head SHA and the live PR state, so there are no
+# races, and a push simply makes older approvals refer to a stale commit.
 #
 # Runs on `pull_request_target`, so the workflow definition always comes from
-# the base branch: a PR can't edit this file to make its own check pass.
-# It never checks out or runs PR code. Decisions are made from the PR's live
-# state (labels, head SHA) read through the API.
+# the base branch: a PR can't edit this file to make its own check pass. It
+# never checks out or runs PR code, and untrusted values only enter through
+# env vars.
 #
-# Two jobs share the check name `claude-review`, with mutually exclusive
-# conditions. The revoke job (push/reopen) deliberately has no concurrency
-# group: GitHub cancels an older *pending* run when a newer one queues in the
-# same group, which could cancel a revoke before it removed the label. The
-# require job is serialized per PR so racing events can't pass a stale commit.
+# Reviews don't trigger `pull_request_target`, so the check doesn't update by
+# itself when approval is posted. Whoever posts the approval review then
+# re-runs the latest gate run for that head commit (see
+# `.claude/skills/pr-shepherd/SKILL.md`, step 3a).
 #
-# Who adds the label: the PR shepherd, right before it merges; the release
-# skill, for release PRs; or Luke by hand, to merge a handed-off PR himself.
+# For this to take effect, `claude-review` must be a required status check in
+# the "Main Protection" ruleset.
 name: claude-review-gate
 run-name: "Claude review gate: #${{ github.event.pull_request.number }}"
 on:
   pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
 permissions: {}
 jobs:
-  # Push or reopen: drop approval, then fail. No concurrency group (see above).
-  claude-review-revoke:
+  claude-review:
     name: claude-review
-    if: github.event.action == 'synchronize' || github.event.action == 'reopened'
     runs-on: ubuntu-latest
     permissions:
-      issues: write
       pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-      PR: ${{ github.event.pull_request.number }}
-    steps:
-      - name: Drop approval of the previous head commit
-        run: |
-          # A 404 means the label wasn't present, which is fine. Any other
-          # failure must fail the job so a surviving label can't pass later.
-          if ! out=$(gh api -X DELETE "repos/$REPO/issues/$PR/labels/claude-approved" 2>&1); then
-            case "$out" in
-              *"HTTP 404"*|*"Label does not exist"*) ;;
-              *) echo "::error::Could not remove the claude-approved label: $out"; exit 1 ;;
-            esac
-          fi
-          echo "::error::The PR was updated or reopened; it needs a fresh review (label claude-approved)."
-          exit 1
-  # Every other event: pass only if the live head is this event's commit and
-  # the PR carries the label.
-  claude-review-require:
-    name: claude-review
-    if: github.event.action != 'synchronize' && github.event.action != 'reopened'
-    runs-on: ubuntu-latest
-    concurrency:
-      group: claude-review-gate-${{ github.event.pull_request.number }}
-      cancel-in-progress: false
-    permissions:
-      issues: write
-      pull-requests: read
-    env:
-      GH_TOKEN: ${{ github.token }}
-      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
       PR: ${{ github.event.pull_request.number }}
       EVENT_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
-      - name: Require approval of the head commit
+      - name: Require an approval review of the head commit
         run: |
-          live=$(gh api "repos/$REPO/pulls/$PR" --jq '[.head.sha, ([.labels[].name] | index("claude-approved") != null)] | @tsv')
-          live_sha=$(printf '%s' "$live" | cut -f1)
-          approved=$(printf '%s' "$live" | cut -f2)
+          set -euo pipefail
+          live_sha=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
           if [ "$live_sha" != "$EVENT_SHA" ]; then
-            # The head moved on, so any approval may refer to another commit:
-            # drop it. A 404 (no label) is fine; any other failure fails closed.
-            if ! out=$(gh api -X DELETE "repos/$REPO/issues/$PR/labels/claude-approved" 2>&1); then
-              case "$out" in
-                *"HTTP 404"*|*"Label does not exist"*) ;;
-                *) echo "::error::Could not remove the claude-approved label: $out"; exit 1 ;;
-              esac
+            echo "::error::The head commit changed since this event ($EVENT_SHA -> $live_sha); a newer run decides."
+            exit 1
+          fi
+          page=1
+          while :; do
+            reviews=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100&page=$page")
+            if [ "$(jq 'length' <<<"$reviews")" -eq 0 ]; then
+              break
             fi
-            echo "::error::The head commit changed since this event ($EVENT_SHA -> $live_sha); approval dropped, a newer run decides."
-            exit 1
-          fi
-          if [ "$approved" != "true" ]; then
-            echo "::error::Waiting for the PR shepherd's review. Merge is allowed once the PR has the claude-approved label."
-            exit 1
-          fi
-          echo "Approved: PR has the claude-approved label."
+            found=$(jq --arg sha "$live_sha" --arg owner "$OWNER" '
+              [.[] | select(
+                .commit_id == $sha
+                and .user.login == $owner
+                and (.state == "COMMENTED" or .state == "APPROVED")
+                and ((.body // "") | split("\n")[0] | rtrimstr("\r")) == "<!-- claude-agent:approved -->"
+              )] | length' <<<"$reviews")
+            if [ "$found" -gt 0 ]; then
+              echo "Approved: found an approval review for $live_sha."
+              exit 0
+            fi
+            page=$((page + 1))
+          done
+          echo "::error::No approval review for head commit $live_sha. The PR shepherd (or $OWNER) must post a review starting with <!-- claude-agent:approved --> on this commit, then re-run this check."
+          exit 1
