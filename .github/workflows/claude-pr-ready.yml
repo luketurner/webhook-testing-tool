@@ -22,6 +22,11 @@ on:
 permissions: {}
 jobs:
   fire:
+    # Serializes the fire calls per PR, without cancel-in-progress so no
+    # queued fire is dropped. Handoff between the resulting sessions is
+    # handled by the takeover rule in the pr-shepherd skill.
+    concurrency:
+      group: claude-pr-ready-${{ github.event.pull_request.number || github.event.issue.number }}
     # Only the repo owner's non-draft PRs, and only when the repo owner
     # triggered the event (the repo is public). Fork PRs don't get secrets
     # anyway. Comments: only on handed-off PRs, and not the agent's own

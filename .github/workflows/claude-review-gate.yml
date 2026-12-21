@@ -13,8 +13,11 @@
 #
 # The `claude-review` check passes only if such a review exists for the PR's
 # live head commit. Nothing is ever deleted or mutated: each run is a pure
-# function of the event's head SHA and the live PR state, so there are no
-# races, and a push simply makes older approvals refer to a stale commit.
+# function of the event's head SHA and the live PR state, and a push simply
+# makes older approvals refer to a stale commit. Runs for one PR are
+# serialized by a concurrency group with cancel-in-progress, so a run that
+# read the reviews before an approval landed can't finish after the newer run
+# and leave the check red.
 #
 # Runs on `pull_request` and `pull_request_review`. Posting the approval
 # review starts a fresh run, so nobody has to re-run the check by hand. It
@@ -25,9 +28,11 @@
 # the base branch), but every `pull_request_target` run in this repo ended in
 # `startup_failure` with no logs, and such runs can't be re-run. The cost of
 # `pull_request`: a PR could edit this file to make its own check pass. That
-# fits the threat model above (it guards against accidental early merges by
-# Claude sessions, which don't edit this file, not against a hostile PR), and
-# fork PRs still need an approval review from the owner's account.
+# fits the threat model above: it guards against accidental early merges by
+# Claude sessions, which don't edit this file, not against a hostile PR. Any
+# PR (forks included) that edits the job to `exit 0` gets a green check, so
+# the real protection is that merging still needs write access, and the
+# shepherd hands off PRs that touch workflows to Luke anyway.
 #
 # For this to take effect, `claude-review` must be a required status check in
 # the "Main Protection" ruleset.
@@ -39,6 +44,9 @@ on:
   pull_request_review:
     types: [submitted, edited, dismissed]
 permissions: {}
+concurrency:
+  group: claude-review-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
   claude-review:
     name: claude-review
@@ -79,5 +87,5 @@ jobs:
             fi
             page=$((page + 1))
           done
-          echo "::error::No approval review for head commit $live_sha. The PR shepherd (or $OWNER) must post a review starting with <!-- claude-agent:approved --> on this commit, then re-run this check."
+          echo "::error::No approval review for head commit $live_sha. The PR shepherd (or $OWNER) must post a review starting with <!-- claude-agent:approved --> on this commit; posting it starts a new run of this check."
           exit 1
