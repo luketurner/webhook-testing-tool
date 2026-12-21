@@ -3,32 +3,54 @@
 # (The task's native GitHub "opened" trigger didn't fire, so this workflow
 # handles both events.)
 #
+# It also wakes the shepherd when Luke leaves a plain conversation comment
+# (e.g. "merge") on a PR the shepherd handed off (label `needs-human-review`).
+# The shepherd's PR subscription only delivers reviews, review comments and
+# CI, so without this a plain comment never reaches it. The new run resumes
+# the handoff (pr-shepherd skill, step 4).
+#
 # Setup (repository secrets):
 #   CLAUDE_PR_SHEPHERD_FIRE_URL  the task's Fire URL
 #   CLAUDE_PR_SHEPHERD_TOKEN     the task's API token
 name: claude-pr-ready
-run-name: "Claude PR shepherd: #${{ github.event.pull_request.number }}"
+run-name: "Claude PR shepherd: #${{ github.event.pull_request.number || github.event.issue.number }}"
 on:
   pull_request:
     types: [opened, ready_for_review]
+  issue_comment:
+    types: [created]
 permissions: {}
 jobs:
   fire:
+    # Serializes the fire calls per PR. A fire still pending when a newer one
+    # queues may be cancelled (one pending job per group); that is harmless
+    # because the run that starts reads all of Luke's comments since the
+    # handoff. Session handoff is handled by the pr-shepherd takeover rule.
+    concurrency:
+      group: claude-pr-ready-${{ github.event.pull_request.number || github.event.issue.number }}
     # Only the repo owner's non-draft PRs, and only when the repo owner
     # triggered the event (the repo is public). Fork PRs don't get secrets
-    # anyway.
+    # anyway. Comments: only on handed-off PRs, and not the agent's own
+    # comments, which post as the owner but carry a hidden marker.
     if: >-
-      github.event.pull_request.user.login == 'luketurner' &&
       github.event.sender.login == 'luketurner' &&
-      !github.event.pull_request.draft
+      ((github.event_name == 'pull_request' &&
+        github.event.pull_request.user.login == 'luketurner' &&
+        !github.event.pull_request.draft) ||
+       (github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request != null &&
+        github.event.issue.user.login == 'luketurner' &&
+        github.event.issue.state == 'open' &&
+        contains(github.event.issue.labels.*.name, 'needs-human-review') &&
+        !contains(github.event.comment.body, '<!-- claude-agent')))
     runs-on: ubuntu-latest
     steps:
       - name: Fire scheduled task
         env:
           FIRE_URL: ${{ secrets.CLAUDE_PR_SHEPHERD_FIRE_URL }}
           TOKEN: ${{ secrets.CLAUDE_PR_SHEPHERD_TOKEN }}
-          PR: ${{ github.event.pull_request.number }}
-          EVENT: pull_request.${{ github.event.action }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          EVENT: ${{ github.event_name }}.${{ github.event.action }}
         run: |
           if [ -z "$FIRE_URL" ] || [ -z "$TOKEN" ]; then
             echo "::warning::Claude PR shepherd secrets are not set; skipping."
