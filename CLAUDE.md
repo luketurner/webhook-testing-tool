@@ -14,7 +14,7 @@ Zod schemas are preferred for validation and parsing because they are declarativ
 
 The admin dashboard is served with `Bun.serve` because it has a clean API and automatically bundles/compiles `.html` documents.
 
-Whenever a new route is added in the admin dashboard router, it must also be added as a static route in `src/dashboard/server.ts`.
+The dashboard uses `HashRouter` (`src/dashboard/app.tsx`), so client-side routes live after the `#` (e.g. `/#/requests/<id>`) and need no server route. The browser never sends the hash to the server, so opening or refreshing any dashboard page requests `/`. `src/dashboard/server.ts` only serves `/` plus the API, auth, OAuth, `/.well-known` and MCP endpoints; any other path (including hash-less paths like `/requests/<id>`) returns 404 by design. Link with the react-router `Link`/`NavLink` components, which render `#/...` hrefs, and never build hash-less dashboard paths by hand.
 
 ### Express Server
 
