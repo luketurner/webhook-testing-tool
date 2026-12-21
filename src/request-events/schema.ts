@@ -8,32 +8,10 @@ import { fromJSONString } from "@/util/json";
 import type { EntityId } from "@/types/common";
 import { BASE_STATUSES, type BaseStatus } from "@/types/status";
 import { http2InfoSchema, type Http2Info } from "./http2-info";
+import { tlsInfoSchema, type TLSInfo } from "./tls-info";
 
 export const REQUEST_EVENT_TYPES = ["inbound", "outbound"] as const;
 export const REQUEST_EVENT_STATUSES = BASE_STATUSES;
-
-export const certificateSchema = z.any();
-
-export const tlsInfoSchema = z.object({
-  protocol: z.string().nullish(),
-  cipher: z
-    .object({
-      name: z.string().nullish(),
-      standardName: z.string().nullish(),
-      version: z.string().nullish(),
-    })
-    .nullish(),
-  isSessionReused: z.boolean().nullish(),
-  peerCertificate: z
-    .object({
-      subject: certificateSchema.nullish(),
-      issuer: certificateSchema.nullish(),
-      valid_from: z.string().nullish(),
-      valid_to: z.string().nullish(),
-      fingerprint: z.string().nullish(),
-    })
-    .nullish(),
-});
 
 export const requestEventSchema = z.object({
   id: uuidSchema,
@@ -80,4 +58,4 @@ export type RequestEventMeta = z.infer<typeof requestEventMetaSchema>;
 export type RequestId = EntityId<RequestEvent>;
 export type RequestEventType = (typeof REQUEST_EVENT_TYPES)[number];
 export type RequestEventStatus = BaseStatus;
-export type TLSInfo = z.infer<typeof tlsInfoSchema>;
+export { tlsInfoSchema, type TLSInfo };

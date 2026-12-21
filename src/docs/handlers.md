@@ -140,7 +140,7 @@ The context object provides additional request information and is **read-only**.
 // Access full request event data
 console.log(ctx.requestEvent.id); // Request ID
 console.log(ctx.requestEvent.request_timestamp); // When request was received
-console.log(ctx.requestEvent.tls_info); // TLS connection information
+console.log(ctx.requestEvent.tls_info); // TLS details (HTTPS port only); see TLS docs
 
 // Access JWT verification results (if JWT configured)
 if (ctx.jwtVerification) {

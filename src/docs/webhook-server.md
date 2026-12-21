@@ -30,7 +30,7 @@ Every request becomes a **request event**, stored in SQLite and streamed to the 
 | `response_headers`, `response_body` | What was actually transmitted, not merely what a handler asked for. Express adds `content-length` and `etag` on its own, and those appear here. |
 | `response_timestamp` | When the response was sent. |
 | `http_version` | `1.1` or `2.0`. |
-| `tls_info` | Negotiated protocol, cipher, and certificate. Populated for requests on the HTTPS port; see [TLS](./tls.md). |
+| `tls_info` | Negotiated TLS version and cipher, session reuse, SNI server name, ALPN protocol, and the server certificate the connection used. Populated for every request on the HTTPS port, HTTP/1.1 or HTTP/2; see [TLS](./tls.md). |
 | `http2_info` | Pseudo-headers, stream, and SETTINGS frames. See [HTTP/2](./http2.md). |
 | `status` | `running` while handlers execute, then `complete` or `error`. |
 

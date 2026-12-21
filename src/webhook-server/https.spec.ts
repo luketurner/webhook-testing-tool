@@ -1,6 +1,23 @@
 import { getAllRequestEvents } from "@/request-events/model";
 import { TEST_PORT, TEST_SSL_PORT } from "@/test-config";
+import type { TLSInfo } from "@/request-events/tls-info";
 import { describe, expect, test } from "bun:test";
+
+function expectFullTlsInfo(tlsInfo: TLSInfo | null | undefined) {
+  expect(tlsInfo).toBeTruthy();
+  expect(tlsInfo?.protocol).toMatch(/^TLSv1\.[23]$/);
+  expect(tlsInfo?.cipher?.name).toBeTruthy();
+  expect(typeof tlsInfo?.isSessionReused).toBe("boolean");
+  expect(tlsInfo?.localCertificate?.subject?.CN).toBe("localhost");
+  expect(tlsInfo?.localCertificate?.issuer?.CN).toBe("localhost");
+  expect(tlsInfo?.localCertificate?.valid_from).toBeTruthy();
+  expect(tlsInfo?.localCertificate?.valid_to).toBeTruthy();
+  expect(tlsInfo?.localCertificate?.fingerprint256).toMatch(
+    /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/,
+  );
+  // No client certificate is requested, so none is captured.
+  expect(tlsInfo?.peerCertificate ?? null).toBeNull();
+}
 
 describe("Webhook Server HTTPS/TLS Tests", () => {
   const baseUrl = `https://localhost:${TEST_SSL_PORT}`;
@@ -37,28 +54,7 @@ describe("Webhook Server HTTPS/TLS Tests", () => {
       expect(event.tls_info).not.toBeNull();
 
       // Parse and verify TLS info
-      if (event.tls_info) {
-        const tlsInfo = event.tls_info;
-
-        // In a real TLS environment, we expect these fields
-        // In test environment, they may be missing or have defaults
-        expect(typeof tlsInfo).toBe("object");
-
-        // If protocol is available, check it's a valid TLS version
-        if (tlsInfo.protocol) {
-          expect(tlsInfo.protocol).toMatch(/^TLSv1\.[23]$/);
-        }
-
-        // Check cipher suite exists if available
-        if (tlsInfo.cipher && typeof tlsInfo.cipher === "object") {
-          expect(tlsInfo.cipher).toHaveProperty("name");
-        }
-
-        // Check session reuse flag if present
-        if (tlsInfo.hasOwnProperty("isSessionReused")) {
-          expect(typeof tlsInfo.isSessionReused).toBe("boolean");
-        }
-      }
+      expectFullTlsInfo(event.tls_info);
     }
   });
 
@@ -101,18 +97,7 @@ describe("Webhook Server HTTPS/TLS Tests", () => {
       }
 
       // Verify TLS info exists and is valid JSON
-      if (event.tls_info) {
-        const tlsInfo = event.tls_info;
-        expect(typeof tlsInfo).toBe("object");
-
-        // Check for TLS-specific fields if available
-        if (tlsInfo.protocol) {
-          expect(tlsInfo.protocol).toMatch(/^TLSv1\.[23]$/);
-        }
-        if (tlsInfo.cipher && typeof tlsInfo.cipher === "object") {
-          expect(tlsInfo.cipher).toHaveProperty("name");
-        }
-      }
+      expectFullTlsInfo(event.tls_info);
     }
   });
 
@@ -152,18 +137,7 @@ describe("Webhook Server HTTPS/TLS Tests", () => {
       expect(event.tls_info).toBeDefined();
       expect(event.tls_info).not.toBeNull();
 
-      if (event.tls_info) {
-        const tlsInfo = event.tls_info;
-        expect(typeof tlsInfo).toBe("object");
-
-        // Check for TLS-specific fields if available
-        if (tlsInfo.protocol) {
-          expect(tlsInfo.protocol).toMatch(/^TLSv1\.[23]$/);
-        }
-        if (tlsInfo.cipher && typeof tlsInfo.cipher === "object") {
-          expect(tlsInfo.cipher).toHaveProperty("name");
-        }
-      }
+      expectFullTlsInfo(event.tls_info);
     }
   });
 
@@ -188,23 +162,7 @@ describe("Webhook Server HTTPS/TLS Tests", () => {
     expect(event).toBeDefined();
 
     if (event) {
-      if (event.tls_info) {
-        const tlsInfo = event.tls_info;
-
-        // Even without client cert, we should still capture server TLS info
-        expect(typeof tlsInfo).toBe("object");
-
-        // Check for TLS-specific fields if available
-        if (tlsInfo.protocol) {
-          expect(tlsInfo.protocol).toMatch(/^TLSv1\.[23]$/);
-        }
-        if (tlsInfo.cipher && typeof tlsInfo.cipher === "object") {
-          expect(tlsInfo.cipher).toHaveProperty("name");
-        }
-
-        // peerCertificate would contain client cert info if provided
-        // In this test it will be null or contain server cert info
-      }
+      expectFullTlsInfo(event.tls_info);
     }
   });
 

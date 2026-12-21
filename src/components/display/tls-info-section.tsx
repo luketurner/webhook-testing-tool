@@ -1,48 +1,61 @@
 import { DataSection } from "@/components/data-section";
+import { TlsCertificateDetails } from "@/components/display/tls-certificate-details";
 import { Badge } from "@/components/ui/badge";
-import type { TLSInfo } from "@/request-events/schema";
+import type { TLSInfo } from "@/request-events/tls-info";
 
 interface TlsInfoSectionProps {
   info: TLSInfo;
 }
 
 export function TlsInfoSection({ info }: TlsInfoSectionProps) {
-  const cert = info.peerCertificate;
+  const cipher = info.cipher;
+  const showStandardName =
+    cipher?.standardName && cipher.standardName !== cipher.name;
 
   return (
     <DataSection title="TLS">
-      <div className="space-y-3 text-sm">
+      <div className="space-y-4 text-sm">
         <div className="flex flex-wrap items-center gap-2">
           {info.protocol && <Badge variant="secondary">{info.protocol}</Badge>}
-          {info.cipher?.name && (
-            <Badge variant="outline">{info.cipher.name}</Badge>
+          {cipher?.name && <Badge variant="outline">{cipher.name}</Badge>}
+          {info.alpnProtocol && (
+            <Badge variant="outline">ALPN: {info.alpnProtocol}</Badge>
           )}
-          {info.isSessionReused && (
-            <Badge variant="outline">Session reused</Badge>
+          {info.serverName && (
+            <Badge variant="outline">SNI: {info.serverName}</Badge>
+          )}
+          {typeof info.isSessionReused === "boolean" && (
+            <Badge variant="outline">
+              {info.isSessionReused ? "Session reused" : "New session"}
+            </Badge>
           )}
         </div>
 
-        {cert && (
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <span className="font-medium">Valid from:</span>
-              <span className="ml-2 font-mono text-xs">
-                {cert.valid_from ?? "—"}
-              </span>
-            </div>
-            <div>
-              <span className="font-medium">Valid to:</span>
-              <span className="ml-2 font-mono text-xs">
-                {cert.valid_to ?? "—"}
-              </span>
-            </div>
-            <div className="col-span-2">
-              <span className="font-medium">Fingerprint:</span>
-              <span className="ml-2 font-mono text-xs break-all">
-                {cert.fingerprint ?? "—"}
-              </span>
-            </div>
+        {showStandardName && (
+          <div>
+            <span className="text-muted-foreground">Cipher (IANA name):</span>
+            <span className="ml-2 font-mono text-xs">
+              {cipher?.standardName}
+            </span>
           </div>
+        )}
+
+        {info.localCertificate && (
+          <TlsCertificateDetails
+            title="Server certificate"
+            certificate={info.localCertificate}
+          />
+        )}
+
+        {info.peerCertificate && (
+          <TlsCertificateDetails
+            title={
+              info.localCertificate
+                ? "Client certificate"
+                : "Peer certificate (captured by an older version)"
+            }
+            certificate={info.peerCertificate}
+          />
         )}
       </div>
     </DataSection>
