@@ -16,23 +16,28 @@
 # function of the event's head SHA and the live PR state, so there are no
 # races, and a push simply makes older approvals refer to a stale commit.
 #
-# Runs on `pull_request_target`, so the workflow definition always comes from
-# the base branch: a PR can't edit this file to make its own check pass. It
+# Runs on `pull_request` and `pull_request_review`. Posting the approval
+# review starts a fresh run, so nobody has to re-run the check by hand. It
 # never checks out or runs PR code, and untrusted values only enter through
 # env vars.
 #
-# Reviews don't trigger `pull_request_target`, so the check doesn't update by
-# itself when approval is posted. Whoever posts the approval review then
-# re-runs the latest gate run for that head commit (see
-# `.claude/skills/pr-shepherd/SKILL.md`, step 3a).
+# It used to run on `pull_request_target` (so the workflow always came from
+# the base branch), but every `pull_request_target` run in this repo ended in
+# `startup_failure` with no logs, and such runs can't be re-run. The cost of
+# `pull_request`: a PR could edit this file to make its own check pass. That
+# fits the threat model above (it guards against accidental early merges by
+# Claude sessions, which don't edit this file, not against a hostile PR), and
+# fork PRs still need an approval review from the owner's account.
 #
 # For this to take effect, `claude-review` must be a required status check in
 # the "Main Protection" ruleset.
 name: claude-review-gate
 run-name: "Claude review gate: #${{ github.event.pull_request.number }}"
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review, edited]
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
 permissions: {}
 jobs:
   claude-review:
