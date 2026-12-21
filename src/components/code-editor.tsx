@@ -38,6 +38,7 @@ loader.init().then((monaco) => {
       fingerprint256?: string | null;
       serialNumber?: string | null;
       bits?: number | null;
+      subjectaltname?: string | null;
     }
 
     declare interface TLSInfo {
@@ -51,6 +52,9 @@ loader.init().then((monaco) => {
       serverName?: string | null;
       alpnProtocol?: string | null;
       localCertificate?: TLSCertificate | null;
+      clientCertRequested?: boolean | null;
+      authorized?: boolean | null;
+      authorizationError?: string | null;
       peerCertificate?: TLSCertificate | null;
     }
 
@@ -80,9 +84,21 @@ loader.init().then((monaco) => {
       keyId?: string;
     }
 
+    declare interface ClientCertVerificationResult {
+      isValid: boolean;
+      error?: string;
+      subject?: string;
+      issuer?: string;
+      fingerprint256?: string;
+      serialNumber?: string;
+      valid_from?: string;
+      valid_to?: string;
+    }
+
     declare interface Context {
       requestEvent: RequestEvent;
       jwtVerification?: JWTVerificationResult | null;
+      clientCertVerification?: ClientCertVerificationResult | null;
     }
 
     // Console object available in handler code
@@ -102,6 +118,13 @@ loader.init().then((monaco) => {
       getJWTAlgorithm: () => string | null;
       getJWTKeyId: () => string | null;
       requireJWTVerification: () => void;
+    };
+
+    // Client certificate (mTLS) utility functions
+    declare var clientCert: {
+      isClientCertVerified: () => boolean;
+      getClientCertError: () => string | null;
+      requireClientCertVerification: () => void;
     };
 
     // Handler execution context variables

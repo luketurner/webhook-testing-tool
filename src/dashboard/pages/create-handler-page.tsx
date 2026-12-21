@@ -38,6 +38,7 @@ export const CreateHandlerPage = () => {
         code: "resp.status = 200;\nresp.body = { status: 'ok' };",
         jku: "",
         jwks: "",
+        mtls_ca: "",
       }}
       onChange={handleSaveChanges}
     />

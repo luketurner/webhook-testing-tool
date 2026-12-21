@@ -10,7 +10,8 @@ import {
   reorderHandlers,
   updateHandler,
 } from "./model";
-import { bulkReorderSchema, type BulkReorderRequest } from "./schema";
+import { bulkReorderSchema } from "./schema";
+import { validateMtlsCa } from "./mtls-ca";
 
 export const handlerController = {
   "/api/handlers": {
@@ -19,6 +20,8 @@ export const handlerController = {
     },
     POST: async (req) => {
       const handlerData = await req.json();
+      const mtlsCaError = validateMtlsCa(handlerData?.mtls_ca);
+      if (mtlsCaError) return apiResponse.error(mtlsCaError, 400);
 
       // Auto-assign order if not provided
       if (handlerData.order === undefined || handlerData.order === null) {
@@ -34,7 +37,10 @@ export const handlerController = {
       return apiResponse.success(getHandler(req.params.id));
     },
     PUT: async (req) => {
-      updateHandler(await req.json());
+      const handlerData = await req.json();
+      const mtlsCaError = validateMtlsCa(handlerData?.mtls_ca);
+      if (mtlsCaError) return apiResponse.error(mtlsCaError, 400);
+      updateHandler(handlerData);
       return apiResponse.ok();
     },
     DELETE: async (req) => {

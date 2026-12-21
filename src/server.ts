@@ -27,6 +27,8 @@ import {
   TCP_PORT,
   DASHBOARD_SSL_ENABLED,
   WEBHOOK_H2_ENABLED,
+  WEBHOOK_MTLS_ENABLED,
+  WEBHOOK_MTLS_CA_PATH,
 } from "@/config";
 import { startDashboardServer } from "./dashboard/server";
 import { migrateDb } from "./db";
@@ -36,6 +38,7 @@ import { initializeAdminUser } from "./auth/init-user";
 import { startTcpServer } from "./tcp-server";
 import { acmeManager } from "@/acme-manager";
 import { assertGeneratedSelfSignedCert } from "./util/generate-cert";
+import { loadMtlsCa } from "./webhook-server/mtls-ca";
 
 for (const name of ["WTT_WEBHOOK_H2_PORT", "WTT_PUBLIC_WEBHOOK_H2_PORT"]) {
   if (process.env[name]) {
@@ -43,6 +46,23 @@ for (const name of ["WTT_WEBHOOK_H2_PORT", "WTT_PUBLIC_WEBHOOK_H2_PORT"]) {
       `${name} is ignored: the separate HTTP/2 port was removed; HTTP/2 is served on WTT_WEBHOOK_SSL_PORT.`,
     );
   }
+}
+
+// Load the mTLS CA before anything starts, so a bad path fails startup with a
+// clear error instead of quietly running without it.
+const mtlsCa =
+  WEBHOOK_MTLS_ENABLED && WEBHOOK_MTLS_CA_PATH
+    ? loadMtlsCa(WEBHOOK_MTLS_CA_PATH)
+    : undefined;
+if (WEBHOOK_MTLS_CA_PATH && !WEBHOOK_MTLS_ENABLED) {
+  console.warn(
+    "WTT_WEBHOOK_MTLS_CA_PATH is ignored because WTT_WEBHOOK_MTLS_ENABLED is not true.",
+  );
+}
+if (WEBHOOK_MTLS_ENABLED && !WEBHOOK_SSL_ENABLED && !WEBHOOK_H2_ENABLED) {
+  console.warn(
+    "WTT_WEBHOOK_MTLS_ENABLED has no effect: enable the HTTPS listener with WTT_WEBHOOK_SSL_ENABLED or WTT_WEBHOOK_H2_ENABLED.",
+  );
 }
 
 console.log(`Using database: ${DB_FILE}`);
@@ -72,6 +92,10 @@ const webhookServer = await startWebhookServer({
   },
   http2: {
     enabled: WEBHOOK_H2_ENABLED,
+  },
+  mtls: {
+    enabled: WEBHOOK_MTLS_ENABLED,
+    ca: mtlsCa,
   },
 });
 

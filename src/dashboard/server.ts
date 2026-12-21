@@ -25,6 +25,7 @@ import {
   WEBHOOK_SSL_PORT,
   WEBHOOK_SSL_ENABLED,
   WEBHOOK_H2_ENABLED,
+  WEBHOOK_MTLS_ENABLED,
   DASHBOARD_SSL_ENABLED,
   SSL_CERT_PATH,
   SSL_KEY_PATH,
@@ -95,6 +96,9 @@ export const startDashboardServer = () =>
               webhookSslPort: WEBHOOK_SSL_PORT,
               webhookSslEnabled: WEBHOOK_SSL_ENABLED,
               webhookH2Enabled: WEBHOOK_H2_ENABLED,
+              webhookMtlsEnabled:
+                WEBHOOK_MTLS_ENABLED &&
+                (WEBHOOK_SSL_ENABLED || WEBHOOK_H2_ENABLED),
               tcpPort: TCP_PORT,
               publicWebhookPort: PUBLIC_WEBHOOK_PORT,
               publicWebhookSslPort: PUBLIC_WEBHOOK_SSL_PORT,

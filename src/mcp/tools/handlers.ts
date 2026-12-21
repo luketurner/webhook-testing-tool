@@ -12,6 +12,10 @@ import {
 import { HTTP_METHODS } from "@/util/http";
 import { parseUUID, randomUUID } from "@/util/uuid";
 import { errorResult, jsonResult, textResult } from "../tool-response";
+import { validateMtlsCa } from "@/handlers/mtls-ca";
+
+const mtlsCaDescription =
+  "PEM bundle of CA certificates to check the request's client certificate (mTLS) against; the result is ctx.clientCertVerification. Needs WTT_WEBHOOK_MTLS_ENABLED on the server.";
 
 const methodSchema = z
   .enum(["*", ...HTTP_METHODS])
@@ -75,6 +79,7 @@ export function registerHandlerTools(server: McpServer) {
           .string()
           .optional()
           .describe("Inline JWKS for JWT verification"),
+        mtls_ca: z.string().optional().describe(mtlsCaDescription),
       },
       annotations: {
         readOnlyHint: false,
@@ -84,8 +89,10 @@ export function registerHandlerTools(server: McpServer) {
         openWorldHint: false,
       },
     },
-    ({ name, code, path, method, order, jku, jwks }) =>
-      jsonResult(
+    ({ name, code, path, method, order, jku, jwks, mtls_ca }) => {
+      const mtlsCaError = validateMtlsCa(mtls_ca);
+      if (mtlsCaError) return errorResult(mtlsCaError);
+      return jsonResult(
         createHandler({
           id: randomUUID(),
           version_id: "1",
@@ -96,8 +103,10 @@ export function registerHandlerTools(server: McpServer) {
           order: order ?? getNextHandlerOrder(),
           jku,
           jwks,
+          mtls_ca,
         }),
-      ),
+      );
+    },
   );
 
   server.registerTool(
@@ -115,6 +124,7 @@ export function registerHandlerTools(server: McpServer) {
         order: z.number().int().min(0).optional(),
         jku: z.string().nullable().optional(),
         jwks: z.string().nullable().optional(),
+        mtls_ca: z.string().nullable().optional().describe(mtlsCaDescription),
       },
       annotations: {
         readOnlyHint: false,
@@ -125,6 +135,8 @@ export function registerHandlerTools(server: McpServer) {
       },
     },
     ({ id, ...updates }) => {
+      const mtlsCaError = validateMtlsCa(updates.mtls_ca);
+      if (mtlsCaError) return errorResult(mtlsCaError);
       let existing;
       try {
         existing = getHandler(parseUUID(id));

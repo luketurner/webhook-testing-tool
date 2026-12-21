@@ -74,6 +74,16 @@ export const DASHBOARD_SSL_ENABLED =
 // the HTTPS listener even if WTT_WEBHOOK_SSL_ENABLED is not set.
 export const WEBHOOK_H2_ENABLED = process.env.WTT_WEBHOOK_H2_ENABLED === "true";
 
+// Mutual TLS (client certificates)
+// AIDEV-NOTE: When enabled, the HTTPS listener asks every client for a
+// certificate but never refuses a connection over it (rejectUnauthorized is
+// always false). WTT_WEBHOOK_MTLS_CA_PATH is the optional PEM bundle the
+// connection-level check (tls_info.authorized) verifies against.
+export const WEBHOOK_MTLS_ENABLED =
+  process.env.WTT_WEBHOOK_MTLS_ENABLED === "true";
+export const WEBHOOK_MTLS_CA_PATH =
+  process.env.WTT_WEBHOOK_MTLS_CA_PATH || undefined;
+
 // ACME/Let's Encrypt Configuration
 export const ACME_ENABLED = process.env.WTT_ACME_ENABLED === "true";
 export const ACME_DOMAINS = process.env.WTT_ACME_DOMAINS

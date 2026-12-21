@@ -6,7 +6,8 @@ import http2, {
 } from "node:http2";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { handleHttp2Stream } from "./stream-handler";
-import type { TlsCredentials } from "../rotate-tls-certificate";
+import { setClientCa, type TlsCredentials } from "../rotate-tls-certificate";
+import { toTlsServerOptions, type MtlsOptions } from "../mtls-options";
 
 export type Http1RequestHandler = (
   req: IncomingMessage,
@@ -32,6 +33,7 @@ function drainHttp2Request(req: Http2ServerRequest): void {
 export function createCombinedTlsServer(
   credentials: TlsCredentials,
   http1Handler: Http1RequestHandler,
+  mtls?: MtlsOptions,
 ): Http2SecureServer {
   // AIDEV-NOTE: `allowHTTP1: true` makes the server advertise both `h2` and
   // `http/1.1` via ALPN (and accept clients that offer no ALPN at all). Older
@@ -39,11 +41,15 @@ export function createCombinedTlsServer(
   // https://github.com/oven-sh/bun/issues/26721; that no longer reproduces on
   // Bun 1.4.x / 1.5.x (covered by shared-tls-port.spec.ts).
   const server = http2.createSecureServer({
-    ...credentials,
+    ...toTlsServerOptions(credentials, mtls),
     allowHTTP1: true,
   });
+  if (mtls?.enabled && mtls.ca) setClientCa(server, mtls.ca);
 
-  server.on("stream", handleHttp2Stream);
+  const clientCertRequested = !!mtls?.enabled;
+  server.on("stream", (stream, headers, flags) =>
+    handleHttp2Stream(stream, headers, flags, { clientCertRequested }),
+  );
 
   // AIDEV-NOTE: Bun emits BOTH 'stream' and 'request' for a single HTTP/2
   // request. The stream handler owns HTTP/2, so the 'request' listener must

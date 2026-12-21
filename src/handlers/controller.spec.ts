@@ -8,6 +8,8 @@ import {
 } from "./model";
 import type { Handler, HandlerId } from "./schema";
 import { randomUUID } from "@/util/uuid";
+import { getHandler } from "./model";
+import { getMtlsTestFixtures } from "@/webhook-server/mtls-test-fixtures";
 
 describe("handlers/controller", () => {
   let testHandler: Handler;
@@ -740,6 +742,51 @@ describe("handlers/controller", () => {
       await expect(
         handlerController["/api/handlers"].POST(mockReq),
       ).rejects.toThrow();
+    });
+  });
+  describe("mtls_ca (client certificate CA)", () => {
+    const post = (data: unknown) =>
+      handlerController["/api/handlers"].POST({
+        json: async () => data,
+      } as any);
+
+    test("round-trips a valid CA bundle", async () => {
+      const f = await getMtlsTestFixtures();
+      const bundle = `${f.ca.cert}\n${f.otherCa.cert}`;
+      const response = await post({ ...testHandler, mtls_ca: bundle });
+      expect(response.status).toBe(200);
+      expect(getHandler(testHandler.id).mtls_ca).toBe(bundle);
+    });
+
+    test("accepts a blank CA", async () => {
+      const response = await post({ ...testHandler, mtls_ca: "" });
+      expect(response.status).toBe(200);
+      expect(getHandler(testHandler.id).mtls_ca).toBe("");
+    });
+
+    test("rejects text without a certificate on create", async () => {
+      const response = await post({ ...testHandler, mtls_ca: "not a cert" });
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toContain(
+        "Invalid client certificate CA",
+      );
+    });
+
+    test("rejects a malformed certificate on update", async () => {
+      createHandler(testHandler);
+      const response = await handlerController["/api/handlers/:id"].PUT({
+        params: { id: testHandler.id },
+        json: async () => ({
+          ...testHandler,
+          mtls_ca:
+            "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----",
+        }),
+      } as any);
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toContain(
+        "not a valid X.509 certificate",
+      );
+      expect(getHandler(testHandler.id).mtls_ca ?? null).toBeNull();
     });
   });
 });

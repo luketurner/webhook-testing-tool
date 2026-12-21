@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { getMtlsTestFixtures } from "@/webhook-server/mtls-test-fixtures";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import * as jose from "jose";
@@ -380,6 +381,37 @@ describe("mcp/server", () => {
       expect(updated.name).toBe("Renamed");
       expect(updated.code).toBe(handler.code);
       expect(updated.path).toBe(handler.path);
+    });
+
+    test("create-handler and update-handler set and validate mtls_ca", async () => {
+      const f = await getMtlsTestFixtures();
+      const client = await connectClient();
+
+      const created = await callTool(client, "create-handler", {
+        name: "mTLS via MCP",
+        code: "clientCert.requireClientCertVerification();",
+        path: "/mcp-mtls",
+        method: "GET",
+        mtls_ca: f.ca.cert,
+      });
+      expect(created.isError).toBe(false);
+      const id = JSON.parse(created.text).id;
+      expect(getHandler(id).mtls_ca).toBe(f.ca.cert);
+
+      const rejected = await callTool(client, "update-handler", {
+        id,
+        mtls_ca: "not a certificate",
+      });
+      expect(rejected.isError).toBe(true);
+      expect(rejected.text).toContain("Invalid client certificate CA");
+      expect(getHandler(id).mtls_ca).toBe(f.ca.cert);
+
+      const cleared = await callTool(client, "update-handler", {
+        id,
+        mtls_ca: null,
+      });
+      expect(cleared.isError).toBe(false);
+      expect(getHandler(id).mtls_ca ?? null).toBeNull();
     });
 
     test("update-handler returns error for unknown id", async () => {

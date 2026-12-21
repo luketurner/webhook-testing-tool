@@ -31,6 +31,7 @@ import * as migration15 from "./migrations/1760320000000_add_cascade_to_foreign_
 import * as migration16 from "./migrations/1783209600000_add_oauth_provider_tables";
 import * as migration17 from "./migrations/1783296000000_add_http2_columns";
 import * as migration18 from "./migrations/1785000000000_add_requests_timestamp_index";
+import * as migration19 from "./migrations/1786000000000_add_mtls_ca_to_handlers";
 
 // Load all migrations
 const migrations: MigrationDefn[] = [
@@ -55,6 +56,7 @@ const migrations: MigrationDefn[] = [
     name: "1785000000000_add_requests_timestamp_index",
     ...migration18,
   },
+  { name: "1786000000000_add_mtls_ca_to_handlers", ...migration19 },
 ];
 
 await mkdir(dirname(DB_FILE), { recursive: true });

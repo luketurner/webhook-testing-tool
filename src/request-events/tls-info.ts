@@ -42,6 +42,8 @@ export const tlsCertificateSchema = z.object({
   fingerprint256: z.string().nullish(),
   serialNumber: z.string().nullish(),
   bits: z.number().nullish(),
+  /** e.g. `DNS:client.example, IP Address:127.0.0.1`. */
+  subjectaltname: z.string().nullish(),
 });
 
 export const tlsInfoSchema = z.object({
@@ -58,7 +60,23 @@ export const tlsInfoSchema = z.object({
   alpnProtocol: z.string().nullish(),
   /** The certificate the server presented on this connection. */
   localCertificate: tlsCertificateSchema.nullish(),
-  /** The client's certificate. Only present when the client sent one. */
+  /**
+   * True when the HTTPS listener asked the client for a certificate (mTLS was
+   * enabled). Absent on requests recorded without mTLS.
+   */
+  clientCertRequested: z.boolean().nullish(),
+  /**
+   * Whether the client's certificate chained to the connection-level CA
+   * (WTT_WEBHOOK_MTLS_CA_PATH, or the default roots). Only set when
+   * clientCertRequested is true.
+   */
+  authorized: z.boolean().nullish(),
+  /** Why `authorized` is false, e.g. `DEPTH_ZERO_SELF_SIGNED_CERT`. */
+  authorizationError: z.string().nullish(),
+  /**
+   * The client's certificate. Only present when mTLS was enabled and the
+   * client sent one.
+   */
   peerCertificate: tlsCertificateSchema.nullish(),
 });
 
