@@ -10,12 +10,21 @@ interface MaybeTlsSocket {
   encrypted?: boolean;
 }
 
+export interface ExtractTlsInfoOptions {
+  /** True when the listener asked the client for a certificate (mTLS). */
+  clientCertRequested?: boolean;
+}
+
 // AIDEV-NOTE: Called with req.socket for HTTP/1.1 requests on the HTTPS port
 // and with session.socket for HTTP/2 streams; both are real TLSSockets.
 // localCertificate is the server's own certificate for the connection.
-// peerCertificate is the client's certificate, which is only present when the
-// client sends one (the server never requests client certificates today).
-export function extractTlsInfo(socket: unknown): TLSInfo | null {
+// peerCertificate is the client's certificate. It is only recorded when the
+// listener requested one (mTLS enabled), so the server's own certificate can
+// never be shown as the peer's.
+export function extractTlsInfo(
+  socket: unknown,
+  { clientCertRequested = false }: ExtractTlsInfoOptions = {},
+): TLSInfo | null {
   const maybe = socket as MaybeTlsSocket | null | undefined;
   if (!maybe || !maybe.encrypted) {
     return null;
@@ -66,12 +75,9 @@ export function extractTlsInfo(socket: unknown): TLSInfo | null {
     );
     if (localCertificate) tlsInfo.localCertificate = localCertificate;
 
-    const peerCertificate = safeCertificate(() =>
-      typeof tlsSocket.getPeerCertificate === "function"
-        ? tlsSocket.getPeerCertificate()
-        : null,
-    );
-    if (peerCertificate) tlsInfo.peerCertificate = peerCertificate;
+    if (clientCertRequested) {
+      Object.assign(tlsInfo, extractClientCertInfo(tlsSocket));
+    }
 
     if (Object.keys(tlsInfo).length === 0) {
       return null;
@@ -80,6 +86,64 @@ export function extractTlsInfo(socket: unknown): TLSInfo | null {
     return tlsInfo;
   } catch (err) {
     console.error("Failed to extract TLS info:", err);
+    return null;
+  }
+}
+
+function extractClientCertInfo(tlsSocket: TLSSocket): TLSInfo {
+  const info: TLSInfo = { clientCertRequested: true };
+  const peerCertificate = safeCertificate(() =>
+    typeof tlsSocket.getPeerCertificate === "function"
+      ? tlsSocket.getPeerCertificate()
+      : null,
+  );
+  info.authorized = peerCertificate !== null && tlsSocket.authorized === true;
+  if (peerCertificate) {
+    info.peerCertificate = peerCertificate;
+    // AIDEV-NOTE: With no certificate presented, Bun reports
+    // UNABLE_TO_GET_ISSUER_CERT, which is misleading, so the error is only
+    // recorded when there is a certificate it describes.
+    const error = (tlsSocket as TLSSocket & { authorizationError?: unknown })
+      .authorizationError;
+    if (!info.authorized && error) info.authorizationError = String(error);
+  }
+  return info;
+}
+
+const MAX_CHAIN_LENGTH = 10;
+
+/**
+ * Returns the DER bytes of the client's certificate chain, leaf first, as the
+ * TLS stack resolved it (the certificates the client sent, plus any issuer
+ * found in the listener's CA). Null when no client certificate was presented.
+ * Kept in memory only, for per-handler client certificate checks.
+ */
+export function extractClientCertChain(socket: unknown): Buffer[] | null {
+  const maybe = socket as MaybeTlsSocket | null | undefined;
+  if (!maybe || !maybe.encrypted) return null;
+  const tlsSocket = socket as TLSSocket;
+  if (typeof tlsSocket.getPeerCertificate !== "function") return null;
+
+  try {
+    const chain: Buffer[] = [];
+    const seen = new Set<string>();
+    let cert: DetailedPeerCertificate | undefined =
+      tlsSocket.getPeerCertificate(true);
+    while (
+      cert &&
+      Buffer.isBuffer(cert.raw) &&
+      cert.raw.length > 0 &&
+      chain.length < MAX_CHAIN_LENGTH
+    ) {
+      const key = cert.raw.toString("base64");
+      if (seen.has(key)) break;
+      seen.add(key);
+      chain.push(cert.raw);
+      cert = cert.issuerCertificate;
+    }
+    return chain.length > 0 ? chain : null;
+  } catch (err) {
+    console.error("Failed to extract client certificate chain:", err);
     return null;
   }
 }
@@ -111,6 +175,7 @@ export function toCertificate(
     fingerprint256: stringOrNull(c.fingerprint256),
     serialNumber: stringOrNull(c.serialNumber),
     bits: typeof c.bits === "number" ? c.bits : null,
+    subjectaltname: stringOrNull(c.subjectaltname),
   };
 }
 

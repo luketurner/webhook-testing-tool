@@ -32,6 +32,7 @@ export const EditHandlerPage = () => {
             ...handler,
             jku: handler.jku === null ? "" : handler.jku,
             jwks: handler.jwks === null ? "" : handler.jwks,
+            mtls_ca: handler.mtls_ca ?? "",
           }}
           onChange={handleSaveChanges}
           additionalButtons={

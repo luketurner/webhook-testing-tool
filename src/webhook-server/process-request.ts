@@ -20,6 +20,11 @@ export interface NormalizedRequest {
   httpVersion: string;
   tlsInfo: TLSInfo | null;
   http2Info: Http2Info | null;
+  /**
+   * DER client certificate chain, leaf first. In memory only (never stored);
+   * used for per-handler client certificate checks.
+   */
+  clientCertChain?: Buffer[] | null;
 }
 
 export type ResponseOutcome =
@@ -83,7 +88,9 @@ export async function processRequest(
   const createdEvent = createRequestEvent(event);
   appEvents.emit("request:created", createdEvent);
 
-  const [error, response] = await handleRequest(event);
+  const [error, response] = await handleRequest(event, {
+    clientCertChain: normalized.clientCertChain ?? null,
+  });
 
   const outcome = toResponseOutcome(error, response);
   const sent = await responder.send(outcome);

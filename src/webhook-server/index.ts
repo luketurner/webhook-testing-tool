@@ -16,7 +16,7 @@ import type { HttpMethod } from "@/util/http";
 import { fromBufferLike } from "@/util/base64";
 import { acmeManager } from "@/acme-manager";
 import { ACME_ENABLED } from "@/config";
-import { extractTlsInfo } from "./tls-info";
+import { extractClientCertChain, extractTlsInfo } from "./tls-info";
 import {
   processRequest,
   EMPTY_SENT,
@@ -26,7 +26,8 @@ import {
 } from "./process-request";
 import type { Http2SecureServer } from "node:http2";
 import { createCombinedTlsServer } from "./http2/server";
-import type { TlsCredentials } from "./rotate-tls-certificate";
+import { setClientCa, type TlsCredentials } from "./rotate-tls-certificate";
+import { toTlsServerOptions, type MtlsOptions } from "./mtls-options";
 
 // NOTE: Express is used for the webhook server instead of Bun.serve() because we want to
 // be able to inspect the final HTTP response sent to the client (including content-length, etc.)
@@ -53,7 +54,21 @@ if (ACME_ENABLED) {
   });
 }
 
+// AIDEV-NOTE: The Express app is shared by the cleartext and TLS listeners, so
+// requests arriving on an mTLS listener are tagged here to tell
+// extractTlsInfo that a client certificate was requested.
+const clientCertRequests = new WeakSet<object>();
+
+function mtlsRequestHandler(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+): void {
+  clientCertRequests.add(req);
+  app(req, res);
+}
+
 function normalizeExpressRequest(req: express.Request): NormalizedRequest {
+  const clientCertRequested = clientCertRequests.has(req);
   const headers = { ...req.headers };
   for (const header of Object.keys(headers)) {
     if (EXCLUDE_HEADER_MAP[header]) delete headers[header];
@@ -74,8 +89,11 @@ function normalizeExpressRequest(req: express.Request): NormalizedRequest {
     queryParams: [...url.searchParams.entries()],
     body: Buffer.isBuffer(req.body) ? fromBufferLike(req.body) : null,
     httpVersion: req.httpVersion,
-    tlsInfo: extractTlsInfo(req.socket),
+    tlsInfo: extractTlsInfo(req.socket, { clientCertRequested }),
     http2Info: null,
+    clientCertChain: clientCertRequested
+      ? extractClientCertChain(req.socket)
+      : null,
   };
 }
 
@@ -164,6 +182,8 @@ export interface WebhookServerOptions {
     // (and is started even if `ssl.enabled` is false).
     enabled: boolean;
   };
+  // When enabled, the TLS listener asks clients for a certificate (mTLS).
+  mtls?: MtlsOptions;
 }
 
 export interface WebhookServerResp {
@@ -171,13 +191,23 @@ export interface WebhookServerResp {
   httpsServer?: https.Server | Http2SecureServer;
 }
 
-function createTlsServer(
+/**
+ * Builds (but does not start) the webhook server's TLS listener: HTTPS, or
+ * HTTP/1.1 + HTTP/2 on one port when `http2Enabled`.
+ */
+export function createTlsServer(
   credentials: TlsCredentials,
   http2Enabled: boolean,
+  mtls?: MtlsOptions,
 ): https.Server | Http2SecureServer {
-  return http2Enabled
-    ? createCombinedTlsServer(credentials, app)
-    : https.createServer(credentials, app);
+  const handler = mtls?.enabled ? mtlsRequestHandler : app;
+  if (http2Enabled) return createCombinedTlsServer(credentials, handler, mtls);
+  const server = https.createServer(
+    toTlsServerOptions(credentials, mtls),
+    handler,
+  );
+  if (mtls?.enabled && mtls.ca) setClientCa(server, mtls.ca);
+  return server;
 }
 
 function listenTls(
@@ -205,6 +235,7 @@ export async function startWebhookServer({
   port,
   ssl,
   http2,
+  mtls,
 }: WebhookServerOptions): Promise<WebhookServerResp> {
   // Start HTTP server
   const server: http.Server = app.listen(port, () => {
@@ -246,7 +277,7 @@ export async function startWebhookServer({
       console.log("Using self-signed certificate");
     }
 
-    const httpsServer = createTlsServer(credentials, http2Enabled);
+    const httpsServer = createTlsServer(credentials, http2Enabled, mtls);
     await listenTls(httpsServer, ssl.port, label);
     return { server, httpsServer };
   } catch (err) {
@@ -262,6 +293,7 @@ export async function startWebhookServer({
             cert: fs.readFileSync(ssl.certPath),
           },
           http2Enabled,
+          mtls,
         );
         await listenTls(
           httpsServer,

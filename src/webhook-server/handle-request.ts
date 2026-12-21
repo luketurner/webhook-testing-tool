@@ -22,6 +22,11 @@ import { HandlerErrors, isHandlerError, isAbortSocketError } from "./errors";
 import { parseAuthorizationHeader, isJWTAuth } from "@/util/authorization";
 import { verifyJWT, type JWTVerificationResult } from "@/util/jwt-verification";
 import { getSharedState, updateSharedState } from "@/shared-state/model";
+import {
+  verifyClientCertificate,
+  type ClientCertVerificationResult,
+} from "@/util/client-cert-verification";
+import { isBlank } from "@/util/pem";
 import { Transpiler } from "bun";
 
 type NextFunction = (error?: Error) => void;
@@ -65,8 +70,29 @@ async function performJWTVerification(
   });
 }
 
+function performClientCertVerification(
+  requestEvent: RequestEvent,
+  clientCertChain: Buffer[] | null | undefined,
+  handler: { mtls_ca?: string | null },
+): ClientCertVerificationResult | null {
+  // Only verify if the handler has a client certificate CA configured
+  if (isBlank(handler.mtls_ca)) return null;
+  return verifyClientCertificate({
+    tlsInfo: requestEvent.tls_info,
+    chain: clientCertChain,
+    caPem: handler.mtls_ca!,
+  });
+}
+
+/** Per-connection data that isn't stored on the RequestEvent. */
+export interface HandleRequestConnection {
+  /** DER client certificate chain, leaf first (mTLS only). */
+  clientCertChain?: Buffer[] | null;
+}
+
 export async function handleRequest(
   requestEvent: RequestEvent,
+  connection: HandleRequestConnection = {},
 ): Promise<[Error | null, Partial<RequestEvent>]> {
   const handlers = getAllHandlers();
   const router = Router();
@@ -110,9 +136,17 @@ export async function handleRequest(
           // Perform JWT verification if configured
           const jwtVerification = await performJWTVerification(req, handler);
 
+          // Check the client certificate against this handler's CA, if set
+          const clientCertVerification = performClientCertVerification(
+            requestEvent,
+            connection.clientCertChain,
+            handler,
+          );
+
           const ctx = {
             requestEvent,
             jwtVerification,
+            clientCertVerification,
           };
 
           const captureConsole = {
@@ -163,6 +197,25 @@ export async function handleRequest(
             },
           };
 
+          // Add client certificate (mTLS) utility functions for handlers
+          const clientCertUtils = {
+            isClientCertVerified: () =>
+              clientCertVerification?.isValid === true,
+            getClientCertError: () => clientCertVerification?.error || null,
+            requireClientCertVerification: () => {
+              if (!clientCertVerification) {
+                throw new HandlerErrors.ForbiddenError(
+                  "Client certificate verification not configured for this handler",
+                );
+              }
+              if (!clientCertVerification.isValid) {
+                throw new HandlerErrors.ForbiddenError(
+                  `Client certificate verification failed: ${clientCertVerification.error}`,
+                );
+              }
+            },
+          };
+
           const sleep = (ms: number): Promise<void> => {
             return new Promise((resolve) => setTimeout(resolve, ms));
           };
@@ -180,6 +233,7 @@ export async function handleRequest(
             ctx: deepFreeze(ctx),
             console: captureConsole,
             jwt: jwtUtils,
+            clientCert: clientCertUtils,
             shared: shared.data,
             sleep,
             btoa,

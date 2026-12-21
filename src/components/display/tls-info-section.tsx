@@ -1,6 +1,7 @@
 import { DataSection } from "@/components/data-section";
 import { TlsCertificateDetails } from "@/components/display/tls-certificate-details";
 import { Badge } from "@/components/ui/badge";
+import { ClientCertificateStatus } from "@/components/display/client-certificate-status";
 import type { TLSInfo } from "@/request-events/tls-info";
 
 interface TlsInfoSectionProps {
@@ -47,15 +48,27 @@ export function TlsInfoSection({ info }: TlsInfoSectionProps) {
           />
         )}
 
-        {info.peerCertificate && (
-          <TlsCertificateDetails
-            title={
-              info.localCertificate
-                ? "Client certificate"
-                : "Peer certificate (captured by an older version)"
-            }
-            certificate={info.peerCertificate}
-          />
+        {info.clientCertRequested ? (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h4 className="font-medium">Client certificate</h4>
+              <ClientCertificateStatus info={info} />
+            </div>
+            {info.peerCertificate && (
+              <TlsCertificateDetails certificate={info.peerCertificate} />
+            )}
+          </div>
+        ) : (
+          info.peerCertificate && (
+            <TlsCertificateDetails
+              title={
+                info.localCertificate
+                  ? "Client certificate"
+                  : "Peer certificate (captured by an older version)"
+              }
+              certificate={info.peerCertificate}
+            />
+          )
         )}
       </div>
     </DataSection>

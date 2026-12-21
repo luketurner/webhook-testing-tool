@@ -1,6 +1,10 @@
 import "@/server-only";
 import { describe, expect, test } from "bun:test";
-import { extractTlsInfo, toCertificate } from "./tls-info";
+import {
+  extractClientCertChain,
+  extractTlsInfo,
+  toCertificate,
+} from "./tls-info";
 
 const serverCert = {
   subject: { CN: "localhost", O: "Example", OU: ["A", "B"] },
@@ -14,6 +18,12 @@ const serverCert = {
   raw: Buffer.from("raw"),
   pubkey: Buffer.from("pubkey"),
   modulus: "ABCDEF",
+};
+
+const clientCert = {
+  ...serverCert,
+  subject: { CN: "client" },
+  raw: Buffer.from("client-raw"),
 };
 
 function fakeSocket(overrides: Record<string, unknown> = {}) {
@@ -62,16 +72,65 @@ describe("extractTlsInfo", () => {
         fingerprint256: "CC:DD",
         serialNumber: "0123",
         bits: 2048,
+        subjectaltname: null,
       },
     });
   });
 
-  test("omits an empty peer certificate but keeps a real one", () => {
-    expect(extractTlsInfo(fakeSocket())?.peerCertificate).toBeUndefined();
+  test("never records a peer certificate when none was requested", () => {
     const info = extractTlsInfo(
-      fakeSocket({ getPeerCertificate: () => serverCert }),
+      fakeSocket({ getPeerCertificate: () => serverCert, authorized: true }),
     );
-    expect(info?.peerCertificate?.subject?.CN).toBe("localhost");
+    expect(info).not.toHaveProperty("peerCertificate");
+    expect(info).not.toHaveProperty("clientCertRequested");
+    expect(info).not.toHaveProperty("authorized");
+  });
+
+  test("records a verified client certificate when mTLS is on", () => {
+    const info = extractTlsInfo(
+      fakeSocket({
+        getPeerCertificate: () => ({
+          ...clientCert,
+          subjectaltname: "DNS:client.example",
+        }),
+        authorized: true,
+        authorizationError: null,
+      }),
+      { clientCertRequested: true },
+    );
+    expect(info?.clientCertRequested).toBe(true);
+    expect(info?.authorized).toBe(true);
+    expect(info).not.toHaveProperty("authorizationError");
+    expect(info?.peerCertificate?.subject?.CN).toBe("client");
+    expect(info?.peerCertificate?.subjectaltname).toBe("DNS:client.example");
+  });
+
+  test("records why an untrusted client certificate failed", () => {
+    const info = extractTlsInfo(
+      fakeSocket({
+        getPeerCertificate: () => clientCert,
+        authorized: false,
+        authorizationError: "DEPTH_ZERO_SELF_SIGNED_CERT",
+      }),
+      { clientCertRequested: true },
+    );
+    expect(info?.authorized).toBe(false);
+    expect(info?.authorizationError).toBe("DEPTH_ZERO_SELF_SIGNED_CERT");
+    expect(info?.peerCertificate?.subject?.CN).toBe("client");
+  });
+
+  test("records a missing client certificate without an error", () => {
+    const info = extractTlsInfo(
+      fakeSocket({
+        authorized: false,
+        authorizationError: "UNABLE_TO_GET_ISSUER_CERT",
+      }),
+      { clientCertRequested: true },
+    );
+    expect(info?.clientCertRequested).toBe(true);
+    expect(info?.authorized).toBe(false);
+    expect(info).not.toHaveProperty("authorizationError");
+    expect(info).not.toHaveProperty("peerCertificate");
   });
 
   test("omits SNI and ALPN when the client sent neither", () => {
@@ -109,6 +168,25 @@ describe("extractTlsInfo", () => {
       }),
     );
     expect(info).toBeNull();
+  });
+});
+
+describe("extractClientCertChain", () => {
+  test("returns null without an encrypted socket or certificate", () => {
+    expect(extractClientCertChain(undefined)).toBeNull();
+    expect(extractClientCertChain({ encrypted: false })).toBeNull();
+    expect(extractClientCertChain(fakeSocket())).toBeNull();
+  });
+
+  test("walks the chain leaf first and stops at a self-signed root", () => {
+    const root: Record<string, unknown> = { raw: Buffer.from("root") };
+    root.issuerCertificate = root;
+    const intermediate = { raw: Buffer.from("int"), issuerCertificate: root };
+    const leaf = { raw: Buffer.from("leaf"), issuerCertificate: intermediate };
+    const chain = extractClientCertChain(
+      fakeSocket({ getPeerCertificate: () => leaf }),
+    );
+    expect(chain?.map((b) => b.toString())).toEqual(["leaf", "int", "root"]);
   });
 });
 

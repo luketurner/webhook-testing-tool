@@ -16,6 +16,9 @@ import {
 import { useSearchParams } from "react-router";
 import { BookOpen, ChevronDown } from "lucide-react";
 import { useState } from "react";
+import { useServerConfig } from "@/dashboard/hooks";
+import { isBlank } from "@/util/pem";
+import { MtlsDisabledWarning } from "./mtls-disabled-warning";
 
 export interface HandlerFormProps {
   initialValues?: Partial<Handler>;
@@ -34,6 +37,12 @@ export const HandlerForm = ({
   });
   const [searchParams, setSearchParams] = useSearchParams();
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+  const { data: serverConfig } = useServerConfig();
+  const mtlsCa = form.watch("mtls_ca");
+  const showMtlsWarning =
+    serverConfig !== undefined &&
+    !serverConfig.webhookMtlsEnabled &&
+    !isBlank(mtlsCa);
 
   function onSubmit(values: z.infer<typeof handlerSchema>) {
     onChange(values as Handler);
@@ -126,6 +135,14 @@ export const HandlerForm = ({
               placeholder="Enter JWKS JSON content here..."
               description="Provide the JWKS JSON content for JWT verification"
             />
+            <TextareaFormField
+              control={form.control}
+              name="mtls_ca"
+              label="Client certificate CA"
+              placeholder="-----BEGIN CERTIFICATE-----"
+              description="PEM CA certificates (one or more) to check the request's client certificate against (mTLS). The result is in ctx.clientCertVerification."
+            />
+            {showMtlsWarning && <MtlsDisabledWarning />}
           </CollapsibleContent>
         </Collapsible>
         <div className="flex gap-2">

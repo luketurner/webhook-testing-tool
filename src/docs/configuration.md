@@ -55,6 +55,15 @@ See [TLS](./tls.md).
 
 See [HTTP/2](./http2.md).
 
+## Mutual TLS (client certificates)
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `WTT_WEBHOOK_MTLS_ENABLED` | `false` | Ask clients on the HTTPS port (HTTP/1.1 and HTTP/2) for a certificate. Connections without a valid one are still accepted. Has no effect unless the HTTPS listener is on. |
+| `WTT_WEBHOOK_MTLS_CA_PATH` | none | PEM file of one or more CA certificates to verify client certificates against at the connection level. Unset means the default public roots. If set but unreadable or invalid, `wtt` refuses to start. Read at startup. |
+
+See [TLS](./tls.md).
+
 ## Let's Encrypt (ACME)
 
 | Variable | Default | Notes |

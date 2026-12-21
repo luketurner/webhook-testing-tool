@@ -6,7 +6,11 @@ import http2, {
 import { EXCLUDE_HEADER_MAP } from "@/config";
 import { fromBufferLike } from "@/util/base64";
 import type { HttpMethod } from "@/util/http";
-import { extractTlsInfo } from "../tls-info";
+import {
+  extractClientCertChain,
+  extractTlsInfo,
+  type ExtractTlsInfoOptions,
+} from "../tls-info";
 import {
   processRequest,
   EMPTY_SENT,
@@ -87,6 +91,7 @@ function normalizeHttp2Request(
   headers: IncomingHttpHeaders,
   flags: number,
   body: Buffer,
+  tlsOptions: ExtractTlsInfoOptions,
 ): NormalizedRequest {
   const { pseudo, regular } = splitPseudoHeaders(headers);
 
@@ -107,8 +112,11 @@ function normalizeHttp2Request(
     queryParams: [...url.searchParams.entries()],
     body: body.length > 0 ? fromBufferLike(body) : null,
     httpVersion: "2.0",
-    tlsInfo: extractTlsInfo(stream.session?.socket),
+    tlsInfo: extractTlsInfo(stream.session?.socket, tlsOptions),
     http2Info: extractHttp2Info(stream, pseudo, flags),
+    clientCertChain: tlsOptions.clientCertRequested
+      ? extractClientCertChain(stream.session?.socket)
+      : null,
   };
 }
 
@@ -116,6 +124,7 @@ export function handleHttp2Stream(
   stream: ServerHttp2Stream,
   headers: IncomingHttpHeaders,
   flags: number,
+  tlsOptions: ExtractTlsInfoOptions = {},
 ): void {
   const chunks: Buffer[] = [];
 
@@ -131,7 +140,13 @@ export function handleHttp2Stream(
   // so it is always safe to wait for it before processing.
   stream.on("end", () => {
     const body = Buffer.concat(chunks);
-    const normalized = normalizeHttp2Request(stream, headers, flags, body);
+    const normalized = normalizeHttp2Request(
+      stream,
+      headers,
+      flags,
+      body,
+      tlsOptions,
+    );
 
     processRequest(normalized, createHttp2Responder(stream)).catch((err) => {
       console.error("Error processing HTTP/2 request:", err);

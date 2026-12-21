@@ -147,6 +147,12 @@ if (ctx.jwtVerification) {
   console.log(ctx.jwtVerification.isValid);
   console.log(ctx.jwtVerification.error);
 }
+
+// Access client certificate (mTLS) results (if a client certificate CA is configured)
+if (ctx.clientCertVerification) {
+  console.log(ctx.clientCertVerification.isValid);
+  console.log(ctx.clientCertVerification.subject);
+}
 ```
 
 ### Locals Object (`locals`)
@@ -244,6 +250,48 @@ try {
   // JWT verification failed
 }
 ```
+
+## Client certificates (mTLS)
+
+If your handler has a **Client certificate CA** configured (one or more PEM CA certificates, under "Advanced fields"), `wtt` checks the request's client certificate against it before your code runs. Your code decides what to do with the result; nothing is rejected automatically. This needs [mutual TLS](./tls.md) to be on (`WTT_WEBHOOK_MTLS_ENABLED=true`); the handler form warns you if it isn't.
+
+```javascript
+// Require a certificate signed by this handler's CA (throws ForbiddenError, 403, otherwise)
+clientCert.requireClientCertVerification();
+
+// Or check it yourself
+if (clientCert.isClientCertVerified()) {
+  console.log("Client:", ctx.clientCertVerification.subject);
+} else {
+  console.log("Not verified:", clientCert.getClientCertError());
+}
+```
+
+`ctx.clientCertVerification` is `null` when the handler has no CA. Otherwise it is:
+
+```json
+{
+  "isValid": true,
+  "subject": "CN=good-client",
+  "issuer": "CN=WTT Test CA",
+  "fingerprint256": "41:D8:A6:…",
+  "serialNumber": "2C1F…",
+  "valid_from": "Dec 21 06:30:57 2026 GMT",
+  "valid_to": "Dec 18 06:30:57 2036 GMT"
+}
+```
+
+The check passes when the certificate chains to a certificate in the handler's CA, through any intermediates the client sent, and every certificate on the path is within its validity dates. If the client certificate has an extended key usage, it must include `clientAuth`. A CA entry that issues a certificate must be a CA (`basicConstraints` CA:TRUE). A CA entry can also be the client's own certificate, to pin it, and a pinned certificate needn't be a CA. When it fails, `isValid` is `false` and `error` says why, for example:
+
+- `Not an HTTPS request: client certificates are only available on the HTTPS port`
+- `mTLS is not enabled on the server (set WTT_WEBHOOK_MTLS_ENABLED=true)`
+- `No client certificate presented`
+- `Client certificate is not signed by a CA trusted by this handler`
+- `Client certificate has expired (valid to …)`
+- `Client certificate is not valid for client authentication (extendedKeyUsage lacks clientAuth, …)`
+- `CA certificate is not a certificate authority (…)`
+
+Each handler in a chain checks against its own CA. This is separate from the connection-level result in `ctx.requestEvent.tls_info.authorized`, which uses `WTT_WEBHOOK_MTLS_CA_PATH`. Per-handler results aren't shown in the dashboard; `console.log` them to see them in the execution output.
 
 ## Error Handling
 
@@ -389,6 +437,10 @@ if (!/^\d+$/.test(orderId)) {
 Configure JWT verification by setting:
 - **JKU (JSON Web Key Set URL)**: URL to fetch public keys
 - **JWKS (JSON Web Key Set)**: Inline JSON with public keys
+
+### Client Certificate CA
+
+Set **Client certificate CA** to one or more PEM CA certificates to check the request's client certificate against. See [Client certificates (mTLS)](#client-certificates-mtls).
 
 ## Example Handlers
 

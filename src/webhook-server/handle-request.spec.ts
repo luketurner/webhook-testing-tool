@@ -7,6 +7,8 @@ import { randomUUID } from "@/util/uuid";
 import { handleRequest } from "@/webhook-server/handle-request";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { createHandler } from "../handlers/model";
+import { X509Certificate } from "crypto";
+import { getMtlsTestFixtures } from "./mtls-test-fixtures";
 
 describe("handleRequest()", () => {
   let request: RequestEvent;
@@ -1752,6 +1754,140 @@ describe("handleRequest()", () => {
       expect(err).toBeNull();
       // Empty string should still be set
       expect((resp as any)._socketRawData).toBeDefined();
+    });
+  });
+  describe("client certificate (mTLS) verification", () => {
+    const defineMtlsHandler = (order: number, caPem: string, code: string) => {
+      createHandler({
+        id: randomUUID(),
+        version_id: "1",
+        method: "GET",
+        path: "/",
+        code,
+        name: "mTLS handler",
+        order,
+        mtls_ca: caPem,
+      });
+    };
+
+    const mtlsRequest = () =>
+      createRequestEvent({
+        id: randomUUID(),
+        type: "inbound",
+        status: "running",
+        request_url: "/",
+        request_method: "GET",
+        request_timestamp: now(),
+        request_body: null,
+        request_headers: [],
+        tls_info: { protocol: "TLSv1.3", clientCertRequested: true },
+      } as RequestEvent);
+
+    const bodyOf = (resp: Partial<RequestEvent>) =>
+      JSON.parse(Buffer.from(resp.response_body!, "base64").toString());
+
+    test("ctx.clientCertVerification is null when the handler has no CA", async () => {
+      defineHandler(
+        1,
+        "GET",
+        "/",
+        `resp.body = {
+          verification: ctx.clientCertVerification,
+          verified: clientCert.isClientCertVerified(),
+          error: clientCert.getClientCertError(),
+        };`,
+      );
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeNull();
+      expect(bodyOf(resp)).toEqual({
+        verification: null,
+        verified: false,
+        error: null,
+      });
+    });
+
+    test("a blank CA is treated as not configured", async () => {
+      defineMtlsHandler(
+        1,
+        "  \n",
+        "resp.body = { verification: ctx.clientCertVerification };",
+      );
+      const [, resp] = await handleRequest(request);
+      expect(bodyOf(resp)).toEqual({ verification: null });
+    });
+
+    test("requireClientCertVerification() returns 403 when not configured", async () => {
+      defineHandler(
+        1,
+        "GET",
+        "/",
+        "clientCert.requireClientCertVerification();",
+      );
+      const [err, resp] = await handleRequest(request);
+      expect(err?.message).toContain("not configured for this handler");
+      expect(resp.response_status).toBe(403);
+    });
+
+    test("verifies the chain and exposes the result to the handler", async () => {
+      const f = await getMtlsTestFixtures();
+      defineMtlsHandler(
+        1,
+        f.ca.cert,
+        `clientCert.requireClientCertVerification();
+        resp.body = {
+          verified: clientCert.isClientCertVerified(),
+          subject: ctx.clientCertVerification.subject,
+        };`,
+      );
+      const [err, resp] = await handleRequest(mtlsRequest(), {
+        clientCertChain: [new X509Certificate(f.client.cert).raw],
+      });
+      expect(err).toBeNull();
+      expect(resp.response_status).toBe(200);
+      expect(bodyOf(resp)).toEqual({
+        verified: true,
+        subject: "CN=good-client",
+      });
+    });
+
+    test("reports a cleartext request as unverifiable", async () => {
+      const f = await getMtlsTestFixtures();
+      defineMtlsHandler(
+        1,
+        f.ca.cert,
+        "clientCert.requireClientCertVerification();",
+      );
+      const [err, resp] = await handleRequest(request);
+      expect(resp.response_status).toBe(403);
+      expect(err?.message).toContain("Not an HTTPS request");
+    });
+
+    test("each handler in a chain checks against its own CA", async () => {
+      const f = await getMtlsTestFixtures();
+      defineMtlsHandler(
+        1,
+        f.ca.cert,
+        "locals.first = clientCert.isClientCertVerified();",
+      );
+      defineMtlsHandler(
+        2,
+        f.otherCa.cert,
+        `resp.body = {
+          first: locals.first,
+          second: clientCert.isClientCertVerified(),
+          secondError: clientCert.getClientCertError(),
+        };`,
+      );
+      const [err, resp] = await handleRequest(mtlsRequest(), {
+        clientCertChain: [new X509Certificate(f.client.cert).raw],
+      });
+      expect(err).toBeNull();
+      expect(bodyOf(resp)).toEqual({
+        first: true,
+        second: false,
+        secondError:
+          "Client certificate is not signed by a CA trusted by this handler",
+      });
     });
   });
 });

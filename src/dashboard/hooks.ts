@@ -240,6 +240,8 @@ export interface ServerConfig {
   webhookSslPort: number;
   webhookSslEnabled: boolean;
   webhookH2Enabled: boolean;
+  /** True when the HTTPS listener asks clients for a certificate. */
+  webhookMtlsEnabled: boolean;
   publicWebhookPort?: number;
   publicWebhookSslPort?: number;
   tcpPort: number;

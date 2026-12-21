@@ -78,9 +78,9 @@ Every request to the HTTPS port, over HTTP/1.1 or [HTTP/2](./http2.md), gains a 
 
 Requests to the cleartext listener have no TLS section.
 
-`wtt` never requests client certificates, so no client certificate is captured.
+When [mutual TLS](#mutual-tls-client-certificates) is on, the section also shows a **Client certificate** with a badge: **Verified**, **Not verified** (with the reason), or **Not presented**.
 
-In `tls_info`, `localCertificate` is the server's certificate and `peerCertificate` is the client's certificate only. Requests recorded by older versions have no `localCertificate`, and their `peerCertificate` is the server's own certificate (the dashboard labels it as a peer certificate captured by an older version).
+In `tls_info`, `localCertificate` is the server's certificate and `peerCertificate` is the client's certificate. A `peerCertificate` is only recorded when mTLS is on and the client sent one. Requests recorded by older versions have no `localCertificate`, and their `peerCertificate` is the server's own certificate (the dashboard labels it as a peer certificate captured by an older version).
 
 The same data is stored as the request's `tls_info` field, which [handlers](./handlers.md) can read as `ctx.requestEvent.tls_info`:
 
@@ -103,3 +103,38 @@ The same data is stored as the request's `tls_info` field, which [handlers](./ha
   }
 }
 ```
+
+## Mutual TLS (client certificates)
+
+By default the HTTPS port never asks clients for a certificate. Turn on mutual TLS (mTLS) to have it ask every client, over HTTP/1.1 and HTTP/2:
+
+```bash
+export WTT_WEBHOOK_SSL_ENABLED=true
+export WTT_WEBHOOK_MTLS_ENABLED=true
+
+# optional: the CA bundle to verify client certificates against
+export WTT_WEBHOOK_MTLS_CA_PATH=/etc/wtt/client-ca.pem
+```
+
+`wtt` is a debugging tool, so **no connection is ever refused** over its certificate. A client that sends no certificate, or one that doesn't verify, is still served, and the request records what happened:
+
+| `tls_info` field | Meaning |
+| --- | --- |
+| `clientCertRequested` | `true` when the listener asked for a certificate. |
+| `authorized` | `true` when the client's certificate chains to `WTT_WEBHOOK_MTLS_CA_PATH` (or, if that's unset, the default public roots, which most test certificates won't chain to). |
+| `authorizationError` | Why it didn't verify, e.g. `DEPTH_ZERO_SELF_SIGNED_CERT`. Absent when no certificate was sent. |
+| `peerCertificate` | The client's certificate: subject, issuer, validity, serial number, subject alternative names, and SHA-1 and SHA-256 fingerprints. Absent when none was sent. |
+
+Try it with curl (`-k` skips checking the server's own self-signed certificate):
+
+```bash
+curl -k --cert client.pem --key client.key https://localhost:3443/hello
+```
+
+To accept or reject requests by certificate, configure a **client certificate CA** on a [handler](./handlers.md). Each handler checks the certificate against its own CA and its code decides what to do, so different paths can trust different CAs.
+
+Things to know:
+
+- The certificate is requested during the TLS handshake, before `wtt` sees the request, so asking is all-or-nothing for the port. Browsers may show a certificate picker on the HTTPS port while mTLS is on, which is why it's off by default.
+- `WTT_WEBHOOK_MTLS_CA_PATH` is read at startup; restart to pick up changes. ACME renewals keep it.
+- The admin dashboard's HTTPS and the [TCP server](./tcp-connections.md) never request client certificates, and "Send request" can't send one.

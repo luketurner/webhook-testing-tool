@@ -4,7 +4,8 @@ import {
 } from "@/request-events/tls-info";
 
 interface TlsCertificateDetailsProps {
-  title: string;
+  /** Omit when the caller renders its own heading. */
+  title?: string;
   certificate: TLSCertificate;
 }
 
@@ -17,6 +18,7 @@ export function TlsCertificateDetails({
     ["Issuer", formatDistinguishedName(certificate.issuer)],
     ["Valid from", certificate.valid_from],
     ["Valid to", certificate.valid_to],
+    ["Subject alt names", certificate.subjectaltname],
     ["Serial number", certificate.serialNumber],
     [
       "Key size",
@@ -28,7 +30,7 @@ export function TlsCertificateDetails({
 
   return (
     <div>
-      <h4 className="font-medium mb-2">{title}</h4>
+      {title && <h4 className="font-medium mb-2">{title}</h4>}
       <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
         {rows.map(([label, value]) => (
           <div key={label} className="contents">

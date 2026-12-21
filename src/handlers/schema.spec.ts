@@ -634,4 +634,23 @@ describe("handlers/schema", () => {
       });
     });
   });
+  describe("mtls_ca", () => {
+    const pem = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----";
+
+    test("accepts null, blank and PEM-looking values", () => {
+      for (const mtls_ca of [undefined, null, "", "  \n", pem]) {
+        expect(
+          handlerSchema.safeParse({ ...validHandler, mtls_ca }).success,
+        ).toBe(true);
+      }
+    });
+
+    test("rejects a value with no PEM certificate block", () => {
+      const result = handlerSchema.safeParse({
+        ...validHandler,
+        mtls_ca: "hello",
+      });
+      expect(result.success).toBe(false);
+    });
+  });
 });
