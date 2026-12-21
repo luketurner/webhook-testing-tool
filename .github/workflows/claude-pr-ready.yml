@@ -22,9 +22,10 @@ on:
 permissions: {}
 jobs:
   fire:
-    # Serializes the fire calls per PR, without cancel-in-progress so no
-    # queued fire is dropped. Handoff between the resulting sessions is
-    # handled by the takeover rule in the pr-shepherd skill.
+    # Serializes the fire calls per PR. A fire still pending when a newer one
+    # queues may be cancelled (one pending job per group); that is harmless
+    # because the run that starts reads all of Luke's comments since the
+    # handoff. Session handoff is handled by the pr-shepherd takeover rule.
     concurrency:
       group: claude-pr-ready-${{ github.event.pull_request.number || github.event.issue.number }}
     # Only the repo owner's non-draft PRs, and only when the repo owner
