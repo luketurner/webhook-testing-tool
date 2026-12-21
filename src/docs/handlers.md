@@ -281,13 +281,15 @@ if (clientCert.isClientCertVerified()) {
 }
 ```
 
-The check passes when the certificate chains to a certificate in the handler's CA, through any intermediates the client sent, and every certificate on the path is within its validity dates. A CA entry can also be the client's own certificate, to pin it. When it fails, `isValid` is `false` and `error` says why, for example:
+The check passes when the certificate chains to a certificate in the handler's CA, through any intermediates the client sent, and every certificate on the path is within its validity dates. If the client certificate has an extended key usage, it must include `clientAuth`. A CA entry that issues a certificate must be a CA (`basicConstraints` CA:TRUE). A CA entry can also be the client's own certificate, to pin it, and a pinned certificate needn't be a CA. When it fails, `isValid` is `false` and `error` says why, for example:
 
 - `Not an HTTPS request: client certificates are only available on the HTTPS port`
 - `mTLS is not enabled on the server (set WTT_WEBHOOK_MTLS_ENABLED=true)`
 - `No client certificate presented`
 - `Client certificate is not signed by a CA trusted by this handler`
 - `Client certificate has expired (valid to …)`
+- `Client certificate is not valid for client authentication (extendedKeyUsage lacks clientAuth, …)`
+- `CA certificate is not a certificate authority (…)`
 
 Each handler in a chain checks against its own CA. This is separate from the connection-level result in `ctx.requestEvent.tls_info.authorized`, which uses `WTT_WEBHOOK_MTLS_CA_PATH`. Per-handler results aren't shown in the dashboard; `console.log` them to see them in the execution output.
 

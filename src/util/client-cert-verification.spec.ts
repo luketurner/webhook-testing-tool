@@ -1,6 +1,10 @@
 import "@/server-only";
 import { describe, expect, test } from "bun:test";
 import { X509Certificate } from "crypto";
+import { mkdtemp, writeFile } from "fs/promises";
+import { tmpdir } from "os";
+import { join } from "path";
+import { $ } from "bun";
 import { verifyClientCertificate } from "./client-cert-verification";
 import { getMtlsTestFixtures } from "@/webhook-server/mtls-test-fixtures";
 import type { TLSInfo } from "@/request-events/tls-info";
@@ -8,6 +12,26 @@ import type { TLSInfo } from "@/request-events/tls-info";
 const f = await getMtlsTestFixtures();
 const der = (pem: string) => new X509Certificate(pem).raw;
 const mtlsTls: TLSInfo = { protocol: "TLSv1.3", clientCertRequested: true };
+
+// Issues a leaf with the given extensions, signed by `issuer`.
+async function issue(
+  cn: string,
+  issuer: { cert: string; key: string },
+  extensions: string,
+): Promise<{ cert: string; key: string }> {
+  const dir = await mkdtemp(join(tmpdir(), "wtt-cert-spec-"));
+  const p = (name: string) => join(dir, name);
+  await writeFile(p("issuer.pem"), issuer.cert);
+  await writeFile(p("issuer.key"), issuer.key);
+  await writeFile(p("leaf.ext"), extensions);
+  await $`openssl ecparam -name prime256v1 -genkey -noout -out ${p("leaf.key")}`.quiet();
+  await $`openssl req -new -key ${p("leaf.key")} -out ${p("leaf.csr")} -subj ${`/CN=${cn}`}`.quiet();
+  await $`openssl x509 -req -in ${p("leaf.csr")} -CA ${p("issuer.pem")} -CAkey ${p("issuer.key")} -CAcreateserial -out ${p("leaf.pem")} -days 30 -extfile ${p("leaf.ext")}`.quiet();
+  return {
+    cert: await Bun.file(p("leaf.pem")).text(),
+    key: await Bun.file(p("leaf.key")).text(),
+  };
+}
 
 describe("verifyClientCertificate", () => {
   test("accepts a leaf signed by the handler's CA", () => {
@@ -150,5 +174,62 @@ describe("verifyClientCertificate", () => {
     });
     expect(result.isValid).toBe(false);
     expect(result.error).toContain("Invalid client certificate CA");
+  });
+
+  test("rejects a leaf whose extendedKeyUsage lacks clientAuth", async () => {
+    const serverOnly = await issue(
+      "server-only",
+      f.ca,
+      "basicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n",
+    );
+    const result = verifyClientCertificate({
+      tlsInfo: mtlsTls,
+      chain: [der(serverOnly.cert)],
+      caPem: f.ca.cert,
+    });
+    expect(result.isValid).toBe(false);
+    expect(result.error).toContain("not valid for client authentication");
+  });
+
+  test("accepts a leaf with clientAuth among several EKUs, or none", async () => {
+    const both = await issue(
+      "both",
+      f.ca,
+      "basicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth,clientAuth\n",
+    );
+    const none = await issue("none", f.ca, "basicConstraints=CA:FALSE\n");
+    for (const leaf of [both, none, f.client]) {
+      expect(
+        verifyClientCertificate({
+          tlsInfo: mtlsTls,
+          chain: [der(leaf.cert)],
+          caPem: f.ca.cert,
+        }).isValid,
+      ).toBe(true);
+    }
+  });
+
+  test("requires an issuing anchor to be a CA, but still allows exact pins", async () => {
+    // f.client is a non-CA leaf; use its key to sign another certificate.
+    const forged = await issue(
+      "forged",
+      f.client,
+      "basicConstraints=CA:FALSE\nextendedKeyUsage=clientAuth\n",
+    );
+    const result = verifyClientCertificate({
+      tlsInfo: mtlsTls,
+      chain: [der(forged.cert)],
+      caPem: f.client.cert,
+    });
+    expect(result.isValid).toBe(false);
+    expect(result.error).toContain("is not a certificate authority");
+
+    expect(
+      verifyClientCertificate({
+        tlsInfo: mtlsTls,
+        chain: [der(f.client.cert)],
+        caPem: f.client.cert,
+      }).isValid,
+    ).toBe(true);
   });
 });

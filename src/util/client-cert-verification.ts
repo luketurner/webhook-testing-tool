@@ -85,6 +85,9 @@ export function verifyClientCertificate({
   const dateError = validityError(leaf, now, "Client certificate");
   if (dateError) return { ...details, isValid: false, error: dateError };
 
+  const ekuError = extendedKeyUsageError(leaf);
+  if (ekuError) return { ...details, isValid: false, error: ekuError };
+
   const intermediates = certs.slice(1).filter((c) => c.ca);
   let current = leaf;
   for (let depth = 0; depth < MAX_DEPTH; depth++) {
@@ -93,6 +96,15 @@ export function verifyClientCertificate({
         a.fingerprint256 === current.fingerprint256 || isIssuedBy(current, a),
     );
     if (anchor) {
+      // An exact fingerprint match is a pin and needn't be a CA; an anchor
+      // that merely issued the certificate must be one.
+      if (anchor.fingerprint256 !== current.fingerprint256 && !anchor.ca) {
+        return {
+          ...details,
+          isValid: false,
+          error: `CA certificate is not a certificate authority (basicConstraints CA:TRUE is required to issue certificates): ${formatName(anchor.subject)}`,
+        };
+      }
       const anchorError = validityError(anchor, now, "CA certificate");
       if (anchorError) {
         return { ...details, isValid: false, error: anchorError };
@@ -115,6 +127,18 @@ export function verifyClientCertificate({
     isValid: false,
     error: "Client certificate is not signed by a CA trusted by this handler",
   };
+}
+
+const OID_CLIENT_AUTH = "1.3.6.1.5.5.7.3.2";
+const OID_ANY_EKU = "2.5.29.37.0";
+
+// No extendedKeyUsage extension means no restriction.
+function extendedKeyUsageError(cert: X509Certificate): string | null {
+  const eku = cert.keyUsage;
+  if (!eku || eku.includes(OID_CLIENT_AUTH) || eku.includes(OID_ANY_EKU)) {
+    return null;
+  }
+  return `Client certificate is not valid for client authentication (extendedKeyUsage lacks clientAuth, has ${eku.join(", ")})`;
 }
 
 function isIssuedBy(cert: X509Certificate, issuer: X509Certificate): boolean {
