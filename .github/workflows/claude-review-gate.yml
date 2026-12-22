@@ -68,6 +68,9 @@ jobs:
             echo "::error::The head commit changed since this event ($EVENT_SHA -> $live_sha); a newer run decides."
             exit 1
           fi
+          # Replying to a review comment creates a review with an empty body.
+          # Splitting "" gives [], so its first line is null, which jq 1.8's
+          # rtrimstr rejects; hence the second `// ""`.
           page=1
           while :; do
             reviews=$(gh api "repos/$REPO/pulls/$PR/reviews?per_page=100&page=$page")
@@ -79,7 +82,7 @@ jobs:
                 .commit_id == $sha
                 and .user.login == $owner
                 and (.state == "COMMENTED" or .state == "APPROVED")
-                and ((.body // "") | split("\n")[0] | rtrimstr("\r")) == "<!-- claude-agent:approved -->"
+                and ((.body // "") | split("\n")[0] // "" | rtrimstr("\r")) == "<!-- claude-agent:approved -->"
               )] | length' <<<"$reviews")
             if [ "$found" -gt 0 ]; then
               echo "Approved: found an approval review for $live_sha."
