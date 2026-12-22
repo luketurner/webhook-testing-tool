@@ -1,8 +1,15 @@
+# Runs on every push to main. When package.json has a version that isn't
+# released yet, it tags the pushed commit and creates the GitHub release;
+# otherwise the last two steps do nothing.
 name: publish-release
 run-name: Publish Release
 on:
   push:
     branches: ["main"]
+# One at a time, so two quick pushes can't race to tag the same version.
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -14,6 +21,25 @@ jobs:
       - run: "bun ci"
       - run: "bun test"
       - run: "bun run build"
+      # `bakery release` needs the tag to exist already. Tagging only after the
+      # tests and build pass means a failed run leaves no tag behind. An
+      # existing tag is never moved.
+      - name: Tag the version if it has no tag yet
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v$(jq -er .version package.json)"
+          status=0
+          git ls-remote --exit-code origin "refs/tags/$tag" || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "$tag already exists."
+          elif [ "$status" -eq 2 ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
+          else
+            echo "::error::Could not look up $tag (git ls-remote exit code $status)."
+            exit 1
+          fi
       - run: "bun run bakery release"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
