@@ -1,3 +1,6 @@
+# Runs on every push to main. When the push changes the package.json version, it
+# tags the pushed commit and creates the GitHub release; otherwise it releases
+# nothing.
 name: publish-release
 run-name: Publish Release
 on:
@@ -10,11 +13,59 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history, to read package.json as it was before the push.
+          fetch-depth: 0
       - uses: ./.github/actions/setup-bun
       - run: "bun ci"
       - run: "bun test"
       - run: "bun run build"
+      # `bakery release` needs the tag to exist already. Tagging only after the
+      # tests and build pass means a failed run leaves no tag behind. An
+      # existing tag is never moved. Only the push that changes the version may
+      # tag or release, so a later push can't be released under its notes; if
+      # that run fails, re-run it.
+      - name: Tag the version if this push changed it
+        id: tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          version="$(jq -er .version package.json)"
+          tag="v$version"
+          if ! before_json="$(git show "$BEFORE:package.json")"; then
+            echo "::error::Could not read package.json at $BEFORE, the commit before this push."
+            exit 1
+          fi
+          before="$(jq -er .version <<<"$before_json")"
+          status=0
+          git ls-remote --exit-code origin "refs/tags/$tag" || status=$?
+          if [ "$status" -ne 0 ] && [ "$status" -ne 2 ]; then
+            echo "::error::Could not look up $tag (git ls-remote exit code $status)."
+            exit 1
+          fi
+          if [ "$version" = "$before" ]; then
+            if [ "$status" -eq 2 ]; then
+              echo "::warning::$tag has no tag, but this push didn't change the version. Re-run the run for the push that did."
+            fi
+            exit 0
+          fi
+          # The release notes come from the top CHANGELOG entry.
+          heading="$(grep -m1 '^## ' CHANGELOG.md || true)"
+          read -r _ heading_version _ <<<"$heading"
+          if [ "$heading_version" != "$version" ]; then
+            echo "::error::The first '## ' heading in CHANGELOG.md is not for $version."
+            exit 1
+          fi
+          if [ "$status" -eq 0 ]; then
+            echo "$tag already exists."
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
+          fi
+          echo "release=true" >>"$GITHUB_OUTPUT"
       - run: "bun run bakery release"
+        if: steps.tag.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Don't publish for now
