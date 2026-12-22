@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.12.0 (2026-12-22)
+
+- Added mTLS support. Set `WTT_WEBHOOK_MTLS_ENABLED=true` to request client certificates on the HTTPS port, and optionally `WTT_WEBHOOK_MTLS_CA_PATH` to verify them against your own CA. Handlers can also have their own client certificate CA and check the result with `clientCert`. See [tls.md](./src/docs/tls.md) for details. ([#25](https://github.com/luketurner/webhook-testing-tool/pull/25), [`45cf0d0`](https://github.com/luketurner/webhook-testing-tool/commit/45cf0d0c96e26f6c6ff9545c9798f2871e646cfb))
+- HTTP/2 is now served on the same port as HTTPS (`WTT_WEBHOOK_SSL_PORT`) when `WTT_WEBHOOK_H2_ENABLED` is set. The separate HTTP/2 port is gone: `WTT_WEBHOOK_H2_PORT` and `WTT_PUBLIC_WEBHOOK_H2_PORT` are now ignored, so point HTTP/2 clients at the HTTPS port instead. ([#16](https://github.com/luketurner/webhook-testing-tool/pull/16), [`8c5970b`](https://github.com/luketurner/webhook-testing-tool/commit/8c5970ba5d9f05df7868f1d4c6702e2e2fa638dc), [`64188d7`](https://github.com/luketurner/webhook-testing-tool/commit/64188d7e322fa0669960fdcbf5dec733667eb3ea), [`48d0df8`](https://github.com/luketurner/webhook-testing-tool/commit/48d0df8cb37454a505db7b25fdb7fd2c0087db6a), [`1c8ba98`](https://github.com/luketurner/webhook-testing-tool/commit/1c8ba98f75f687d57a394027138d5d010134a9a4), [`027c801`](https://github.com/luketurner/webhook-testing-tool/commit/027c801707804011c3c99452b4413467b8a21f1f))
+- TLS details are now captured for every HTTPS request, not just HTTP/2, and include the SNI server name, ALPN protocol, and full server certificate. ([#21](https://github.com/luketurner/webhook-testing-tool/pull/21), [`f925686`](https://github.com/luketurner/webhook-testing-tool/commit/f925686240755b27d3b3cfeb4ee2b36a80da672e))
+- In `tls_info`, the server's certificate has moved from `peerCertificate` to `localCertificate`. `peerCertificate` is now only the client's certificate, so handlers that read the server's certificate from it need updating. ([#21](https://github.com/luketurner/webhook-testing-tool/pull/21), [`f925686`](https://github.com/luketurner/webhook-testing-tool/commit/f925686240755b27d3b3cfeb4ee2b36a80da672e))
+- Renewed Let's Encrypt certificates are now swapped in without closing the HTTPS port or dropping open connections, including when the renewal happens at startup. ([#15](https://github.com/luketurner/webhook-testing-tool/pull/15), [`da484ca`](https://github.com/luketurner/webhook-testing-tool/commit/da484cad12efb451cb472b5bf7538f234c0b98f8), [`ffdca05`](https://github.com/luketurner/webhook-testing-tool/commit/ffdca05ca19550cea35c0fef147ea3864c090cd0))
+
+---
+
 ## 2.11.0 (2026-08-06)
 
 - Removes max width clamp for request and TCP connection pages.
