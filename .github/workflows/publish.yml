@@ -50,6 +50,13 @@ jobs:
             fi
             exit 0
           fi
+          # The release notes come from the top CHANGELOG entry.
+          heading="$(grep -m1 '^## ' CHANGELOG.md || true)"
+          read -r _ heading_version _ <<<"$heading"
+          if [ "$heading_version" != "$version" ]; then
+            echo "::error::The first '## ' heading in CHANGELOG.md is not for $version."
+            exit 1
+          fi
           if [ "$status" -eq 0 ]; then
             echo "$tag already exists."
           else

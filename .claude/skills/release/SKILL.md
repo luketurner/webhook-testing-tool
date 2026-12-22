@@ -113,7 +113,7 @@ Wait for the PR's checks (end the turn; CI events wake you). Then:
    gh api -X PUT repos/luketurner/webhook-testing-tool/pulls/<n>/merge -f merge_method=merge -f sha=<PR head sha>
    ```
    If the merge fails, hand off. Don't create the tag yourself: the publish workflow does it for the push that changes the version, once its tests and build pass, and leaves an existing tag alone.
-6. Watch the `publish-release` run for the merge commit (`gh api 'repos/luketurner/webhook-testing-tool/actions/runs?branch=main&per_page=5'`). If it fails or is cancelled, read the log and re-run that same run once (`gh api -X POST repos/luketurner/webhook-testing-tool/actions/runs/<run id>/rerun`); if it fails or is cancelled again, hand off. A later push's run won't release this version. When it succeeds, confirm the release exists (`gh api repos/luketurner/webhook-testing-tool/releases/tags/v<x.y.z>`).
+6. Watch the `publish-release` run for the merge commit (`gh api 'repos/luketurner/webhook-testing-tool/actions/runs?branch=main&per_page=5'`). If it fails or is cancelled, read the log and re-run that same run once (`gh api -X POST repos/luketurner/webhook-testing-tool/actions/runs/<run id>/rerun`); if it fails or is cancelled again, hand off. A later push's run won't release this version. When it succeeds, confirm the release exists (`gh api repos/luketurner/webhook-testing-tool/releases/tags/v<x.y.z>`). If the released commit itself is broken (including a missing or stale changelog entry), re-running can't help: hand off and tell Luke to merge the fix together with a new patch version and changelog entry.
 7. Unsubscribe from the PR. Report: version, release link, and the bullets.
 
 ## 6. Hand off to Luke
