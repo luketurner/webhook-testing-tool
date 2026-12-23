@@ -16,6 +16,16 @@ function curlStdin(command: string) {
   return { stdin: stdout, args: stderr.toString().split("\0").slice(0, -1) };
 }
 
+const bytes = (value: string) => new TextEncoder().encode(value);
+
+/** Contents of every `$'...'` string in the command. */
+function ansiStrings(command: string): string[] {
+  // plain strings are consumed too, so a "$" before a closing quote isn't matched
+  return Array.from(command.matchAll(/\$'([^']*)'|'[^']*'|\\./g))
+    .map((match) => match[1])
+    .filter((content) => content !== undefined);
+}
+
 describe("buildCurlCommand", () => {
   const url = "http://localhost:3000/hello";
 
@@ -25,11 +35,11 @@ describe("buildCurlCommand", () => {
         method: "POST",
         url,
         headers: [["content-type", "application/json"]],
-        body: '{"a":1}',
+        body: bytes('{"a":1}'),
       }),
     ).toBe(
       [
-        "curl -X 'POST'",
+        "curl --globoff -X 'POST'",
         "  -H 'Content-Type: application/json'",
         `  --data-raw '{"a":1}'`,
         `  '${url}'`,
@@ -42,9 +52,9 @@ describe("buildCurlCommand", () => {
       method: "GET",
       url,
       headers: [],
-      body: "",
+      body: bytes(""),
     });
-    expect(curlArgs(command)).toEqual(["-X", "GET", url]);
+    expect(curlArgs(command)).toEqual(["--globoff", "-X", "GET", url]);
   });
 
   test.each([
@@ -65,10 +75,11 @@ describe("buildCurlCommand", () => {
       method: value,
       url: `${url}?${value}`,
       headers: [["x-test", value]],
-      body: value,
+      body: bytes(value),
     });
     expect(command).not.toMatch(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/);
     expect(curlArgs(command)).toEqual([
+      "--globoff",
       "-X",
       value,
       "-H",
@@ -95,11 +106,84 @@ describe("buildCurlCommand", () => {
       method: "POST",
       url,
       headers: [],
-      body,
+      body: bytes(body),
     });
     expect(command).not.toMatch(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/);
     const { stdin, args } = curlStdin(command);
     expect(stdin).toEqual(Buffer.from(body));
-    expect(args).toEqual(["-X", "POST", "--data-binary", "@-", url]);
+    expect(args).toEqual([
+      "--globoff",
+      "-X",
+      "POST",
+      "--data-binary",
+      "@-",
+      url,
+    ]);
+  });
+
+  test.each([
+    ["gzip-like binary", [0x1f, 0x8b, 0x00, 0xe9, 0x9b]],
+    ["invalid UTF-8 without NUL", [0x61, 0xff, 0xc3, 0x28, 0x80]],
+    ["every byte value", Array.from({ length: 256 }, (_, i) => i)],
+    ["a line starting with ^", [0xff, 0x0a, 0x5e, 0x61, 0x5e]],
+  ])("pipes the exact bytes of %s", (_name, values) => {
+    const body = new Uint8Array(values);
+    const command = buildCurlCommand({
+      method: "POST",
+      url,
+      headers: [],
+      body,
+    });
+    expect(command).not.toMatch(/[^\n\x20-\x7e]|\n\^/);
+    const { stdin, args } = curlStdin(command);
+    expect(stdin).toEqual(Buffer.from(body));
+    expect(args).toContain("@-");
+  });
+
+  test.each([
+    ["UTF-8 text", "héllo 日本 🎉"],
+    ["a byte order mark", "\ufeff{}"],
+  ])("passes %s as an argument", (_name, value) => {
+    const command = buildCurlCommand({
+      method: "POST",
+      url,
+      headers: [],
+      body: bytes(value),
+    });
+    const args = curlArgs(command);
+    const body = args[args.indexOf("--data-raw") + 1]!;
+    expect(Buffer.from(body)).toEqual(Buffer.from(bytes(value)));
+  });
+
+  test.each([
+    ["a tab before quotes and !", "a\t'; echo pwned #'!#"],
+    ["history expansion", "\x01!! !echo '!' \\' \\"],
+    ["quick substitution", "\n^a^b^"],
+    ["quick substitution and control characters", "\t\n^a^b^\n^^!"],
+  ])("keeps history syntax out of $'...' for %s", (_name, value) => {
+    const command = buildCurlCommand({
+      method: "POST",
+      url,
+      headers: [["x-test", value]],
+      body: bytes(value),
+    });
+    const quoted = ansiStrings(command);
+    expect(quoted).toHaveLength(2);
+    for (const content of quoted) {
+      expect(content).not.toMatch(/!|\\'|\\$|\n\^/);
+    }
+    const args = curlArgs(command);
+    expect(args).toContain(`X-Test: ${value}`);
+    expect(args).toContain(value);
+  });
+
+  test("turns off URL globbing", () => {
+    const command = buildCurlCommand({
+      method: "GET",
+      url: "http://localhost:3000/x/[1-2]/{a,b}",
+      headers: [],
+      body: bytes(""),
+    });
+    expect(curlArgs(command)).toContain("--globoff");
   });
 });

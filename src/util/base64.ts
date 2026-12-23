@@ -10,6 +10,10 @@ export const fromBufferLike = (s: Uint8Array | Buffer | string | null) => {
   return base64Schema.parse(Buffer.from(s as any).toString("base64"));
 };
 
+// Uint8Array.fromBase64 isn't available in every browser yet
+export const base64ToBytes = (b64: string): Uint8Array =>
+  Uint8Array.from(atob(b64), (char) => char.charCodeAt(0));
+
 // Number of decoded bytes a base64 string represents, without allocating the
 // decoded buffer. Callers hold base64-encoded payloads on the client and want
 // the true payload size, not the (~33% larger) encoded string length.

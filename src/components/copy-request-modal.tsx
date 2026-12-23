@@ -9,6 +9,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useServerUrls } from "@/dashboard/hooks";
 import type { RequestEvent } from "@/request-events/schema";
+import { base64ToBytes } from "@/util/base64";
 import { copyToClipboard } from "@/util/clipboard";
 import { buildCurlCommand } from "@/util/curl-command";
 import { headerNameDisplay } from "@/util/http";
@@ -54,7 +55,7 @@ export const CopyRequestModal = ({
       method: request.request_method,
       url: fullUrl,
       headers,
-      body: requestBody,
+      body: base64ToBytes(request.request_body ?? ""),
     });
 
   const generateFetchCode = () => {
