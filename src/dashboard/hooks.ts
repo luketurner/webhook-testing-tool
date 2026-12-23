@@ -246,6 +246,13 @@ export interface ServerConfig {
   publicWebhookSslPort?: number;
   tcpPort: number;
   publicTcpPort?: number;
+  smtpEnabled: boolean;
+  smtpPort: number;
+  publicSmtpPort?: number;
+  /** Recipient domains mail is accepted for. Empty means any. */
+  smtpDomains: string[];
+  /** Largest accepted message, in bytes. */
+  smtpMaxSize: number;
 }
 
 export function useServerConfig() {
@@ -279,6 +286,9 @@ export function useServerUrls() {
       ? `https://${hostname}${httpsPort == 443 ? "" : `:${httpsPort}`}/`
       : null;
   const tcpHost = `${hostname}:${tcpPort}`;
+  const smtpHost = serverConfig?.smtpEnabled
+    ? `${hostname}:${serverConfig.publicSmtpPort || serverConfig.smtpPort}`
+    : null;
 
   const getFullUrl = (path: string) => {
     // Use HTTPS when a public SSL port is set (e.g. a proxy terminates TLS) or
@@ -299,6 +309,7 @@ export function useServerUrls() {
     httpsUrl,
     h2Enabled: !!serverConfig?.webhookH2Enabled,
     tcpHost,
+    smtpHost,
     getFullUrl,
   };
 }

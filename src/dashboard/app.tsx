@@ -17,6 +17,7 @@ import { HomePage } from "./pages/home-page";
 import { RequestPage } from "./pages/request-page";
 import { SharedRequestPage } from "./pages/shared-request-page";
 import { TcpConnectionPage } from "./pages/tcp-connection-page";
+import { EmailPage } from "./pages/email-page";
 import { TcpHandlerPage } from "./pages/tcp-handler-page";
 import { UserManagementPage } from "@/user-management/page";
 import { SidebarProvider } from "@/components/ui/sidebar";
@@ -90,6 +91,7 @@ export function App() {
                           path="/tcp-connections/:id"
                           element={<TcpConnectionPage />}
                         />
+                        <Route path="/emails/:id" element={<EmailPage />} />
                         <Route
                           path="/tcp-handler"
                           element={<TcpHandlerPage />}

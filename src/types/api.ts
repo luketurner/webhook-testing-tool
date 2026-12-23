@@ -9,7 +9,8 @@ export type ResourceType =
   | "handler-executions"
   | "tcp-connections"
   | "tcp-handlers"
-  | "tcp-handler-executions";
+  | "tcp-handler-executions"
+  | "emails";
 
 export interface ResourceFetcherOptions {
   action: ResourceFetcherAction;

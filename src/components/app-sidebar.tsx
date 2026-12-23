@@ -7,6 +7,7 @@ import {
   User,
   Network,
   Cable,
+  Mail,
 } from "lucide-react";
 import * as React from "react";
 
@@ -37,6 +38,7 @@ import { useSendRequest } from "@/dashboard/hooks";
 import { Link, useSearchParams, useLocation, NavLink } from "react-router";
 import { RequestSidebar } from "@/components/request-sidebar";
 import { HandlerSidebar } from "@/components/handler-sidebar";
+import { EmailsSidebar } from "@/components/emails-sidebar";
 import { TcpConnectionsSidebar } from "@/components/tcp-connections-sidebar";
 import { JWTInspector } from "@/components/jwt-inspector";
 import { seedRequests } from "@/util/seed";
@@ -50,6 +52,7 @@ const manualSections: { label: string; pages: [string, string][] }[] = [
       ["tls", "TLS"],
       ["http2", "HTTP/2"],
       ["tcp-connections", "TCP connections"],
+      ["emails", "Emails"],
     ],
   },
   {
@@ -94,6 +97,10 @@ const navMain = [
     icon: Cable,
     route: "/tcp-handler",
   },
+  {
+    title: "Emails",
+    icon: Mail,
+  },
 ];
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
@@ -119,6 +126,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       newActiveItem = navMain[2]; // TCP Connections
     } else if (path === "/tcp-handler") {
       newActiveItem = navMain[3]; // TCP Handler
+    } else if (path.startsWith("/emails")) {
+      newActiveItem = navMain[4]; // Emails
     } else if (path.startsWith("/requests") || path === "/") {
       newActiveItem = navMain[0]; // Requests
     }
@@ -369,6 +378,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <RequestSidebar />
       ) : activeItem?.title === "Handlers" ? (
         <HandlerSidebar />
+      ) : activeItem?.title === "Emails" ? (
+        <EmailsSidebar />
       ) : (
         <TcpConnectionsSidebar />
       )}
