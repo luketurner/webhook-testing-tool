@@ -37,12 +37,15 @@ function cleanDocument(doc: Document): boolean {
     element.remove();
     changed = true;
   }
+  // A <form>'s controls shadow its own properties by name (removeAttribute,
+  // namespaceURI...), so where an element may be a form, use the prototype's.
   for (const element of doc.querySelectorAll("[referrerpolicy]")) {
-    element.removeAttribute("referrerpolicy");
+    Element.prototype.removeAttribute.call(element, "referrerpolicy");
     changed = true;
   }
   for (const element of doc.querySelectorAll("*")) {
-    if (element.namespaceURI !== MATHML_NAMESPACE) continue;
+    const namespace = Reflect.get(Element.prototype, "namespaceURI", element);
+    if (namespace !== MATHML_NAMESPACE) continue;
     for (const name of ["href", "xlink:href"]) {
       if (updateAttribute(element, name, null)) changed = true;
     }
