@@ -1,6 +1,6 @@
 # Welcome to Webhook Testing Tool
 
-Webhook Testing Tool (WTT) is an open-source tool for testing and debugging HTTP webhooks, TCP connections, and more. It answers any request you send it, records the request and the response in full, and lets you write TypeScript to control what it replies.
+Webhook Testing Tool (WTT) is an open-source tool for testing and debugging HTTP webhooks, TCP connections, emails, and more. It answers any request you send it, records the request and the response in full, and lets you write TypeScript to control what it replies.
 
 Source code and installation instructions live [on GitHub](https://github.com/luketurner/webhook-testing-tool).
 
@@ -10,6 +10,7 @@ Source code and installation instructions live [on GitHub](https://github.com/lu
 - [TLS](./tls.md) — self-signed certificates, your own certificates, and Let's Encrypt.
 - [HTTP/2](./http2.md) — serving `h2` and inspecting pseudo-headers, streams, and SETTINGS.
 - [TCP connections](./tcp-connections.md) — the raw TCP server, for protocols that are not HTTP.
+- [Emails](./emails.md) — receive email over SMTP, and inspect it rendered or raw.
 
 ## Working with requests
 
@@ -46,4 +47,5 @@ Source code and installation instructions live [on GitHub](https://github.com/lu
 - **Copy as…** Re-express a captured request as cURL, `fetch`, or raw HTTP.
 - **Sharing.** Publish a request at an unauthenticated URL.
 - **TCP connections.** Accept raw TCP on a separate port and inspect everything sent and received.
+- **Emails.** Receive email over SMTP and view it rendered, with remote content blocked, or raw.
 - **MCP server.** Point an AI agent at your instance to automate testing workflows.

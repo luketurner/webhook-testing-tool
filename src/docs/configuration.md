@@ -85,6 +85,17 @@ See [TLS](./tls.md), which also covers the limits of the current ACME support.
 
 See [TCP connections](./tcp-connections.md).
 
+## SMTP server
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `WTT_SMTP_ENABLED` | `false` | Receive email over SMTP. |
+| `WTT_SMTP_PORT` | `2525` | Port for the SMTP server. |
+| `WTT_SMTP_DOMAINS` | none | Comma-separated recipient domains to accept mail for, matched exactly. Unset accepts any domain. |
+| `WTT_SMTP_MAX_SIZE` | `10485760` | Largest message to accept, in bytes. |
+
+See [Emails](./emails.md).
+
 ## Public ports
 
 Behind a reverse proxy, the port a client connects to differs from the port `wtt` binds. These variables tell the dashboard which port to display and which URLs to generate for **Copy as…**. They never change what `wtt` binds.
@@ -94,3 +105,4 @@ Behind a reverse proxy, the port a client connects to differs from the port `wtt
 | `WTT_PUBLIC_WEBHOOK_PORT` | `WTT_WEBHOOK_PORT` |
 | `WTT_PUBLIC_WEBHOOK_SSL_PORT` | `WTT_WEBHOOK_SSL_PORT` |
 | `WTT_PUBLIC_TCP_PORT` | `WTT_TCP_PORT` |
+| `WTT_PUBLIC_SMTP_PORT` | `WTT_SMTP_PORT` |

@@ -21,4 +21,7 @@ EXPOSE 3002
 # (Optional) HTTPS server
 # EXPOSE 3443
 
+# (Optional) SMTP server
+# EXPOSE 2525
+
 CMD [ "./wtt" ]

@@ -43,6 +43,7 @@
 - **:loudspeaker: Sharing**: Generate unique, unauthenticated URLs to share requests/responses with others.
 - **:salt: TCP connections**: Accepts arbitrary TCP connections on a separate port. View all data sent/received on the connection in the dashboard.
     - **TCP Handler**: Write custom TCP handler logic using Typescript. Handler is called when data is received and can send data back.
+- **:email: Emails**: Optionally receives email over SMTP. View messages rendered as in a mail client (with remote content blocked by default), or inspect headers, attachments, and the raw source. See [emails.md](./src/docs/emails.md).
 - **:robot: MCP Server**: Connect to `wtt` with your AI agent of choice to automate testing workflows. See [mcp.md](./src/docs/mcp.md).
 - **:outbox_tray: Send HTTP Requests**: In addition to receiving HTTP requests, `wtt` can also send requests to arbitrary URLs and log the response. See [sending-requests.md](./src/docs/sending-requests.md).
 
@@ -61,6 +62,7 @@ Receiving traffic:
 - [TLS](./src/docs/tls.md) -- self-signed certificates, your own certificates, and Let's Encrypt.
 - [HTTP/2](./src/docs/http2.md) -- serving `h2` and inspecting pseudo-headers, streams, and SETTINGS.
 - [TCP connections](./src/docs/tcp-connections.md) -- the raw TCP server.
+- [Emails](./src/docs/emails.md) -- receiving email over SMTP.
 
 Working with requests:
 

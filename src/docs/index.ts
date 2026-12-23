@@ -1,5 +1,6 @@
 import cli from "./cli.md" with { type: "file" };
 import configuration from "./configuration.md" with { type: "file" };
+import emails from "./emails.md" with { type: "file" };
 import handlers from "./handlers.md" with { type: "file" };
 import home from "./home.md" with { type: "file" };
 import http2 from "./http2.md" with { type: "file" };
@@ -14,6 +15,7 @@ import webhookServer from "./webhook-server.md" with { type: "file" };
 export const manualPages = {
   cli,
   configuration,
+  emails,
   handlers,
   home,
   http2,
