@@ -178,6 +178,46 @@ describe("parseEmailContent", () => {
   });
 });
 
+describe("inline flag", () => {
+  const inlineFlag = async (container: string, ...headers: string[]) => {
+    const { attachments } = await parseEmailContent(
+      message(
+        `Content-Type: multipart/${container}; boundary=x`,
+        "",
+        "--x",
+        "Content-Type: text/html",
+        "",
+        '<img src="cid:logo">',
+        "--x",
+        "Content-Type: image/png",
+        "Content-ID: <logo>",
+        "Content-Transfer-Encoding: base64",
+        ...headers,
+        "",
+        PNG_BASE64,
+        "--x--",
+        "",
+      ),
+      { inlineImages: true },
+    );
+    return attachments.map((a) => a.inline);
+  };
+
+  test("follows the part's Content-Disposition", async () => {
+    expect(await inlineFlag("mixed", "Content-Disposition: inline")).toEqual([
+      true,
+    ]);
+    expect(
+      await inlineFlag("related", "Content-Disposition: attachment"),
+    ).toEqual([false]);
+  });
+
+  test("falls back to multipart/related without one", async () => {
+    expect(await inlineFlag("related")).toEqual([true]);
+    expect(await inlineFlag("mixed")).toEqual([false]);
+  });
+});
+
 describe("getEmailAttachment", () => {
   test("returns the decoded attachment, or null", async () => {
     const attachment = await getEmailAttachment(MULTIPART_EMAIL, 0);

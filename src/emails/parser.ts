@@ -50,7 +50,10 @@ async function listFiles(raw: Buffer, mail: ParsedMail) {
     filename: attachment.filename ?? null,
     contentType: attachment.contentType,
     contentId: attachment.cid ?? null,
-    inline: !!attachment.related,
+    // mailparser fills in contentDisposition when the part has none.
+    inline: attachment.headers.has("content-disposition")
+      ? attachment.contentDisposition === "inline"
+      : !!attachment.related,
     content: attachment.content,
   }));
   const inlineFiles = (await findInlineFiles(raw)).map((file) => ({
