@@ -1,13 +1,10 @@
 import "@/server-only";
-import type tls from "tls";
-import {
-  rotateTlsCertificate,
-  type TlsCredentials,
-} from "./rotate-tls-certificate";
+import type { TlsCredentials } from "./rotate-tls-certificate";
 
-export interface NamedTlsListener {
+export interface RotatableListener {
   name: string;
-  server: tls.Server;
+  /** Swaps the certificate on the live listener. Throws if it can't. */
+  rotate: (credentials: TlsCredentials) => void;
 }
 
 export interface CertificateSource {
@@ -25,7 +22,7 @@ export interface CertificateSource {
  */
 export function createRenewAndRotate(
   source: CertificateSource,
-  listeners: NamedTlsListener[],
+  listeners: RotatableListener[],
 ) {
   let rotationPending = false;
 
@@ -44,9 +41,9 @@ export function createRenewAndRotate(
 
     const credentials = await source.loadCredentials();
     const failed: string[] = [];
-    for (const { name, server } of listeners) {
+    for (const { name, rotate } of listeners) {
       try {
-        rotateTlsCertificate(server, credentials);
+        rotate(credentials);
         console.log(`${name} listener: certificate rotated in place`);
       } catch (error) {
         failed.push(name);

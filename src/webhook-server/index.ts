@@ -183,6 +183,8 @@ export interface WebhookServerOptions {
 export interface WebhookServerResp {
   server: http.Server;
   httpsServer?: https.Server | Http2SecureServer;
+  /** The certificate `httpsServer` was started with. */
+  credentials?: TlsCredentials;
 }
 
 /**
@@ -273,7 +275,7 @@ export async function startWebhookServer({
 
     const httpsServer = createTlsServer(credentials, http2Enabled, mtls);
     await listenTls(httpsServer, ssl.port, label);
-    return { server, httpsServer };
+    return { server, httpsServer, credentials };
   } catch (err) {
     console.error("Failed to start HTTPS server:", err);
 
@@ -281,20 +283,17 @@ export async function startWebhookServer({
     if (ACME_ENABLED) {
       console.log("Falling back to self-signed certificate");
       try {
-        const httpsServer = createTlsServer(
-          {
-            key: fs.readFileSync(ssl.keyPath),
-            cert: fs.readFileSync(ssl.certPath),
-          },
-          http2Enabled,
-          mtls,
-        );
+        const credentials: TlsCredentials = {
+          key: fs.readFileSync(ssl.keyPath),
+          cert: fs.readFileSync(ssl.certPath),
+        };
+        const httpsServer = createTlsServer(credentials, http2Enabled, mtls);
         await listenTls(
           httpsServer,
           ssl.port,
           `${label} (using fallback certificate)`,
         );
-        return { server, httpsServer };
+        return { server, httpsServer, credentials };
       } catch (fallbackErr) {
         console.error("Failed to use fallback certificate:", fallbackErr);
       }
