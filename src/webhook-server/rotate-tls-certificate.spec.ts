@@ -4,7 +4,7 @@ import https from "https";
 import http2, { type Http2SecureServer } from "node:http2";
 import tls from "tls";
 import crypto from "crypto";
-import { readFileSync, rmSync, mkdirSync } from "fs";
+import { mkdtempSync, readFileSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { assertGeneratedSelfSignedCert } from "@/util/generate-cert";
@@ -30,9 +30,8 @@ interface CertFiles {
 }
 
 async function makeCert(name: string): Promise<CertFiles> {
-  const dir = join(tmpdir(), "wtt-rotate-tls-spec", name);
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
+  const dir = mkdtempSync(join(tmpdir(), `wtt-rotate-tls-${name}-`));
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const certPath = join(dir, "cert.pem");
   const keyPath = join(dir, "key.pem");
   await assertGeneratedSelfSignedCert(certPath, keyPath);
