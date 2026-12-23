@@ -15,9 +15,10 @@ import type { EmailContent, EmailSummary } from "./schema";
 // header shouldn't weigh it down. The email page shows headers in full.
 const MAX_SUMMARY_LENGTH = 1000;
 
-// A backstop in case a parse never settles, far longer than a 10 MB message
-// takes. Such a message counts as unparseable.
-const PARSE_TIMEOUT_MS = 30_000;
+// A backstop in case a parse never settles. Such a message counts as
+// unparseable. It is the total for one call, and must stay under the 10 seconds
+// after which Bun.serve drops a silent request, so the error still gets back.
+const PARSE_TIMEOUT_MS = 8_000;
 
 const EMPTY_SUMMARY: EmailSummary = {
   subject: null,
@@ -31,13 +32,12 @@ function parseMessage(
   raw: Buffer,
   options: SimpleParserOptions = {},
 ): Promise<ParsedMail> {
-  const parsed = simpleParser(raw, {
+  return simpleParser(raw, {
     ...options,
     // Only report a text body the sender actually wrote.
     skipHtmlToText: true,
     checksumAlgo: false,
   });
-  return withTimeout(parsed, PARSE_TIMEOUT_MS);
 }
 
 type Body = Pick<ParsedMail, "html" | "text" | "textAsHtml" | "attachments">;
@@ -48,7 +48,7 @@ async function parseBody(
   { keepCidLinks }: { keepCidLinks: boolean },
 ): Promise<Body> {
   // There is nothing to read, and mailparser may never finish. See hasLeafPart.
-  if (!(await withTimeout(hasLeafPart(raw), PARSE_TIMEOUT_MS))) {
+  if (!(await hasLeafPart(raw))) {
     return { html: false, attachments: [] };
   }
   return parseMessage(raw, { keepCidLinks });
@@ -82,12 +82,20 @@ async function listFiles(raw: Buffer, mail: Body) {
       : !!attachment.related,
     content: attachment.content,
   }));
-  const found = await withTimeout(findInlineFiles(raw), PARSE_TIMEOUT_MS);
-  const inlineFiles = found.map((file) => ({
+  const inlineFiles = (await findInlineFiles(raw)).map((file) => ({
     ...file,
     inline: true,
   }));
   return [...attachments, ...inlineFiles];
+}
+
+/** The bodies and files of a message, within one time budget for all steps. */
+function parseBodyAndFiles(raw: Buffer, options: { keepCidLinks: boolean }) {
+  const parse = async () => {
+    const mail = await parseBody(raw, options);
+    return { mail, files: await listFiles(raw, mail) };
+  };
+  return withTimeout(parse(), PARSE_TIMEOUT_MS);
 }
 
 // mailparser substitutes the current time for a date it can't parse, which
@@ -111,7 +119,10 @@ export async function parseEmailSummary(raw: Buffer): Promise<EmailSummary> {
     const section = headerSection(raw);
     // Only the headers are here, so an embedded message has no content to
     // descend into. Trying to would leave mailparser waiting forever.
-    const mail = await parseMessage(section, { ignoreEmbedded: true });
+    const mail = await withTimeout(
+      parseMessage(section, { ignoreEmbedded: true }),
+      PARSE_TIMEOUT_MS,
+    );
     return {
       subject: summaryText(mail.subject),
       header_from: summaryText(addressText(mail.from)),
@@ -138,13 +149,15 @@ export async function parseEmailContent(
 ): Promise<EmailContent> {
   const headers = parseHeaders(raw);
   try {
-    const mail = await parseBody(raw, { keepCidLinks: !inlineImages });
+    const { mail, files } = await parseBodyAndFiles(raw, {
+      keepCidLinks: !inlineImages,
+    });
     return {
       headers,
       html: mail.html || null,
       text: mail.text || null,
       text_as_html: mail.textAsHtml || null,
-      attachments: (await listFiles(raw, mail)).map((file, index) => ({
+      attachments: files.map((file, index) => ({
         index,
         filename: file.filename,
         content_type: file.contentType,
@@ -169,8 +182,8 @@ export async function parseEmailContent(
 /** Returns one attachment, by its position in the list of attachments. */
 export async function getEmailAttachment(raw: Buffer, index: number) {
   try {
-    const mail = await parseBody(raw, { keepCidLinks: true });
-    return (await listFiles(raw, mail))[index] ?? null;
+    const { files } = await parseBodyAndFiles(raw, { keepCidLinks: true });
+    return files[index] ?? null;
   } catch {
     return null;
   }
