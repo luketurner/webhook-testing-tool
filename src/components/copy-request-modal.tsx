@@ -13,6 +13,7 @@ import { base64ToBytes } from "@/util/base64";
 import { copyToClipboard } from "@/util/clipboard";
 import { buildCurlCommand } from "@/util/curl-command";
 import { headerNameDisplay } from "@/util/http";
+import { toJsLiteral } from "@/util/js-literal";
 import { Check, Copy } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -98,9 +99,9 @@ const CopyRequestOptions = ({
       fetchOptions.body = requestBody;
     }
 
-    const optionsString = JSON.stringify(fetchOptions, null, 2);
+    const optionsString = toJsLiteral(fetchOptions, 2);
 
-    return `fetch(${JSON.stringify(fullUrl)}, ${optionsString})
+    return `fetch(${toJsLiteral(fullUrl)}, ${optionsString})
   .then(response => response.text())
   .then(data => console.log(data))
   .catch(error => console.error('Error:', error));`;
