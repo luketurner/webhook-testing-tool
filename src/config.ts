@@ -1,5 +1,6 @@
 import "@/server-only";
 import { join } from "path";
+import { z } from "zod/v4";
 
 export const NODE_ENV = process.env.NODE_ENV;
 export const DEV = NODE_ENV === "development";
@@ -102,3 +103,22 @@ export const TCP_PORT = parseInt(process.env.WTT_TCP_PORT || "3002", 10);
 export const PUBLIC_TCP_PORT = process.env.WTT_PUBLIC_TCP_PORT
   ? parseInt(process.env.WTT_PUBLIC_TCP_PORT, 10)
   : undefined;
+
+// SMTP Server Configuration
+export const SMTP_ENABLED = process.env.WTT_SMTP_ENABLED === "true";
+export const SMTP_PORT = parseInt(process.env.WTT_SMTP_PORT || "2525", 10);
+export const PUBLIC_SMTP_PORT = process.env.WTT_PUBLIC_SMTP_PORT
+  ? parseInt(process.env.WTT_PUBLIC_SMTP_PORT, 10)
+  : undefined;
+// Recipient domains to accept mail for. Empty accepts any domain.
+export const SMTP_DOMAINS = (process.env.WTT_SMTP_DOMAINS ?? "")
+  .split(",")
+  .map((d) => d.trim().toLowerCase())
+  .filter(Boolean);
+// AIDEV-NOTE: Validated strictly because a value that parsed to NaN would
+// silently turn the size limit off on an internet-facing port.
+export const SMTP_MAX_SIZE = z.coerce
+  .number("WTT_SMTP_MAX_SIZE must be a number of bytes")
+  .int()
+  .positive()
+  .parse(process.env.WTT_SMTP_MAX_SIZE || 10 * 1024 * 1024);

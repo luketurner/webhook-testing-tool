@@ -29,13 +29,23 @@ import {
   WEBHOOK_H2_ENABLED,
   WEBHOOK_MTLS_ENABLED,
   WEBHOOK_MTLS_CA_PATH,
+  SMTP_ENABLED,
+  SMTP_PORT,
+  SMTP_DOMAINS,
+  SMTP_MAX_SIZE,
 } from "@/config";
 import { startDashboardServer } from "./dashboard/server";
 import { migrateDb } from "./db";
 import { startWebhookServer } from "./webhook-server";
-import { createRenewAndRotate } from "./webhook-server/renew-and-rotate";
+import {
+  createRenewAndRotate,
+  type RotatableListener,
+} from "./webhook-server/renew-and-rotate";
+import { rotateTlsCertificate } from "./webhook-server/rotate-tls-certificate";
 import { initializeAdminUser } from "./auth/init-user";
 import { startTcpServer } from "./tcp-server";
+import { rotateSmtpCertificate, startSmtpServer } from "./smtp-server";
+import { resolveSmtpCredentials } from "./smtp-server/tls-credentials";
 import { acmeManager } from "@/acme-manager";
 import { assertGeneratedSelfSignedCert } from "./util/generate-cert";
 import { loadMtlsCa } from "./webhook-server/mtls-ca";
@@ -99,16 +109,46 @@ const webhookServer = await startWebhookServer({
   },
 });
 
+// TLS listeners that a renewed ACME certificate has to reach
+const rotatableListeners: RotatableListener[] = [];
+const { httpsServer } = webhookServer;
+if (httpsServer) {
+  rotatableListeners.push({
+    name: "HTTPS",
+    rotate: (credentials) => rotateTlsCertificate(httpsServer, credentials),
+  });
+}
+
+// Start SMTP server -- use globalThis so we can clean up after hot reloads
+globalThis._wtt_smtp_server?.close();
+globalThis._wtt_smtp_server = undefined;
+if (SMTP_ENABLED) {
+  const credentials = resolveSmtpCredentials(webhookServer.credentials, {
+    certPath: SSL_CERT_PATH,
+    keyPath: SSL_KEY_PATH,
+  });
+  const smtpServer = await startSmtpServer({
+    port: SMTP_PORT,
+    maxSize: SMTP_MAX_SIZE,
+    domains: SMTP_DOMAINS,
+    credentials,
+  });
+  globalThis._wtt_smtp_server = smtpServer;
+  if (credentials) {
+    rotatableListeners.push({
+      name: "SMTP",
+      rotate: (renewed) => rotateSmtpCertificate(smtpServer, renewed),
+    });
+  }
+}
+
 // Schedule certificate renewal checks if ACME is enabled. The HTTPS listener
 // (which also serves HTTP/2 when enabled) starts when either flag is on.
 if (ACME_ENABLED && (WEBHOOK_SSL_ENABLED || WEBHOOK_H2_ENABLED)) {
   console.log("Starting ACME certificate renewal scheduler");
 
   // Renew the ACME certificate if it is close to expiry, then swap the renewed
-  // certificate onto the live TLS listener in place (retrying on failure).
-  const listeners = webhookServer.httpsServer
-    ? [{ name: "HTTPS", server: webhookServer.httpsServer }]
-    : [];
+  // certificate onto the live TLS listeners in place (retrying on failure).
   const renewAndRotate = createRenewAndRotate(
     {
       renewIfNeeded: () => acmeManager.renewIfNeeded(),
@@ -119,7 +159,7 @@ if (ACME_ENABLED && (WEBHOOK_SSL_ENABLED || WEBHOOK_H2_ENABLED)) {
         return { key: certInfo.privateKey, cert: certInfo.certificate };
       },
     },
-    listeners,
+    rotatableListeners,
   );
 
   // Check for certificate renewal every 24 hours
