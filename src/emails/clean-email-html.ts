@@ -2,7 +2,7 @@
 const MAX_PASSES = 5;
 
 const REMOVED_ELEMENTS =
-  'iframe, frame, template, base, meta[name="referrer" i], meta[http-equiv="refresh" i], link:not([rel="stylesheet" i])';
+  'iframe, frame, template, animate, set, base, meta[name="referrer" i], meta[http-equiv="refresh" i], link:not([rel="stylesheet" i])';
 const LINK_ATTRIBUTES = [
   ["target", "_blank"],
   ["rel", "noopener noreferrer"],
@@ -35,6 +35,8 @@ function cleanDocument(doc: Document): boolean {
  *
  * - Links that would open inside the iframe, or tell the site they lead to
  *   where they were clicked.
+ * - SVG <animate> and <set>, which can change a link's target or href after it
+ *   has been checked.
  * - Elements that make the browser contact a server without fetching anything,
  *   such as <link rel="preconnect">. Frames are among them: the policy blocks
  *   what they would load, but Chromium has connected by then.
