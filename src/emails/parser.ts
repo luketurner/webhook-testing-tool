@@ -8,6 +8,7 @@ import {
 import { withTimeout } from "@/util/with-timeout";
 import { headerSection, parseHeaders } from "./headers";
 import { findInlineFiles } from "./inline-files";
+import { inlineImages } from "./inline-images";
 import { hasLeafPart } from "./leaf-parts";
 import type { EmailContent, EmailSummary } from "./schema";
 
@@ -43,15 +44,13 @@ function parseMessage(
 type Body = Pick<ParsedMail, "html" | "text" | "textAsHtml" | "attachments">;
 
 /** The bodies and attachments of a whole message. */
-async function parseBody(
-  raw: Buffer,
-  { keepCidLinks }: { keepCidLinks: boolean },
-): Promise<Body> {
+async function parseBody(raw: Buffer): Promise<Body> {
   // There is nothing to read, and mailparser may never finish. See hasLeafPart.
   if (!(await hasLeafPart(raw))) {
     return { html: false, attachments: [] };
   }
-  return parseMessage(raw, { keepCidLinks });
+  // `cid:` references are left for inlineImages to replace.
+  return parseMessage(raw, { keepCidLinks: true });
 }
 
 function summaryText(value: string | undefined): string | null {
@@ -90,9 +89,9 @@ async function listFiles(raw: Buffer, mail: Body) {
 }
 
 /** The bodies and files of a message, within one time budget for all steps. */
-function parseBodyAndFiles(raw: Buffer, options: { keepCidLinks: boolean }) {
+function parseBodyAndFiles(raw: Buffer) {
   const parse = async () => {
-    const mail = await parseBody(raw, options);
+    const mail = await parseBody(raw);
     return { mail, files: await listFiles(raw, mail) };
   };
   return withTimeout(parse(), PARSE_TIMEOUT_MS);
@@ -145,16 +144,18 @@ export async function parseEmailSummary(raw: Buffer): Promise<EmailSummary> {
  */
 export async function parseEmailContent(
   raw: Buffer,
-  { inlineImages }: { inlineImages: boolean },
+  options: { inlineImages: boolean },
 ): Promise<EmailContent> {
   const headers = parseHeaders(raw);
   try {
-    const { mail, files } = await parseBodyAndFiles(raw, {
-      keepCidLinks: !inlineImages,
-    });
+    const { mail, files } = await parseBodyAndFiles(raw);
+    const html =
+      mail.html && options.inlineImages
+        ? inlineImages(mail.html, mail.attachments)
+        : mail.html;
     return {
       headers,
-      html: mail.html || null,
+      html: html || null,
       text: mail.text || null,
       text_as_html: mail.textAsHtml || null,
       attachments: files.map((file, index) => ({
@@ -182,7 +183,7 @@ export async function parseEmailContent(
 /** Returns one attachment, by its position in the list of attachments. */
 export async function getEmailAttachment(raw: Buffer, index: number) {
   try {
-    const { files } = await parseBodyAndFiles(raw, { keepCidLinks: true });
+    const { files } = await parseBodyAndFiles(raw);
     return files[index] ?? null;
   } catch {
     return null;

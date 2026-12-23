@@ -178,6 +178,80 @@ describe("parseEmailContent", () => {
   });
 });
 
+describe("inline images", () => {
+  const BYTES = Buffer.from("<svg/>").toString("base64");
+  const image = (cid: string, type: string, body = BYTES) => [
+    "--x",
+    `Content-Type: ${type}`,
+    `Content-ID: <${cid}>`,
+    "Content-Transfer-Encoding: base64",
+    "",
+    body,
+  ];
+  const render = async (html: string, ...parts: string[][]) => {
+    const content = await parseEmailContent(
+      message(
+        "Content-Type: multipart/related; boundary=x",
+        "",
+        "--x",
+        "Content-Type: text/html",
+        "",
+        html,
+        ...parts.flat(),
+        "--x--",
+        "",
+      ),
+      { inlineImages: true },
+    );
+    return content.html?.trim();
+  };
+
+  test.each(["image/png", "image/svg+xml", "image/x-icon"])(
+    "replaces references to %s",
+    async (type) => {
+      expect(
+        await render(
+          `<img src="cid:a"><img src='cid:a'><img src="cid:other">`,
+          image("a", type),
+        ),
+      ).toBe(
+        `<img src="data:${type};base64,${BYTES}"><img src='data:${type};base64,${BYTES}'><img src="cid:other">`,
+      );
+    },
+  );
+
+  test.each([
+    'image/x"><script>',
+    "image/a'onerror=alert(1)",
+    "image/$&",
+    "application/pdf",
+  ])("doesn't inline the content type %s", async (type) => {
+    expect(await render('<img src="cid:a">', image("a", type))).toBe(
+      '<img src="cid:a">',
+    );
+  });
+
+  test("treats a Content-ID as plain text", async () => {
+    const html = await render(
+      '<img src="cid:.*"><img src="cid:$&(">',
+      image("$&(", "image/svg+xml"),
+    );
+    expect(html).toBe(
+      `<img src="cid:.*"><img src="data:image/svg+xml;base64,${BYTES}">`,
+    );
+  });
+
+  test("stops inlining once the HTML has grown too much", async () => {
+    const big = Buffer.alloc(3 * 1024 * 1024).toString("base64");
+    const html = await render(
+      '<img src="cid:a">'.repeat(100),
+      image("a", "image/svg+xml", big),
+    );
+    expect(html?.split("data:image/svg+xml").length).toBe(4 + 1);
+    expect(html?.split('src="cid:a"').length).toBe(96 + 1);
+  });
+});
+
 describe("inline flag", () => {
   const inlineFlag = async (container: string, ...headers: string[]) => {
     const { attachments } = await parseEmailContent(
