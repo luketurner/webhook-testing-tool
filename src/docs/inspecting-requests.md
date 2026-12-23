@@ -26,7 +26,7 @@ Every payload can be copied, maximized into a full-screen view, or downloaded. D
 
 **Copy request as…** re-expresses a captured request as something you can paste elsewhere:
 
-- **cURL** — a shell command.
+- **cURL** — a shell command for bash or zsh. Header, body and URL values are quoted, so the shell never interprets them.
 - **Fetch** — Node.js `fetch` source.
 - **Raw** — the HTTP/1.1 request text.
 

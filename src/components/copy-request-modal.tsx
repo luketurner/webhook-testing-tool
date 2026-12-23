@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useServerUrls } from "@/dashboard/hooks";
 import type { RequestEvent } from "@/request-events/schema";
 import { copyToClipboard } from "@/util/clipboard";
+import { buildCurlCommand } from "@/util/curl-command";
 import { headerNameDisplay } from "@/util/http";
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
@@ -48,27 +49,13 @@ export const CopyRequestModal = ({
   const baseUrl = getFullUrl(request.request_url);
   const fullUrl = buildUrlWithParams(baseUrl);
 
-  const generateCurlCommand = () => {
-    let curlParts = [`curl -X ${request.request_method}`];
-
-    // Add headers
-    headers.forEach(([name, value]) => {
-      curlParts.push(`  -H "${headerNameDisplay(name)}: ${value}"`);
+  const generateCurlCommand = () =>
+    buildCurlCommand({
+      method: request.request_method,
+      url: fullUrl,
+      headers,
+      body: requestBody,
     });
-
-    // Add body if present
-    if (requestBody) {
-      const escapedBody = requestBody
-        .replace(/"/g, '\\"')
-        .replace(/\n/g, "\\n");
-      curlParts.push(`  -d "${escapedBody}"`);
-    }
-
-    // Add URL
-    curlParts.push(`  "${fullUrl}"`);
-
-    return curlParts.join(" \\\n");
-  };
 
   const generateFetchCode = () => {
     const fetchOptions: any = {
@@ -90,7 +77,7 @@ export const CopyRequestModal = ({
 
     const optionsString = JSON.stringify(fetchOptions, null, 2);
 
-    return `fetch("${fullUrl}", ${optionsString})
+    return `fetch(${JSON.stringify(fullUrl)}, ${optionsString})
   .then(response => response.text())
   .then(data => console.log(data))
   .catch(error => console.error('Error:', error));`;
