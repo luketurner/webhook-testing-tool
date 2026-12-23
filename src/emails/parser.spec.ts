@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { headerSection, parseHeaders } from "./headers";
+import { headerSection, MAX_HEADER_BYTES, parseHeaders } from "./headers";
 import {
   getEmailAttachment,
   parseEmailContent,
@@ -31,6 +31,17 @@ describe("parseHeaders", () => {
     expect(parseHeaders(Buffer.alloc(0))).toEqual([]);
     expect(headerSection(message("", "body: x"))).toHaveLength(0);
   });
+
+  test("unfolds a huge number of lines quickly, up to a size cap", () => {
+    const raw = message("Subject: x", ...Array(500_000).fill(" a"), "B: 2");
+    const start = performance.now();
+    const headers = parseHeaders(raw);
+    // Quadratic unfolding takes many seconds here.
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(headers).toHaveLength(1);
+    expect(headers[0][1]).toStartWith("x a a");
+    expect(headers[0][1].length).toBeLessThan(MAX_HEADER_BYTES);
+  });
 });
 
 describe("parseEmailSummary", () => {
@@ -57,6 +68,12 @@ describe("parseEmailSummary", () => {
     expect(
       await parseEmailSummary(message("Date: not a date", "", "x")),
     ).toEqual(empty);
+  });
+
+  test("reads a date padded with many spaces quickly", async () => {
+    const start = performance.now();
+    await parseEmailSummary(message(`Date: a${" ".repeat(200_000)}b`, "", ""));
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 
   test("accepts a date with a comment, and caps long fields", async () => {

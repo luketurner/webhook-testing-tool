@@ -51,7 +51,9 @@ function parseDateHeader(raw: Buffer): number | null {
   const header = parseHeaders(raw).find(
     ([name]) => name.toLowerCase() === "date",
   );
-  const timestamp = Date.parse(header?.[1].replace(/\s*\([^()]*\)/g, "") ?? "");
+  // No leading \s* in the pattern: that is quadratic on a long run of spaces.
+  const value = header?.[1].replace(/\([^()]*\)/g, "").trim();
+  const timestamp = Date.parse(value ?? "");
   return Number.isNaN(timestamp) ? null : timestamp;
 }
 

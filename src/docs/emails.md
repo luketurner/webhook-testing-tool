@@ -80,7 +80,7 @@ Below that are five tabs:
 | --- | --- |
 | **Rendered** | The HTML body, or the plain-text body if there is no HTML. |
 | **Text** | The plain-text body, if the sender included one. |
-| **Headers** | Every header in its original order, including duplicates. Encoded values are shown as received. |
+| **Headers** | Every header in its original order, including duplicates. Encoded values are shown as received. Only the first 256 KiB of headers are listed. |
 | **Attachments** | Name, type, and size of each attachment, including inline images, with a download button. |
 | **Raw** | The source of the message. **Download .eml** saves it byte for byte. |
 
