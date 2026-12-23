@@ -22,7 +22,7 @@ export const http2HeadersFrameFlagsSchema = z.object({
 
 // AIDEV-NOTE: Deliberately NOT `.strict()`. Phase 2 adds an optional `frames` field;
 // leaving this permissive means phase-1 rows and phase-2 rows both parse without a
-// data migration. See docs/superpowers/specs/2026-07-09-http2-webhook-support-design.md
+// data migration.
 export const http2InfoSchema = z.object({
   alpn_protocol: z.string(),
   stream_id: z.number(),
