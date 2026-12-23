@@ -230,7 +230,7 @@ describe("STARTTLS", () => {
     await start({ credentials });
     const client = await connect();
     expect(await client.send("EHLO test")).toContain("STARTTLS");
-    await client.startTls();
+    await client.startTls(readFileSync(TEST_CERT_PATH));
     await client.send("EHLO test");
     await client.deliver(MESSAGE);
 
@@ -259,21 +259,22 @@ describe("STARTTLS", () => {
     };
 
     const server = await start({ credentials });
-    const fingerprint = async () => {
+    const fingerprint = async ({ cert }: TlsCredentials) => {
       const client = await connect();
       await client.send("EHLO test");
-      return client.startTls();
+      return client.startTls(cert);
     };
-    const before = await fingerprint();
+    const before = await fingerprint(credentials);
 
     // A bad certificate is refused and leaves the old one in use.
     expect(() =>
       rotateSmtpCertificate(server, { key: renewed.key, cert: "nonsense" }),
     ).toThrow();
-    expect(await fingerprint()).toBe(before);
+    expect(await fingerprint(credentials)).toBe(before);
 
     rotateSmtpCertificate(server, renewed);
-    expect(await fingerprint()).not.toBe(before);
+    expect(await fingerprint(renewed)).not.toBe(before);
+    await expect(fingerprint(credentials)).rejects.toThrow();
   });
 });
 

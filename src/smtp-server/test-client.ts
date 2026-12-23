@@ -66,12 +66,15 @@ export class SmtpTestClient {
     return this.send("\r\n.");
   }
 
-  /** Upgrades to TLS and returns the server certificate's fingerprint. */
-  async startTls(): Promise<string> {
+  /**
+   * Upgrades to TLS, trusting only the self-signed certificate `ca`, and returns
+   * the server certificate's fingerprint.
+   */
+  async startTls(ca: string | Buffer): Promise<string> {
     await this.send("STARTTLS");
     const plain = this.socket;
     plain.removeAllListeners("data");
-    const secure = tls.connect({ socket: plain, rejectUnauthorized: false });
+    const secure = tls.connect({ socket: plain, ca, servername: "localhost" });
     await new Promise<void>((resolve, reject) => {
       secure.once("secureConnect", resolve);
       secure.once("error", reject);
