@@ -1,3 +1,34 @@
+// Mutating markup needs one extra pass per trick it layers. Real mail needs none.
+const MAX_PASSES = 5;
+
+const REMOVED_ELEMENTS =
+  'template, base, meta[name="referrer" i], meta[http-equiv="refresh" i], link:not([rel="stylesheet" i])';
+const LINK_ATTRIBUTES = [
+  ["target", "_blank"],
+  ["rel", "noopener noreferrer"],
+] as const;
+
+/** Removes what isn't allowed. Returns whether anything had to change. */
+function cleanDocument(doc: Document): boolean {
+  let changed = false;
+  for (const element of doc.querySelectorAll(REMOVED_ELEMENTS)) {
+    element.remove();
+    changed = true;
+  }
+  for (const element of doc.querySelectorAll("[referrerpolicy]")) {
+    element.removeAttribute("referrerpolicy");
+    changed = true;
+  }
+  for (const link of doc.querySelectorAll("a, area")) {
+    for (const [name, value] of LINK_ATTRIBUTES) {
+      if (link.getAttribute(name) === value) continue;
+      link.setAttribute(name, value);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 /**
  * Removes the few things in an email's HTML that the iframe's sandbox and
  * content security policy don't cover (browser only, since it needs DOMParser):
@@ -6,22 +37,24 @@
  *   where they were clicked.
  * - Elements that make the browser contact a server without fetching anything,
  *   such as <link rel="preconnect">.
+ * - <template> elements. querySelectorAll doesn't look inside them, yet one with
+ *   shadowrootmode becomes live shadow DOM when the iframe parses the document.
+ *
+ * AIDEV-NOTE: Serialized HTML doesn't always parse back into the same tree, so
+ * the iframe could see elements that the first pass didn't. Output is only
+ * returned once parsing it turns up nothing to change.
  */
 export function cleanEmailHtml(html: string): string {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-
-  for (const element of doc.querySelectorAll(
-    'base, meta[name="referrer" i], meta[http-equiv="refresh" i], link:not([rel="stylesheet" i])',
-  )) {
-    element.remove();
+  let cleaned = html;
+  for (let pass = 0; pass < MAX_PASSES; pass++) {
+    // The doctype makes this parse the way the iframe's document does.
+    const doc = new DOMParser().parseFromString(
+      `<!DOCTYPE html>${cleaned}`,
+      "text/html",
+    );
+    const changed = cleanDocument(doc);
+    if (pass > 0 && !changed) return cleaned;
+    cleaned = doc.documentElement.outerHTML;
   }
-  for (const element of doc.querySelectorAll("[referrerpolicy]")) {
-    element.removeAttribute("referrerpolicy");
-  }
-  for (const link of doc.querySelectorAll("a, area")) {
-    link.setAttribute("target", "_blank");
-    link.setAttribute("rel", "noopener noreferrer");
-  }
-
-  return doc.documentElement.outerHTML;
+  return "";
 }
