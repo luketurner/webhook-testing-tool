@@ -1,11 +1,7 @@
 import "@/server-only";
-import {
-  simpleParser,
-  type AddressObject,
-  type Attachment,
-  type ParsedMail,
-} from "mailparser";
+import { simpleParser, type AddressObject, type ParsedMail } from "mailparser";
 import { headerSection, parseHeaders } from "./headers";
+import { findInlineFiles } from "./inline-files";
 import type { EmailContent, EmailSummary } from "./schema";
 
 // The summary is loaded for every email in the list, so one absurdly long
@@ -43,6 +39,25 @@ function addressText(
     .flat()
     .map((v) => v.text)
     .join(", ");
+}
+
+/**
+ * Every file in a message: mailparser's attachments, followed by the named
+ * inline parts it leaves out. An attachment's position here is its index.
+ */
+async function listFiles(raw: Buffer, mail: ParsedMail) {
+  const attachments = mail.attachments.map((attachment) => ({
+    filename: attachment.filename ?? null,
+    contentType: attachment.contentType,
+    contentId: attachment.cid ?? null,
+    inline: !!attachment.related,
+    content: attachment.content,
+  }));
+  const inlineFiles = (await findInlineFiles(raw)).map((file) => ({
+    ...file,
+    inline: true,
+  }));
+  return [...attachments, ...inlineFiles];
 }
 
 // mailparser substitutes the current time for a date it can't parse, which
@@ -97,13 +112,13 @@ export async function parseEmailContent(
       html: mail.html || null,
       text: mail.text || null,
       text_as_html: mail.textAsHtml || null,
-      attachments: mail.attachments.map((attachment, index) => ({
+      attachments: (await listFiles(raw, mail)).map((file, index) => ({
         index,
-        filename: attachment.filename ?? null,
-        content_type: attachment.contentType,
-        size: attachment.size,
-        content_id: attachment.cid ?? null,
-        inline: !!attachment.related,
+        filename: file.filename,
+        content_type: file.contentType,
+        size: file.content.length,
+        content_id: file.contentId,
+        inline: file.inline,
       })),
       parse_error: null,
     };
@@ -119,14 +134,11 @@ export async function parseEmailContent(
   }
 }
 
-/** Returns one attachment, by its position in the message. */
-export async function getEmailAttachment(
-  raw: Buffer,
-  index: number,
-): Promise<Attachment | null> {
+/** Returns one attachment, by its position in the list of attachments. */
+export async function getEmailAttachment(raw: Buffer, index: number) {
   try {
     const mail = await parseMessage(raw, { keepCidLinks: true });
-    return mail.attachments[index] ?? null;
+    return (await listFiles(raw, mail))[index] ?? null;
   } catch {
     return null;
   }

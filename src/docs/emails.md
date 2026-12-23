@@ -81,7 +81,7 @@ Below that are five tabs:
 | **Rendered** | The HTML body, or the plain-text body if there is no HTML. |
 | **Text** | The plain-text body, if the sender included one. |
 | **Headers** | Every header in its original order, including duplicates. Encoded values are shown as received. Only the first 256 KiB of headers are listed. |
-| **Attachments** | Name, type, and size of each attachment, including inline images, with a download button. |
+| **Attachments** | Name, type, and size of each attachment, with a download button. Inline images, and inline text or HTML files that have a name, are included and marked **Inline**. |
 | **Raw** | The source of the message. **Download .eml** saves it byte for byte. |
 
 If a message is too broken to parse, its headers and source are still available.

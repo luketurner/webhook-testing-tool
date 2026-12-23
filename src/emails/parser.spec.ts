@@ -185,3 +185,94 @@ describe("getEmailAttachment", () => {
     expect(await getEmailAttachment(MULTIPART_EMAIL, 2)).toBeNull();
   });
 });
+
+describe("named inline text parts", () => {
+  const latin1 = Buffer.from("caf\xe9\r\n", "latin1");
+  const raw = message(
+    "Content-Type: multipart/mixed; boundary=mixed",
+    "",
+    "--mixed",
+    "Content-Type: text/plain",
+    "",
+    "body",
+    "--mixed",
+    "Content-Type: text/plain; charset=iso-8859-1",
+    "Content-Disposition: inline; filename=log.txt",
+    "Content-Transfer-Encoding: base64",
+    "",
+    latin1.toString("base64"),
+    "--mixed",
+    "Content-Type: application/pdf",
+    "Content-Disposition: attachment; filename=a.pdf",
+    "",
+    "pdf",
+    "--mixed",
+    "Content-Type: message/rfc822",
+    "Content-Disposition: inline",
+    "",
+    "Subject: forwarded",
+    "Content-Type: multipart/mixed; boundary=inner",
+    "",
+    "--inner",
+    "Content-Type: text/html; name=page.html",
+    "Content-Transfer-Encoding: quoted-printable",
+    "",
+    "<p>a=3Db</p>",
+    "--inner--",
+    "--mixed--",
+    "",
+  );
+
+  test("are listed after the other attachments, and stay in the body", async () => {
+    const content = await parseEmailContent(raw, { inlineImages: true });
+    expect(
+      content.attachments.map((a) => [a.index, a.filename, a.size, a.inline]),
+    ).toEqual([
+      [0, "a.pdf", 3, false],
+      [1, "log.txt", latin1.length, true],
+      [2, "page.html", "<p>a=b</p>".length, true],
+    ]);
+    expect(content.text).toContain("body");
+    expect(content.text).toContain("café");
+    expect(content.html).toContain("<p>a=b</p>");
+  });
+
+  test("download with the same indexes, in their original charset", async () => {
+    const download = async (index: number) =>
+      (await getEmailAttachment(raw, index))?.content;
+    expect(await download(0)).toEqual(Buffer.from("pdf"));
+    expect(await download(1)).toEqual(latin1);
+    expect(await download(2)).toEqual(Buffer.from("<p>a=b</p>"));
+    expect(await download(3)).toBeUndefined();
+  });
+
+  test("aren't dug out of a message that is attached whole", async () => {
+    const { attachments } = await parseEmailContent(
+      message(
+        "Content-Type: message/rfc822",
+        "Content-Disposition: attachment; filename=forwarded.eml",
+        "",
+        "Content-Disposition: inline; filename=nested.txt",
+        "",
+        "nested",
+      ),
+      { inlineImages: true },
+    );
+    expect(attachments.map((a) => a.filename)).toEqual(["forwarded.eml"]);
+  });
+
+  test("are listed for a message that is a single file", async () => {
+    const { attachments, text } = await parseEmailContent(
+      message(
+        "Content-Disposition: inline; filename=only.txt",
+        "",
+        "just this",
+      ),
+      { inlineImages: true },
+    );
+    expect(attachments.map((a) => [a.filename, a.content_type])).toEqual([
+      ["only.txt", "text/plain"],
+    ]);
+    expect(text).toBe("just this");
+  });
+});
