@@ -4,6 +4,7 @@ const MAX_PASSES = 5;
 const REMOVED_ELEMENTS =
   'iframe, frame, template, animate, set, base, meta[name="referrer" i], meta[http-equiv="refresh" i], link:not([rel="stylesheet" i])';
 const LINK_REL = "noopener noreferrer";
+const MATHML_NAMESPACE = "http://www.w3.org/1998/Math/MathML";
 
 /**
  * For a link to another part of the same email, returns the href that scrolls
@@ -40,6 +41,12 @@ function cleanDocument(doc: Document): boolean {
     element.removeAttribute("referrerpolicy");
     changed = true;
   }
+  for (const element of doc.querySelectorAll("*")) {
+    if (element.namespaceURI !== MATHML_NAMESPACE) continue;
+    for (const name of ["href", "xlink:href"]) {
+      if (updateAttribute(element, name, null)) changed = true;
+    }
+  }
   for (const link of doc.querySelectorAll("a, area")) {
     // SVG links may use xlink:href, which a plain href overrides.
     const href =
@@ -67,6 +74,7 @@ function cleanDocument(doc: Document): boolean {
  *   where they were clicked. Links within the email are pointed back at it.
  * - SVG <animate> and <set>, which can change a link's target or href after it
  *   has been checked.
+ * - Links on MathML elements, which some browsers follow on any element.
  * - Elements that make the browser contact a server without fetching anything,
  *   such as <link rel="preconnect">. Frames are among them: the policy blocks
  *   what they would load, but Chromium has connected by then.
