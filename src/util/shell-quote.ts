@@ -1,14 +1,15 @@
-// Newlines are safe inside single quotes; other control characters could be
-// interpreted by the terminal on paste (e.g. escape sequences, or a tab, which
-// triggers completion in an interactive shell).
-const UNSAFE_CONTROL_CHARS = /[\x00-\x09\x0b-\x1f\x7f-\x9f]/;
+// Only printable ASCII and newlines are safe to paste. A terminal or shell could
+// interpret other characters: escape sequences, a tab (which triggers completion
+// in an interactive shell) or, in bash 3.2 without a UTF-8 locale, the bytes of
+// a non-ASCII character (which readline reads as Meta keys).
+const UNSAFE_CHARS = /[\x00-\x09\x0b-\x1f\x7f-\u{10ffff}]/u;
 
 /**
- * Replaces control characters (except newline) with 3-digit octal escapes of
- * their UTF-8 bytes, as understood by `$'...'` and `printf`.
+ * Replaces everything but printable ASCII and newlines with 3-digit octal
+ * escapes of its UTF-8 bytes, as understood by `$'...'` and `printf`.
  */
-export function escapeControlChars(value: string): string {
-  return value.replace(new RegExp(UNSAFE_CONTROL_CHARS, "g"), (char) =>
+export function escapeUnsafeChars(value: string): string {
+  return value.replace(new RegExp(UNSAFE_CHARS, "gu"), (char) =>
     Array.from(
       new TextEncoder().encode(char),
       (byte) => `\\${byte.toString(8).padStart(3, "0")}`,
@@ -19,13 +20,13 @@ export function escapeControlChars(value: string): string {
 /**
  * Quotes a value as a single, literal POSIX shell argument.
  *
- * Values with control characters use `$'...'` quoting (bash, zsh, ksh) so the
- * characters appear as escapes instead of being pasted raw into a terminal.
- * So do values with a line starting with `^`, which interactive bash rewrites
- * as a history substitution.
+ * Values with control or non-ASCII characters use `$'...'` quoting (bash, zsh,
+ * ksh) so the characters appear as escapes instead of being pasted raw into a
+ * terminal. So do values with a line starting with `^`, which interactive bash
+ * rewrites as a history substitution.
  */
 export function shellQuote(value: string): string {
-  if (!UNSAFE_CONTROL_CHARS.test(value) && !value.includes("\n^")) {
+  if (!UNSAFE_CHARS.test(value) && !value.includes("\n^")) {
     return `'${value.replaceAll("'", "'\\''")}'`;
   }
   // bash 3.2 history expansion takes `\'` as the closing quote and then expands
@@ -35,5 +36,5 @@ export function shellQuote(value: string): string {
     .replaceAll("'", "\\047")
     .replaceAll("!", "\\041")
     .replaceAll("\n^", "\n\\136");
-  return `$'${escapeControlChars(escaped)}'`;
+  return `$'${escapeUnsafeChars(escaped)}'`;
 }

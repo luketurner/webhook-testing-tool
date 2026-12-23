@@ -70,6 +70,8 @@ describe("buildCurlCommand", () => {
     ["C1 control characters", "a\x9bb"],
     ["file references", "@/etc/passwd"],
     ["non-ASCII text", "héllo 日本"],
+    ["astral characters", "🎉'; echo pwned; '𝄞"],
+    ["bytes readline reads as Meta keys", "ÈÈÈÈ; echo pwned #"],
   ])("passes %s through literally", (_name, value) => {
     const command = buildCurlCommand({
       method: value,
@@ -77,7 +79,7 @@ describe("buildCurlCommand", () => {
       headers: [["x-test", value]],
       body: bytes(value),
     });
-    expect(command).not.toMatch(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/);
+    expect(command).toMatch(/^[\n\x20-\x7e]*$/);
     expect(curlArgs(command)).toEqual([
       "--globoff",
       "-X",
@@ -108,7 +110,7 @@ describe("buildCurlCommand", () => {
       headers: [],
       body: bytes(body),
     });
-    expect(command).not.toMatch(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/);
+    expect(command).toMatch(/^[\n\x20-\x7e]*$/);
     const { stdin, args } = curlStdin(command);
     expect(stdin).toEqual(Buffer.from(body));
     expect(args).toEqual([
@@ -134,7 +136,8 @@ describe("buildCurlCommand", () => {
       headers: [],
       body,
     });
-    expect(command).not.toMatch(/[^\n\x20-\x7e]|\n\^/);
+    expect(command).toMatch(/^[\n\x20-\x7e]*$/);
+    expect(command).not.toContain("\n^");
     const { stdin, args } = curlStdin(command);
     expect(stdin).toEqual(Buffer.from(body));
     expect(args).toContain("@-");
@@ -150,6 +153,7 @@ describe("buildCurlCommand", () => {
       headers: [],
       body: bytes(value),
     });
+    expect(command).toMatch(/^[\n\x20-\x7e]*$/);
     const args = curlArgs(command);
     const body = args[args.indexOf("--data-raw") + 1]!;
     expect(Buffer.from(body)).toEqual(Buffer.from(bytes(value)));
