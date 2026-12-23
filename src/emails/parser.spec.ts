@@ -316,3 +316,44 @@ describe("named inline text parts", () => {
     expect(text).toBe("just this");
   });
 });
+
+// mailparser's own promise never settles for these.
+describe("an inline embedded message with nothing in it", () => {
+  const headers = [
+    "Content-Type: message/rfc822",
+    "Content-Disposition: inline",
+  ];
+  const cases = {
+    "with no blank line": message("Subject: outer", ...headers, ""),
+    "with no line ending": message("Subject: outer", ...headers),
+    "ending at a boundary": message(
+      "Subject: outer",
+      "Content-Type: multipart/mixed; boundary=x",
+      "",
+      "--x",
+      ...headers,
+      "",
+      "--x--",
+      "",
+    ),
+  };
+
+  test.each(Object.entries(cases))("parses %s", async (_name, raw) => {
+    expect((await parseEmailSummary(raw)).subject).toBe("outer");
+    expect(await parseEmailContent(raw, { inlineImages: true })).toMatchObject({
+      html: null,
+      text: null,
+      attachments: [],
+      parse_error: null,
+    });
+    expect(await getEmailAttachment(raw, 0)).toBeNull();
+  });
+
+  test("doesn't stop the summary when the message goes on", async () => {
+    const raw = message(...headers, "", "Subject: inner", "", "hi");
+    expect((await parseEmailSummary(raw)).subject).toBeNull();
+    const content = await parseEmailContent(raw, { inlineImages: true });
+    expect(content.text).toContain("hi");
+    expect(content.parse_error).toBeNull();
+  });
+});

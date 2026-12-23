@@ -98,6 +98,22 @@ describe("receiving mail", () => {
     expect(email.size).toBe(MESSAGE.length + 2);
   });
 
+  test("answers for an embedded message with nothing in it", async () => {
+    await start();
+    const client = await connect();
+    await client.send("EHLO test");
+    const reply = await client.deliver(
+      [
+        "Subject: outer",
+        "Content-Type: message/rfc822",
+        "Content-Disposition: inline",
+      ].join("\r\n"),
+    );
+
+    expect(reply).toStartWith("250 ");
+    expect(getAllEmails()).toMatchObject([{ subject: "outer" }]);
+  });
+
   test("stores one email for several recipients", async () => {
     await start();
     const client = await connect();

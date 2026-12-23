@@ -1,12 +1,23 @@
 import "@/server-only";
-import { simpleParser, type AddressObject, type ParsedMail } from "mailparser";
+import {
+  simpleParser,
+  type AddressObject,
+  type ParsedMail,
+  type SimpleParserOptions,
+} from "mailparser";
+import { withTimeout } from "@/util/with-timeout";
 import { headerSection, parseHeaders } from "./headers";
 import { findInlineFiles } from "./inline-files";
+import { hasLeafPart } from "./leaf-parts";
 import type { EmailContent, EmailSummary } from "./schema";
 
 // The summary is loaded for every email in the list, so one absurdly long
 // header shouldn't weigh it down. The email page shows headers in full.
 const MAX_SUMMARY_LENGTH = 1000;
+
+// A backstop in case a parse never settles, far longer than a 10 MB message
+// takes. Such a message counts as unparseable.
+const PARSE_TIMEOUT_MS = 30_000;
 
 const EMPTY_SUMMARY: EmailSummary = {
   subject: null,
@@ -18,14 +29,29 @@ const EMPTY_SUMMARY: EmailSummary = {
 
 function parseMessage(
   raw: Buffer,
-  { keepCidLinks = false } = {},
+  options: SimpleParserOptions = {},
 ): Promise<ParsedMail> {
-  return simpleParser(raw, {
-    keepCidLinks,
+  const parsed = simpleParser(raw, {
+    ...options,
     // Only report a text body the sender actually wrote.
     skipHtmlToText: true,
     checksumAlgo: false,
   });
+  return withTimeout(parsed, PARSE_TIMEOUT_MS);
+}
+
+type Body = Pick<ParsedMail, "html" | "text" | "textAsHtml" | "attachments">;
+
+/** The bodies and attachments of a whole message. */
+async function parseBody(
+  raw: Buffer,
+  { keepCidLinks }: { keepCidLinks: boolean },
+): Promise<Body> {
+  // There is nothing to read, and mailparser may never finish. See hasLeafPart.
+  if (!(await withTimeout(hasLeafPart(raw), PARSE_TIMEOUT_MS))) {
+    return { html: false, attachments: [] };
+  }
+  return parseMessage(raw, { keepCidLinks });
 }
 
 function summaryText(value: string | undefined): string | null {
@@ -45,7 +71,7 @@ function addressText(
  * Every file in a message: mailparser's attachments, followed by the named
  * inline parts it leaves out. An attachment's position here is its index.
  */
-async function listFiles(raw: Buffer, mail: ParsedMail) {
+async function listFiles(raw: Buffer, mail: Body) {
   const attachments = mail.attachments.map((attachment) => ({
     filename: attachment.filename ?? null,
     contentType: attachment.contentType,
@@ -56,7 +82,8 @@ async function listFiles(raw: Buffer, mail: ParsedMail) {
       : !!attachment.related,
     content: attachment.content,
   }));
-  const inlineFiles = (await findInlineFiles(raw)).map((file) => ({
+  const found = await withTimeout(findInlineFiles(raw), PARSE_TIMEOUT_MS);
+  const inlineFiles = found.map((file) => ({
     ...file,
     inline: true,
   }));
@@ -82,7 +109,9 @@ function parseDateHeader(raw: Buffer): number | null {
 export async function parseEmailSummary(raw: Buffer): Promise<EmailSummary> {
   try {
     const section = headerSection(raw);
-    const mail = await parseMessage(section);
+    // Only the headers are here, so an embedded message has no content to
+    // descend into. Trying to would leave mailparser waiting forever.
+    const mail = await parseMessage(section, { ignoreEmbedded: true });
     return {
       subject: summaryText(mail.subject),
       header_from: summaryText(addressText(mail.from)),
@@ -109,7 +138,7 @@ export async function parseEmailContent(
 ): Promise<EmailContent> {
   const headers = parseHeaders(raw);
   try {
-    const mail = await parseMessage(raw, { keepCidLinks: !inlineImages });
+    const mail = await parseBody(raw, { keepCidLinks: !inlineImages });
     return {
       headers,
       html: mail.html || null,
@@ -140,7 +169,7 @@ export async function parseEmailContent(
 /** Returns one attachment, by its position in the list of attachments. */
 export async function getEmailAttachment(raw: Buffer, index: number) {
   try {
-    const mail = await parseMessage(raw, { keepCidLinks: true });
+    const mail = await parseBody(raw, { keepCidLinks: true });
     return (await listFiles(raw, mail))[index] ?? null;
   } catch {
     return null;
