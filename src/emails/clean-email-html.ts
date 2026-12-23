@@ -2,7 +2,7 @@
 const MAX_PASSES = 5;
 
 const REMOVED_ELEMENTS =
-  'template, base, meta[name="referrer" i], meta[http-equiv="refresh" i], link:not([rel="stylesheet" i])';
+  'iframe, frame, template, base, meta[name="referrer" i], meta[http-equiv="refresh" i], link:not([rel="stylesheet" i])';
 const LINK_ATTRIBUTES = [
   ["target", "_blank"],
   ["rel", "noopener noreferrer"],
@@ -36,7 +36,8 @@ function cleanDocument(doc: Document): boolean {
  * - Links that would open inside the iframe, or tell the site they lead to
  *   where they were clicked.
  * - Elements that make the browser contact a server without fetching anything,
- *   such as <link rel="preconnect">.
+ *   such as <link rel="preconnect">. Frames are among them: the policy blocks
+ *   what they would load, but Chromium has connected by then.
  * - <template> elements. querySelectorAll doesn't look inside them, yet one with
  *   shadowrootmode becomes live shadow DOM when the iframe parses the document.
  *
