@@ -6,6 +6,7 @@ import { clearRequestEvents } from "@/request-events/model";
 import { clearHandlers } from "@/handlers/model";
 import { updateSharedState } from "@/shared-state/model";
 import { clearTcpConnections } from "@/tcp-connections/model";
+import { clearEmails } from "@/emails/model";
 import { clearTcpHandlers } from "@/tcp-handlers/model";
 import { clearTcpHandlerExecutions } from "@/tcp-handler-executions/model";
 import { mkdir } from "fs/promises";
@@ -32,6 +33,7 @@ import * as migration16 from "./migrations/1783209600000_add_oauth_provider_tabl
 import * as migration17 from "./migrations/1783296000000_add_http2_columns";
 import * as migration18 from "./migrations/1785000000000_add_requests_timestamp_index";
 import * as migration19 from "./migrations/1786000000000_add_mtls_ca_to_handlers";
+import * as migration20 from "./migrations/1787000000000_add_emails_table";
 
 // Load all migrations
 const migrations: MigrationDefn[] = [
@@ -57,6 +59,7 @@ const migrations: MigrationDefn[] = [
     ...migration18,
   },
   { name: "1786000000000_add_mtls_ca_to_handlers", ...migration19 },
+  { name: "1787000000000_add_emails_table", ...migration20 },
 ];
 
 await mkdir(dirname(DB_FILE), { recursive: true });
@@ -125,8 +128,10 @@ export const resetDb = () => {
   clearTcpHandlerExecutions();
   clearTcpConnections();
   clearTcpHandlers();
+  clearEmails();
   // The clear* functions keep archived rows, so remove those too to give
   // each test a clean slate.
   db.run(`DELETE FROM requests`);
   db.run(`DELETE FROM tcp_connections`);
+  db.run(`DELETE FROM emails`);
 };

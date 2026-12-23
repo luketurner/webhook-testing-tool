@@ -2,7 +2,7 @@
 
 `wtt` can terminate TLS on the webhook server (HTTPS, and HTTP/2 when enabled) and the admin dashboard. Certificates come from one of three places: a self-signed certificate `wtt` generates, a certificate you supply, or Let's Encrypt over ACME.
 
-The [TCP server](./tcp-connections.md) does not support TLS.
+The [SMTP server](./emails.md) uses the same certificates for `STARTTLS`. The [TCP server](./tcp-connections.md) does not support TLS.
 
 ## Self-signed certificates
 
@@ -62,7 +62,7 @@ Let's Encrypt always validates `http-01` by connecting to port 80 of your domain
 
 `wtt` treats a certificate as valid while it has more than 30 days to run. It checks 60 seconds after startup and every 24 hours thereafter, and requests a replacement when the certificate falls inside that window.
 
-When a renewal succeeds the new certificate takes effect immediately: `wtt` swaps it onto the live HTTPS listener in place, without closing the port or restarting. New connections get the renewed certificate; connections that are already open are not affected.
+When a renewal succeeds the new certificate takes effect immediately: `wtt` swaps it onto the live HTTPS listener, and the [SMTP server](./emails.md) if it is on, in place, without closing the port or restarting. New connections get the renewed certificate; connections that are already open are not affected.
 
 The renewal check runs whenever ACME is enabled and the HTTPS listener is on (`WTT_WEBHOOK_SSL_ENABLED` or `WTT_WEBHOOK_H2_ENABLED`). New connections get the renewed certificate whether they use HTTP/1.1 or HTTP/2.
 

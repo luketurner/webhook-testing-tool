@@ -1,6 +1,6 @@
 # MCP Server
 
-Webhook Testing Tool includes a built-in [MCP](https://modelcontextprotocol.io) (Model Context Protocol) server, so AI clients like Claude can inspect captured requests, manage webhook handlers, and debug JWTs.
+Webhook Testing Tool includes a built-in [MCP](https://modelcontextprotocol.io) (Model Context Protocol) server, so AI clients like Claude can inspect captured requests and emails, manage webhook handlers, and debug JWTs.
 
 ## Connecting
 
@@ -33,6 +33,9 @@ If the dashboard is deployed behind a reverse proxy, set the `WTT_BASE_URL` envi
 | `list-tcp-connections` | List metadata for captured TCP connections. |
 | `get-tcp-connection` | Get a full TCP connection, including sent/received data. |
 | `archive-tcp-connection` | Archive a TCP connection. |
+| `list-emails` | List metadata for received emails. |
+| `get-email` | Get an email's envelope, headers, bodies, and attachment metadata. The raw source is included with `include_raw: true`. |
+| `archive-email` | Archive an email. |
 | `list-handlers` | List webhook handlers (without code). |
 | `get-handler` | Get a webhook handler, including its code. |
 | `create-handler` | Create a new webhook handler. |

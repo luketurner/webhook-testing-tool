@@ -15,7 +15,11 @@ export interface SSEEvent {
     | "tcp_connection:failed"
     | "tcp_connection:archived"
     | "tcp_connection:unarchived"
-    | "tcp_connection:deleted";
+    | "tcp_connection:deleted"
+    | "email:created"
+    | "email:archived"
+    | "email:unarchived"
+    | "email:deleted";
   // Payload shape varies by event type; consumers validate it per-event
   // (e.g. requestEventMetaSchema.safeParse) before use.
   payload?: unknown;

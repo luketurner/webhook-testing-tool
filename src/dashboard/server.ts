@@ -12,10 +12,11 @@ import { mcpController } from "@/mcp/controller";
 import { tcpConnectionController } from "@/tcp-connections/controller";
 import { tcpHandlerController } from "@/tcp-handlers/controller";
 import { tcpHandlerExecutionController } from "@/tcp-handler-executions/controller";
+import { emailController } from "@/emails/controller";
 import { userManagementController } from "@/user-management/controller";
 import { withAuth } from "@/auth/middleware";
 import { getRequestEventBySharedId } from "@/request-events/model";
-import { appEvents } from "@/db/events";
+import { appEvents, type EmailEvent } from "@/db/events";
 import { requestEventMetaSchema } from "@/request-events/schema";
 import type { BunRequest } from "bun";
 import {
@@ -33,6 +34,11 @@ import {
   PUBLIC_WEBHOOK_PORT,
   PUBLIC_WEBHOOK_SSL_PORT,
   PUBLIC_TCP_PORT,
+  SMTP_ENABLED,
+  SMTP_PORT,
+  PUBLIC_SMTP_PORT,
+  SMTP_DOMAINS,
+  SMTP_MAX_SIZE,
 } from "@/config";
 import indexPage from "./index.html";
 import { manualPages } from "@/docs";
@@ -86,6 +92,7 @@ export const startDashboardServer = () =>
       ...buildController(tcpConnectionController),
       ...buildController(tcpHandlerController),
       ...buildController(tcpHandlerExecutionController),
+      ...buildController(emailController),
       ...buildController(userManagementController),
       ...buildController(oauthConsentsController),
       ...buildController({
@@ -103,6 +110,11 @@ export const startDashboardServer = () =>
               publicWebhookPort: PUBLIC_WEBHOOK_PORT,
               publicWebhookSslPort: PUBLIC_WEBHOOK_SSL_PORT,
               publicTcpPort: PUBLIC_TCP_PORT,
+              smtpEnabled: SMTP_ENABLED,
+              smtpPort: SMTP_PORT,
+              publicSmtpPort: PUBLIC_SMTP_PORT,
+              smtpDomains: SMTP_DOMAINS,
+              smtpMaxSize: SMTP_MAX_SIZE,
             });
           },
         },
@@ -224,9 +236,23 @@ function sseEndpoint(req: BunRequest, server: Bun.Server<undefined>) {
           }
         };
 
+        const onEmailEvent = ({ action, id }: EmailEvent) => {
+          try {
+            controller.enqueue(
+              `data: ${JSON.stringify({
+                type: `email:${action}`,
+                payload: { id },
+              })}\n\n`,
+            );
+          } catch (error) {
+            console.error(`Error sending email:${action} event:`, error);
+          }
+        };
+
         appEvents.on("request:created", onRequestCreated);
         appEvents.on("request:updated", onRequestUpdated);
         appEvents.on("tcp_connection", onTcpConnectionEvent);
+        appEvents.on("email", onEmailEvent);
 
         // Keep-alive ping every 30 seconds
         const keepAlive = setInterval(() => {
@@ -244,6 +270,7 @@ function sseEndpoint(req: BunRequest, server: Bun.Server<undefined>) {
           appEvents.off("request:created", onRequestCreated);
           appEvents.off("request:updated", onRequestUpdated);
           appEvents.off("tcp_connection", onTcpConnectionEvent);
+          appEvents.off("email", onEmailEvent);
         };
       } catch (error) {
         console.error("Error setting up SSE stream:", error);

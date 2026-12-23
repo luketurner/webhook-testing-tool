@@ -74,3 +74,18 @@ swap_size_mb = 512
   
   [[services.ports]]
     port = 3002
+
+# (Optional) SMTP server, for receiving email. To enable:
+#   1. Set WTT_SMTP_ENABLED = 'true' and WTT_PUBLIC_SMTP_PORT = '25' under [env],
+#      and preferably WTT_SMTP_DOMAINS = 'mail.example.com'
+#   2. Allocate a dedicated IPv4 address: fly ips allocate-v4
+#   3. Uncomment this section
+# [[services]]
+#   internal_port = 2525
+#   protocol = "tcp"
+#   auto_stop_machines = "stop"
+#   auto_start_machines = true
+#   min_machines_running = 0
+#
+#   [[services.ports]]
+#     port = 25

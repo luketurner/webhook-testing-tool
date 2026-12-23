@@ -14,7 +14,7 @@ export const HomePage = () => {
     search: "",
   });
   const { data: handlers } = useResourceList<Handler>("handlers");
-  const { httpUrl, httpsUrl, h2Enabled, tcpHost } = useServerUrls();
+  const { httpUrl, httpsUrl, h2Enabled, tcpHost, smtpHost } = useServerUrls();
 
   const recentRequests = requestsData?.pages[0]?.events.slice(0, 5) ?? [];
   const activeHandlers =
@@ -133,6 +133,12 @@ export const HomePage = () => {
                 <TableCell>TCP</TableCell>
                 <TableCell>{tcpHost}</TableCell>
               </TableRow>
+              {smtpHost && (
+                <TableRow>
+                  <TableCell>Email (SMTP)</TableCell>
+                  <TableCell>{smtpHost}</TableCell>
+                </TableRow>
+              )}
             </TableBody>
           </Table>
         </div>

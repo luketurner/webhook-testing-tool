@@ -9,6 +9,7 @@ import type {
   TcpConnectionMeta,
   TcpConnectionId,
 } from "@/tcp-connections/schema";
+import type { EmailId } from "@/emails/schema";
 
 // AIDEV-NOTE: Shared event emitter for cross-server communication between webhook and dashboard servers
 // Archive/delete event types added for real-time UI synchronization:
@@ -16,6 +17,7 @@ import type {
 // - request:deleted - Emitted when request is permanently deleted (payload: RequestId)
 // - tcp_connection:archived/unarchived - Emitted for TCP connection archive state changes (payload: TcpConnectionMeta)
 // - tcp_connection:deleted - Emitted when TCP connection is permanently deleted (payload: TcpConnectionId)
+// - email - Emitted for every change to stored emails. A null id means several emails changed at once.
 // Frontend React Query hooks listen to these events to invalidate caches and trigger refetches
 export interface AppEvents {
   "request:created": (event: RequestEvent) => void;
@@ -27,6 +29,12 @@ export interface AppEvents {
   "tcp_connection:archived": (connection: TcpConnectionMeta) => void;
   "tcp_connection:unarchived": (connection: TcpConnectionMeta) => void;
   "tcp_connection:deleted": (id: TcpConnectionId) => void;
+  email: (event: EmailEvent) => void;
+}
+
+export interface EmailEvent {
+  action: "created" | "archived" | "unarchived" | "deleted";
+  id: EmailId | null;
 }
 
 class TypedEventEmitter extends EventEmitter {

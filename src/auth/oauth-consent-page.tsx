@@ -156,7 +156,7 @@ export function OAuthConsentPage() {
           </div>
           <p className="text-sm text-muted-foreground">
             This grants the application access to the MCP server, including
-            captured requests, TCP connections, and webhook handlers.
+            captured requests, TCP connections, emails, and webhook handlers.
           </p>
           {error && <div className="text-sm text-red-600">{error}</div>}
         </CardContent>
