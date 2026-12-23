@@ -241,6 +241,32 @@ describe("inline images", () => {
     );
   });
 
+  const DATA_URL = `data:image/svg+xml;base64,${BYTES}`;
+
+  test.each([
+    ["an unquoted url()", "abc", "<p style=background:url(cid:abc);x:y>"],
+    ["several in one value", "abc", '<p style="a:url(cid:abc),url(cid:abc)">'],
+    ["a quoted url()", "abc", `<p style="a:url('cid:abc')">`],
+    [
+      "an escaped quoted url()",
+      "abc",
+      '<p style="a:url(&quot;cid:abc&quot;)">',
+    ],
+    ["an unquoted src", "abc", "<img src=cid:abc><br>"],
+    ["a percent-encoded id", "a@b", '<img src="cid:a%40b">'],
+    ["an id that looks encoded", "a%40b", '<img src="cid:a%40b">'],
+    ["an escaped ampersand", "a&b", '<img src="cid:a&amp;b">'],
+    ["a parenthesis in the id", "a(1)", '<img src="cid:a(1)">'],
+  ])("replaces %s", async (_name, cid, html) => {
+    const expected = html.replace(/cid:(a(%40|&amp;|\(1\))?b?c?)/g, DATA_URL);
+    expect(await render(html, image(cid, "image/svg+xml"))).toBe(expected);
+  });
+
+  test("leaves a malformed escape alone", async () => {
+    const html = '<img src="cid:%zz"><img src="cid:a%">';
+    expect(await render(html, image("a", "image/svg+xml"))).toBe(html);
+  });
+
   test("stops inlining once the HTML has grown too much", async () => {
     const big = Buffer.alloc(3 * 1024 * 1024).toString("base64");
     const html = await render(
