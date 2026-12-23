@@ -68,19 +68,35 @@ export class SmtpTestClient {
 
   /**
    * Upgrades to TLS, trusting only the self-signed certificate `ca`, and returns
-   * the server certificate's fingerprint.
+   * the server certificate's fingerprint. `options` can restrict what is
+   * negotiated.
    */
-  async startTls(ca: string | Buffer): Promise<string> {
+  async startTls(
+    ca: string | Buffer,
+    options: Pick<tls.ConnectionOptions, "maxVersion" | "ciphers"> = {},
+  ): Promise<string> {
     await this.send("STARTTLS");
     const plain = this.socket;
     plain.removeAllListeners("data");
-    const secure = tls.connect({ socket: plain, ca, servername: "localhost" });
+    const secure = tls.connect({
+      ...options,
+      socket: plain,
+      ca,
+      servername: "localhost",
+    });
     await new Promise<void>((resolve, reject) => {
       secure.once("secureConnect", resolve);
       secure.once("error", reject);
     });
     this.attach(secure);
     return secure.getPeerCertificate().fingerprint256;
+  }
+
+  /** The TLS version this end negotiated, or null before STARTTLS. */
+  get tlsProtocol(): string | null {
+    return this.socket instanceof tls.TLSSocket
+      ? this.socket.getProtocol()
+      : null;
   }
 
   close() {

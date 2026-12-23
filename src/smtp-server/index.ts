@@ -1,4 +1,5 @@
 import "@/server-only";
+import { TLSSocket } from "tls";
 import { SMTPServer } from "smtp-server";
 import type { SMTPServerDataStream, SMTPServerSession } from "smtp-server";
 import { createEmail } from "@/emails/model";
@@ -50,6 +51,10 @@ function readMessage(stream: SMTPServerDataStream): Promise<Buffer | null> {
   });
 }
 
+// The negotiated protocol of each encrypted connection. A connection keeps one
+// session object for all its commands and messages.
+const tlsProtocols = new WeakMap<SMTPServerSession, string | null>();
+
 /** Copies what we store from the session, which is reset after each message. */
 function describeSession(session: SMTPServerSession) {
   const { envelope, tlsOptions } = session;
@@ -60,7 +65,7 @@ function describeSession(session: SMTPServerSession) {
     client_ip: session.remoteAddress,
     client_port: session.remotePort,
     tls: session.secure,
-    tls_protocol: (tlsOptions && tlsOptions.version) || null,
+    tls_protocol: tlsProtocols.get(session) ?? null,
     tls_cipher: (tlsOptions && tlsOptions.name) || null,
   } satisfies Partial<Email>;
 }
@@ -87,6 +92,15 @@ export function startSmtpServer({
     closeTimeout: 1000,
     disableReverseLookup: true,
     logger: false,
+
+    // tlsOptions.version is the oldest protocol the cipher supports, not the
+    // one in use, so ask the socket.
+    onSecure(socket, session, callback) {
+      if (socket instanceof TLSSocket) {
+        tlsProtocols.set(session, socket.getProtocol());
+      }
+      callback();
+    },
 
     onRcptTo({ address }, _session, callback) {
       callback(

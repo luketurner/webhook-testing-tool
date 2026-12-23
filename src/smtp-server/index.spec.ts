@@ -252,8 +252,30 @@ describe("STARTTLS", () => {
 
     const [email] = getAllEmails();
     expect(email.tls).toBe(true);
-    expect(email.tls_protocol).toStartWith("TLSv1");
+    expect(client.tlsProtocol).toStartWith("TLSv1");
+    expect(email.tls_protocol).toBe(client.tlsProtocol);
     expect(email.tls_cipher).toBeString();
+  });
+
+  test("records the negotiated version, not the cipher's", async () => {
+    await start({ credentials });
+    const client = await connect();
+    await client.send("EHLO test");
+    await client.startTls(readFileSync(TEST_CERT_PATH), {
+      maxVersion: "TLSv1.2",
+      // Usable with TLS 1.2, but as old as TLS 1.0.
+      ciphers: "ECDHE-RSA-AES128-SHA",
+    });
+    await client.send("EHLO test");
+    await client.deliver(MESSAGE);
+    await client.deliver(MESSAGE);
+
+    expect(client.tlsProtocol).toBe("TLSv1.2");
+    const expected = {
+      tls_protocol: "TLSv1.2",
+      tls_cipher: "ECDHE-RSA-AES128-SHA",
+    };
+    expect(getAllEmails()).toMatchObject([expected, expected]);
   });
 
   test("is not offered without a certificate", async () => {
