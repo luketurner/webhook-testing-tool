@@ -26,7 +26,7 @@ Every payload can be copied, maximized into a full-screen view, or downloaded. D
 
 **Copy request as…** re-expresses a captured request as something you can paste elsewhere:
 
-- **cURL** — a shell command.
+- **cURL** — a shell command for bash or zsh. Header, body and URL values are quoted, so the shell never interprets them. The command is plain ASCII: control and non-ASCII characters appear as escapes inside `$'...'` (`é` becomes `\303\251`). Bodies are still sent byte for byte, but header values with non-ASCII bytes are not: they're recorded as Latin-1 and sent back as UTF-8. A body that contains NUL bytes or isn't valid UTF-8 (compressed or binary data) is piped into cURL with `printf` instead, so the same bytes are sent.
 - **Fetch** — Node.js `fetch` source.
 - **Raw** — the HTTP/1.1 request text.
 

@@ -9,10 +9,13 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useServerUrls } from "@/dashboard/hooks";
 import type { RequestEvent } from "@/request-events/schema";
+import { base64ToBytes } from "@/util/base64";
 import { copyToClipboard } from "@/util/clipboard";
+import { buildCurlCommand } from "@/util/curl-command";
 import { headerNameDisplay } from "@/util/http";
+import { toJsLiteral } from "@/util/js-literal";
 import { Check, Copy } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 interface CopyRequestModalProps {
@@ -26,8 +29,27 @@ export const CopyRequestModal = ({
   open,
   onOpenChange,
 }: CopyRequestModalProps) => {
-  const [copiedTab, setCopiedTab] = useState<string | null>(null);
+  // Called here so the server config is loaded before the dialog is first opened
   const { getFullUrl } = useServerUrls();
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-3xl">
+        <CopyRequestOptions request={request} getFullUrl={getFullUrl} />
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+// Only mounted while the dialog is open, so nothing is built while it's closed
+const CopyRequestOptions = ({
+  request,
+  getFullUrl,
+}: {
+  request: RequestEvent;
+  getFullUrl: (path: string) => string;
+}) => {
+  const [copiedTab, setCopiedTab] = useState<string | null>(null);
 
   const requestBody = request.request_body ? atob(request.request_body) : "";
   const headers = request.request_headers || [];
@@ -48,27 +70,16 @@ export const CopyRequestModal = ({
   const baseUrl = getFullUrl(request.request_url);
   const fullUrl = buildUrlWithParams(baseUrl);
 
-  const generateCurlCommand = () => {
-    let curlParts = [`curl -X ${request.request_method}`];
-
-    // Add headers
-    headers.forEach(([name, value]) => {
-      curlParts.push(`  -H "${headerNameDisplay(name)}: ${value}"`);
-    });
-
-    // Add body if present
-    if (requestBody) {
-      const escapedBody = requestBody
-        .replace(/"/g, '\\"')
-        .replace(/\n/g, "\\n");
-      curlParts.push(`  -d "${escapedBody}"`);
-    }
-
-    // Add URL
-    curlParts.push(`  "${fullUrl}"`);
-
-    return curlParts.join(" \\\n");
-  };
+  const curlCommand = useMemo(
+    () =>
+      buildCurlCommand({
+        method: request.request_method,
+        url: fullUrl,
+        headers: request.request_headers || [],
+        body: base64ToBytes(request.request_body ?? ""),
+      }),
+    [request, fullUrl],
+  );
 
   const generateFetchCode = () => {
     const fetchOptions: any = {
@@ -88,9 +99,9 @@ export const CopyRequestModal = ({
       fetchOptions.body = requestBody;
     }
 
-    const optionsString = JSON.stringify(fetchOptions, null, 2);
+    const optionsString = toJsLiteral(fetchOptions, 2);
 
-    return `fetch("${fullUrl}", ${optionsString})
+    return `fetch(${toJsLiteral(fullUrl)}, ${optionsString})
   .then(response => response.text())
   .then(data => console.log(data))
   .catch(error => console.error('Error:', error));`;
@@ -129,101 +140,99 @@ export const CopyRequestModal = ({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>Copy Request As</DialogTitle>
-          <DialogDescription>
-            Choose a format to copy the request code
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <DialogHeader>
+        <DialogTitle>Copy Request As</DialogTitle>
+        <DialogDescription>
+          Choose a format to copy the request code
+        </DialogDescription>
+      </DialogHeader>
 
-        <Tabs defaultValue="curl" className="w-full">
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="curl">cURL</TabsTrigger>
-            <TabsTrigger value="fetch">Fetch (Node.js)</TabsTrigger>
-            <TabsTrigger value="raw">Raw</TabsTrigger>
-          </TabsList>
+      <Tabs defaultValue="curl" className="w-full">
+        <TabsList className="grid w-full grid-cols-3">
+          <TabsTrigger value="curl">cURL</TabsTrigger>
+          <TabsTrigger value="fetch">Fetch (Node.js)</TabsTrigger>
+          <TabsTrigger value="raw">Raw</TabsTrigger>
+        </TabsList>
 
-          <TabsContent value="curl" className="space-y-2">
-            <div className="relative">
-              <pre className="whitespace-pre-wrap break-all bg-muted p-4 rounded-lg overflow-x-auto text-sm">
-                <code>{generateCurlCommand()}</code>
-              </pre>
-              <Button
-                size="sm"
-                variant="outline"
-                className="absolute top-2 right-2"
-                onClick={() => handleCopy(generateCurlCommand(), "curl")}
-              >
-                {copiedTab === "curl" ? (
-                  <>
-                    <Check className="h-4 w-4 mr-1" />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-4 w-4 mr-1" />
-                    Copy
-                  </>
-                )}
-              </Button>
-            </div>
-          </TabsContent>
+        <TabsContent value="curl" className="space-y-2">
+          <div className="relative">
+            <pre className="whitespace-pre-wrap break-all bg-muted p-4 rounded-lg overflow-x-auto text-sm">
+              <code>{curlCommand}</code>
+            </pre>
+            <Button
+              size="sm"
+              variant="outline"
+              className="absolute top-2 right-2"
+              onClick={() => handleCopy(curlCommand, "curl")}
+            >
+              {copiedTab === "curl" ? (
+                <>
+                  <Check className="h-4 w-4 mr-1" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4 mr-1" />
+                  Copy
+                </>
+              )}
+            </Button>
+          </div>
+        </TabsContent>
 
-          <TabsContent value="fetch" className="space-y-2">
-            <div className="relative">
-              <pre className="whitespace-pre-wrap break-all bg-muted p-4 rounded-lg overflow-x-auto text-sm">
-                <code>{generateFetchCode()}</code>
-              </pre>
-              <Button
-                size="sm"
-                variant="outline"
-                className="absolute top-2 right-2"
-                onClick={() => handleCopy(generateFetchCode(), "fetch")}
-              >
-                {copiedTab === "fetch" ? (
-                  <>
-                    <Check className="h-4 w-4 mr-1" />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-4 w-4 mr-1" />
-                    Copy
-                  </>
-                )}
-              </Button>
-            </div>
-          </TabsContent>
+        <TabsContent value="fetch" className="space-y-2">
+          <div className="relative">
+            <pre className="whitespace-pre-wrap break-all bg-muted p-4 rounded-lg overflow-x-auto text-sm">
+              <code>{generateFetchCode()}</code>
+            </pre>
+            <Button
+              size="sm"
+              variant="outline"
+              className="absolute top-2 right-2"
+              onClick={() => handleCopy(generateFetchCode(), "fetch")}
+            >
+              {copiedTab === "fetch" ? (
+                <>
+                  <Check className="h-4 w-4 mr-1" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4 mr-1" />
+                  Copy
+                </>
+              )}
+            </Button>
+          </div>
+        </TabsContent>
 
-          <TabsContent value="raw" className="space-y-2">
-            <div className="relative">
-              <pre className="whitespace-pre-wrap break-all bg-muted p-4 rounded-lg overflow-x-auto text-sm">
-                <code>{generateRawRequest()}</code>
-              </pre>
-              <Button
-                size="sm"
-                variant="outline"
-                className="absolute top-2 right-2"
-                onClick={() => handleCopy(generateRawRequest(), "raw")}
-              >
-                {copiedTab === "raw" ? (
-                  <>
-                    <Check className="h-4 w-4 mr-1" />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-4 w-4 mr-1" />
-                    Copy
-                  </>
-                )}
-              </Button>
-            </div>
-          </TabsContent>
-        </Tabs>
-      </DialogContent>
-    </Dialog>
+        <TabsContent value="raw" className="space-y-2">
+          <div className="relative">
+            <pre className="whitespace-pre-wrap break-all bg-muted p-4 rounded-lg overflow-x-auto text-sm">
+              <code>{generateRawRequest()}</code>
+            </pre>
+            <Button
+              size="sm"
+              variant="outline"
+              className="absolute top-2 right-2"
+              onClick={() => handleCopy(generateRawRequest(), "raw")}
+            >
+              {copiedTab === "raw" ? (
+                <>
+                  <Check className="h-4 w-4 mr-1" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4 mr-1" />
+                  Copy
+                </>
+              )}
+            </Button>
+          </div>
+        </TabsContent>
+      </Tabs>
+    </>
   );
 };
