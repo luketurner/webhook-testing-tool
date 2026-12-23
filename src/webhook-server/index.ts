@@ -16,6 +16,7 @@ import type { HttpMethod } from "@/util/http";
 import { fromBufferLike } from "@/util/base64";
 import { acmeManager } from "@/acme-manager";
 import { ACME_ENABLED } from "@/config";
+import { createAcmeChallengeHandler } from "./acme-challenge";
 import { extractClientCertChain, extractTlsInfo } from "./tls-info";
 import {
   processRequest,
@@ -39,19 +40,12 @@ app.use(bodyParser.raw({ type: (_req) => true }));
 
 // Handle ACME HTTP-01 challenges
 if (ACME_ENABLED) {
-  app.get("/.well-known/acme-challenge/:token", (req, res) => {
-    const token = req.params.token;
-    const keyAuthorization = acmeManager.getChallengeResponse(token);
-
-    if (keyAuthorization) {
-      console.log(`Serving ACME challenge for token: ${token}`);
-      res.set("Content-Type", "text/plain");
-      res.send(keyAuthorization);
-    } else {
-      console.warn(`No ACME challenge found for token: ${token}`);
-      res.status(404).send("Not found");
-    }
-  });
+  app.get(
+    "/.well-known/acme-challenge/:token",
+    createAcmeChallengeHandler((token) =>
+      acmeManager.getChallengeResponse(token),
+    ),
+  );
 }
 
 // AIDEV-NOTE: The Express app is shared by the cleartext and TLS listeners, so
