@@ -3,10 +3,31 @@ const MAX_PASSES = 5;
 
 const REMOVED_ELEMENTS =
   'iframe, frame, template, animate, set, base, meta[name="referrer" i], meta[http-equiv="refresh" i], link:not([rel="stylesheet" i])';
-const LINK_ATTRIBUTES = [
-  ["target", "_blank"],
-  ["rel", "noopener noreferrer"],
-] as const;
+const LINK_REL = "noopener noreferrer";
+
+/**
+ * For a link to another part of the same email, returns the href that scrolls
+ * there. A bare "#section" resolves against the dashboard's URL, which a srcdoc
+ * document inherits as its base, so it would load the dashboard instead.
+ */
+export function inPageHref(href: string): string | null {
+  // As the URL parser does, ignore tabs, newlines and leading C0/space.
+  const url = href.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u0020]+/, "");
+  const fragment = /^(?:about:srcdoc)?(#.*)$/.exec(url)?.[1];
+  return fragment === undefined ? null : `about:srcdoc${fragment}`;
+}
+
+/** Sets or, given null, removes an attribute. Returns whether it changed. */
+function updateAttribute(
+  element: Element,
+  name: string,
+  value: string | null,
+): boolean {
+  if (element.getAttribute(name) === value) return false;
+  if (value === null) element.removeAttribute(name);
+  else element.setAttribute(name, value);
+  return true;
+}
 
 /** Removes what isn't allowed. Returns whether anything had to change. */
 function cleanDocument(doc: Document): boolean {
@@ -20,11 +41,20 @@ function cleanDocument(doc: Document): boolean {
     changed = true;
   }
   for (const link of doc.querySelectorAll("a, area")) {
-    for (const [name, value] of LINK_ATTRIBUTES) {
-      if (link.getAttribute(name) === value) continue;
-      link.setAttribute(name, value);
+    // SVG links may use xlink:href, which a plain href overrides.
+    const href =
+      link.getAttribute("href") ??
+      (link.namespaceURI === "http://www.w3.org/2000/svg"
+        ? link.getAttribute("xlink:href")
+        : null);
+    const inPage = href === null ? null : inPageHref(href);
+    if (inPage !== null && updateAttribute(link, "href", inPage)) {
       changed = true;
     }
+    // Only in-page links may open inside the iframe.
+    const target = inPage === null ? "_blank" : null;
+    if (updateAttribute(link, "target", target)) changed = true;
+    if (updateAttribute(link, "rel", LINK_REL)) changed = true;
   }
   return changed;
 }
@@ -34,7 +64,7 @@ function cleanDocument(doc: Document): boolean {
  * content security policy don't cover (browser only, since it needs DOMParser):
  *
  * - Links that would open inside the iframe, or tell the site they lead to
- *   where they were clicked.
+ *   where they were clicked. Links within the email are pointed back at it.
  * - SVG <animate> and <set>, which can change a link's target or href after it
  *   has been checked.
  * - Elements that make the browser contact a server without fetching anything,

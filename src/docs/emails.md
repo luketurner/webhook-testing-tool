@@ -90,7 +90,7 @@ If a message is too broken to parse, its headers and source are still available.
 
 Emails can be hostile, so the rendered view is sandboxed: scripts and forms don't work, and nothing is loaded from other servers. That includes tracking pixels, so opening an email doesn't tell the sender you read it.
 
-**Load remote content** allows images, styles, and fonts from other servers for the email you are looking at. The choice isn't remembered. Links open in a new tab. SVG animations made with `<animate>` or `<set>` don't run.
+**Load remote content** allows images, styles, and fonts from other servers for the email you are looking at. The choice isn't remembered. Links open in a new tab, except links to another part of the same email, which scroll to it. SVG animations made with `<animate>` or `<set>` don't run.
 
 Browsers and mail clients differ in what HTML they support, so treat the rendered view as an approximation.
 
