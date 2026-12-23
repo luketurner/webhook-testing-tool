@@ -1,23 +1,30 @@
 import "@/server-only";
-import { describe, it, expect, beforeEach, afterAll } from "bun:test";
-import { existsSync, mkdirSync, rmSync, writeFileSync, readFileSync } from "fs";
+import { describe, it, expect, beforeEach, afterEach } from "bun:test";
+import {
+  existsSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  readFileSync,
+} from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { assertGeneratedSelfSignedCert } from "./generate-cert";
 
-const WORK_DIR = join(tmpdir(), "wtt-generate-cert-spec");
-const certPath = join(WORK_DIR, "cert.pem");
-const keyPath = join(WORK_DIR, "key.pem");
+let workDir: string;
+let certPath: string;
+let keyPath: string;
 
 const SENTINEL = "not-a-real-pem";
 
 beforeEach(() => {
-  rmSync(WORK_DIR, { recursive: true, force: true });
-  mkdirSync(WORK_DIR, { recursive: true });
+  workDir = mkdtempSync(join(tmpdir(), "wtt-generate-cert-spec-"));
+  certPath = join(workDir, "cert.pem");
+  keyPath = join(workDir, "key.pem");
 });
 
-afterAll(() => {
-  rmSync(WORK_DIR, { recursive: true, force: true });
+afterEach(() => {
+  rmSync(workDir, { recursive: true, force: true });
 });
 
 describe("assertGeneratedSelfSignedCert", () => {
