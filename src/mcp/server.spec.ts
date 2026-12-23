@@ -13,6 +13,8 @@ import { TEST_PORT } from "@/test-config";
 import { parseBase64 } from "@/util/base64";
 import { createHandlerExecution } from "@/handler-executions/model";
 import { createTcpConnection, getTcpConnection } from "@/tcp-connections/model";
+import { getEmail } from "@/emails/model";
+import { insertEmail, MULTIPART_EMAIL } from "@/emails/test-fixtures";
 import { createHandler, getAllHandlers, getHandler } from "@/handlers/model";
 import type { RequestEvent } from "@/request-events/schema";
 import type { TcpConnection } from "@/tcp-connections/schema";
@@ -80,7 +82,7 @@ function makeHandler(): Handler {
 }
 
 describe("mcp/server", () => {
-  test("tools/list exposes all 16 tools", async () => {
+  test("tools/list exposes all 19 tools", async () => {
     const client = await connectClient();
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name).sort();
@@ -93,6 +95,9 @@ describe("mcp/server", () => {
         "list-tcp-connections",
         "get-tcp-connection",
         "archive-tcp-connection",
+        "list-emails",
+        "get-email",
+        "archive-email",
         "list-handlers",
         "get-handler",
         "create-handler",
@@ -325,6 +330,57 @@ describe("mcp/server", () => {
       });
       expect(isError).toBe(false);
       expect(getTcpConnection(connection.id)?.archived_timestamp).toBeNumber();
+    });
+  });
+
+  describe("email tools", () => {
+    test("list-emails returns metadata without content", async () => {
+      const email = insertEmail();
+      const client = await connectClient();
+
+      const { isError, text } = await callTool(client, "list-emails");
+      expect(isError).toBe(false);
+      expect(JSON.parse(text)).toEqual([email]);
+    });
+
+    test("get-email returns content, and the source only on request", async () => {
+      const { id } = insertEmail();
+      const client = await connectClient();
+
+      const data = JSON.parse(
+        (await callTool(client, "get-email", { id })).text,
+      );
+      expect(data.text).toContain("Plain body");
+      // Inline images are left as references instead of megabytes of base64
+      expect(data.html).toContain("cid:logo");
+      expect(data.headers[0]).toEqual(["Received", "from a.example.com"]);
+      expect(data.attachments).toHaveLength(2);
+      expect(data).not.toHaveProperty("raw");
+
+      const withRaw = JSON.parse(
+        (await callTool(client, "get-email", { id, include_raw: true })).text,
+      );
+      expect(Buffer.from(withRaw.raw, "base64")).toEqual(MULTIPART_EMAIL);
+    });
+
+    test("archive-email archives the email", async () => {
+      const { id } = insertEmail();
+      const client = await connectClient();
+
+      const { isError } = await callTool(client, "archive-email", { id });
+      expect(isError).toBe(false);
+      expect(getEmail(id)?.archived_timestamp).toBeNumber();
+    });
+
+    test("get-email and archive-email return errors for unknown ids", async () => {
+      const client = await connectClient();
+      for (const tool of ["get-email", "archive-email"]) {
+        const { isError, text } = await callTool(client, tool, {
+          id: randomUUID(),
+        });
+        expect(isError).toBe(true);
+        expect(text).toContain("not found");
+      }
     });
   });
 
