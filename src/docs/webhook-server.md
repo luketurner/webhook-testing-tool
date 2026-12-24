@@ -21,7 +21,7 @@ Every request becomes a **request event**, stored in SQLite and streamed to the 
 
 | Field | Contents |
 | --- | --- |
-| `request_method`, `request_url` | The method and path. |
+| `request_method`, `request_url` | The method and path. Repeated slashes are kept, including at the start (`//a/b`). |
 | `request_query_params` | Query string, parsed into name/value pairs. |
 | `request_headers` | Request headers, minus any you excluded. |
 | `request_body` | The raw body, stored base64-encoded. |

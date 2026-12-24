@@ -45,6 +45,18 @@ const SINGLE_VALUE_HEADERS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Drops all but the last value of each header that can only have one. Other
+ * headers are returned as they are, in order.
+ */
+export function keepLastSingleValues(headers: KVList<string>): KVList<string> {
+  const keys = headers.map(([name]) => name.toLowerCase());
+  return headers.filter(
+    (_, i) =>
+      !SINGLE_VALUE_HEADERS.has(keys[i]) || keys.lastIndexOf(keys[i]) === i,
+  );
+}
+
+/**
  * Groups a header list by case-insensitive name, for APIs that set all of a
  * header's values at once. Repeated headers (Set-Cookie, Vary, Link, ...) keep
  * every value as an array; headers that can only have one value keep the last.

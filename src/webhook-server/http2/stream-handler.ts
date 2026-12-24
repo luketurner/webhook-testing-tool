@@ -20,6 +20,7 @@ import {
 } from "../process-request";
 import { extractHttp2Info } from "./metadata";
 import { groupHeaderValues } from "../header-values";
+import { parseRequestTarget } from "../request-target";
 import { splitPseudoHeaders, stripForbiddenResponseHeaders } from "./headers";
 
 function createHttp2Responder(stream: ServerHttp2Stream): Responder {
@@ -106,12 +107,10 @@ function normalizeHttp2Request(
   const filtered = regular.filter(([key]) => !EXCLUDE_HEADER_MAP[key]);
 
   const rawPath = pseudo.find(([key]) => key === ":path")?.[1] ?? "/";
-  const authority =
-    pseudo.find(([key]) => key === ":authority")?.[1] ?? "localhost";
   const method = (pseudo.find(([key]) => key === ":method")?.[1] ??
     "GET") as HttpMethod;
 
-  const url = new URL(rawPath, `https://${authority}`);
+  const url = parseRequestTarget(rawPath);
 
   return {
     method,

@@ -775,6 +775,38 @@ describe("Webhook Server Integration Tests", () => {
     });
   });
 
+  test.each(["//realms/x", "//", "///a"])(
+    "records and handles the whole of a path starting with %s",
+    async (path) => {
+      createHandler({
+        id: randomUUID(),
+        version_id: "1",
+        name: "echo path",
+        method: "*",
+        path: "/",
+        code: `resp.body = req.url;`,
+        order: 0,
+      });
+      // fetch() would drop the extra slashes before sending.
+      const raw = await new Promise<string>((resolve, reject) => {
+        const socket = net.connect(TEST_PORT, "localhost", () => {
+          socket.write(
+            `GET ${path}?q=1 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`,
+          );
+        });
+        let data = "";
+        socket.on("data", (chunk) => (data += chunk));
+        socket.on("end", () => resolve(data));
+        socket.on("error", reject);
+      });
+      expect(raw.split("\r\n\r\n")[1]).toBe(path);
+      expect(getAllRequestEvents()[0]).toMatchObject({
+        request_url: path,
+        request_query_params: [["q", "1"]],
+      });
+    },
+  );
+
   describe("failures while processing", () => {
     const defineHandler = (path: string, code: string) =>
       createHandler({
@@ -824,6 +856,15 @@ describe("Webhook Server Integration Tests", () => {
       expect(event?.status).toBe("error");
       expect(event?.response_headers?.map(([name]) => name)).not.toContain(
         "content-encoding",
+      );
+    });
+
+    test("records only the body that was sent", async () => {
+      defineHandler("/status-1000", `resp.status = 1000; resp.body = "first";`);
+      const response = await fetch(`${baseUrl}/status-1000`);
+      expect(await response.text()).toBe(`{"status":500}`);
+      expect(atob(recorded("/status-1000")!.response_body as string)).toBe(
+        `{"status":500}`,
       );
     });
 

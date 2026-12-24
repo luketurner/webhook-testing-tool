@@ -18,6 +18,7 @@ import { acmeManager } from "@/acme-manager";
 import { ACME_ENABLED } from "@/config";
 import { createAcmeChallengeHandler } from "./acme-challenge";
 import { groupHeaderValues } from "./header-values";
+import { parseRequestTarget } from "./request-target";
 import { extractClientCertChain, extractTlsInfo } from "./tls-info";
 import {
   processRequestSafely,
@@ -69,13 +70,7 @@ function normalizeExpressRequest(req: express.Request): NormalizedRequest {
     if (EXCLUDE_HEADER_MAP[header]) delete headers[header];
   }
 
-  // AIDEV-NOTE: Query parameters are extracted using URL and URLSearchParams APIs
-  // which automatically handles decoding. The base URL doesn't matter since we only
-  // care about the query string portion of req.originalUrl.
-  const url = new URL(
-    req.originalUrl,
-    `http://${req.headers.host || "localhost"}`,
-  );
+  const url = parseRequestTarget(req.originalUrl);
 
   return {
     method: req.method as HttpMethod,
@@ -170,6 +165,7 @@ function createExpressResponder(
         } catch (error) {
           // Headers that were already set would go out with the error response.
           for (const name of res.getHeaderNames()) res.removeHeader(name);
+          chunks.length = 0; // Its body wasn't sent either.
           res.sendDate = true; // Removing a Date header turns this off.
           throw error;
         }

@@ -1,5 +1,6 @@
 import type { RequestEvent } from "@/request-events/schema";
 import type { KVList } from "@/util/kv-list";
+import { keepLastSingleValues } from "../header-values";
 import type { ForwardOptions, ForwardRequest } from "./arguments";
 
 // RFC 9110 section 7.6.1: these describe a single connection, so a proxy must
@@ -96,11 +97,19 @@ export function buildForwardedRequestHeaders(
   // The whole body has already been received, so there's nothing to wait for.
   dropped.add("expect");
 
+  // AIDEV-NOTE: Everything below, the request log and the request itself must
+  // agree on which value of a single-value header counts, so settle it here.
+  // The client's hop-by-hop headers go first, so that one of them can't displace
+  // a value the handler added.
+  const given = keepLastSingleValues(
+    withoutClientHopByHop(request.headers, event.request_headers),
+  );
+
   // AIDEV-NOTE: On HTTP/1.x, body-parser has already decompressed the body the
   // handler sees, but the original Content-Encoding header is still there.
   // Passing it on would describe a body we aren't sending, unless the handler
   // replaced the body with one it compressed itself.
-  const contentEncoding = findHeader(request.headers, "content-encoding");
+  const contentEncoding = findHeader(given, "content-encoding");
   if (
     contentEncoding !== undefined &&
     !event.http2_info &&
@@ -113,15 +122,12 @@ export function buildForwardedRequestHeaders(
 
   const clientHost = originalHost(event);
   const host = preserveHost
-    ? (findHeader(request.headers, "host") ?? clientHost ?? target.host)
+    ? (findHeader(given, "host") ?? clientHost ?? target.host)
     : target.host;
 
   const headers: KVList<string> = [
     ["host", host],
-    ...withoutHeaders(
-      withoutClientHopByHop(request.headers, event.request_headers),
-      dropped,
-    ),
+    ...withoutHeaders(given, dropped),
   ];
 
   if (clientHost && !findHeader(headers, "x-forwarded-host")) {

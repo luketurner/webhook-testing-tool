@@ -284,6 +284,61 @@ describe("forward()", () => {
       ]);
     });
 
+    test("sends and records only the last value of single-value headers", async () => {
+      const { event, req } = inbound({
+        request_headers: [
+          ["host", "wtt.example:3000"],
+          ["authorization", "client"],
+          ["cookie", "a=1"],
+        ],
+      });
+      await createForward(event, req)(
+        baseUrl,
+        {
+          ...req,
+          headers: [
+            ...req.headers,
+            ["x-multi", "1"],
+            ["Authorization", "handler"],
+            ["Host", "added.example"],
+            ["x-multi", "2"],
+          ],
+        },
+        { preserveHost: true },
+      );
+      const sent: KVList<string> = [
+        ["host", "added.example"],
+        ["cookie", "a=1"],
+        ["x-multi", "1"],
+        ["Authorization", "handler"],
+        ["x-multi", "2"],
+        ["x-forwarded-host", "wtt.example:3000"],
+        ["x-forwarded-proto", "http"],
+      ];
+      const [child] = getForwardedRequestEventsMeta(event.id);
+      expect(getRequestEvent(child.id).request_headers).toEqual(sent);
+      const { headers } = received[0];
+      expect(headerValues(headers, "host")).toEqual(["added.example"]);
+      expect(headerValues(headers, "authorization")).toEqual(["handler"]);
+      expect(headerValues(headers, "x-multi")).toEqual(["1", "2"]);
+    });
+
+    test("a client's hop-by-hop header can't displace a handler's value", async () => {
+      const { event, req } = inbound({
+        request_headers: [
+          ["connection", "authorization"],
+          ["authorization", "client"],
+        ],
+      });
+      await createForward(event, req)(baseUrl, {
+        ...req,
+        headers: [["authorization", "handler"], ...req.headers],
+      });
+      expect(headerValues(received[0].headers, "authorization")).toEqual([
+        "handler",
+      ]);
+    });
+
     test("uses :authority and https for HTTP/2 requests", async () => {
       const { event, req } = inbound({
         request_headers: [],
@@ -335,6 +390,23 @@ describe("forward()", () => {
         "gzip",
       ]);
       expect(received[0].body.equals(gzipped)).toBe(true);
+    });
+
+    test("keeps a Content-Encoding the handler appended", async () => {
+      const { event, req } = inbound({
+        request_method: "POST",
+        request_headers: [["content-encoding", "deflate"]],
+        request_body: b64("plain text"),
+      });
+      const gzipped = gzipSync("new text");
+      await createForward(event, req)(baseUrl, {
+        ...req,
+        headers: [...req.headers, ["content-encoding", "gzip"]],
+        body: b64(gzipped),
+      });
+      expect(headerValues(received[0].headers, "content-encoding")).toEqual([
+        "gzip",
+      ]);
     });
 
     test("drops Content-Encoding if the new body isn't compressed", async () => {
@@ -463,13 +535,16 @@ describe("forward()", () => {
       expect(received).toHaveLength(1);
     });
 
-    test.each([404, 503])("returns a %d without throwing", async (status) => {
-      respond = (_req, res) => res.writeHead(status).end("nope");
-      const { event, req } = inbound();
-      const response = await createForward(event, req)(baseUrl);
-      expect(response.status).toBe(status);
-      expect(response.body_raw).toBe(b64("nope"));
-    });
+    test.each([404, 503, 700, 999])(
+      "returns a %d without throwing",
+      async (status) => {
+        respond = (_req, res) => res.writeHead(status).end("nope");
+        const { event, req } = inbound();
+        const response = await createForward(event, req)(baseUrl);
+        expect(response.status).toBe(status);
+        expect(response.body_raw).toBe(b64("nope"));
+      },
+    );
   });
 
   describe("failures", () => {
@@ -504,7 +579,7 @@ describe("forward()", () => {
 
     test.each([
       ["a truncated body", "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabc"],
-      ["an unstorable status", "HTTP/1.1 999 Odd\r\nContent-Length: 0\r\n\r\n"],
+      ["an unstorable status", "HTTP/1.1 099 Odd\r\nContent-Length: 0\r\n\r\n"],
       ["no response", ""],
     ])("throws BadGatewayError for %s", async (_name, data) => {
       const broken = net.createServer((socket) => {

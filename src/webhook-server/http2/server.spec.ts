@@ -73,6 +73,24 @@ describe("HTTP/2 webhook server", () => {
     ]);
   });
 
+  test("records and handles the whole of a path starting with //", async () => {
+    createHandler({
+      id: randomUUID(),
+      version_id: "1",
+      name: "echo path",
+      method: "*",
+      path: "/",
+      code: `resp.body = req.url;`,
+      order: 0,
+    });
+    const result = await h2Request("//realms/x?q=1");
+    expect(result.body).toBe("//realms/x");
+    expect(getAllRequestEvents()[0]).toMatchObject({
+      request_url: "//realms/x",
+      request_query_params: [["q", "1"]],
+    });
+  });
+
   test("POST request body is captured", async () => {
     const result = await h2Request("/h2-post", {
       method: "POST",

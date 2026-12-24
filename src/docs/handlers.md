@@ -307,6 +307,8 @@ await forward("https://localhost:8443", req, { insecure: true, timeout: 5000 });
 
 Headers that only apply to one connection, such as `Connection` and `Transfer-Encoding`, are removed in both directions, and `Content-Length` is recalculated. The client's `Connection` header can't remove headers that your handler adds or changes. When a `HEAD` request is forwarded as `HEAD`, the response keeps the server's `Content-Length`, and none is added if the server didn't send one. Headers in [`WTT_EXCLUDE_HEADERS`](./configuration.md) aren't forwarded, because handlers never see them.
 
+If a header that can only have one value, such as `Authorization` or `Host`, is in the list twice, only the last one is sent. So `[...req.headers, ["authorization", "Bearer new"]]` replaces the client's value.
+
 #### Redirects and errors
 
 Redirects are returned to the client, not followed, and `Location` isn't changed. A `4xx` or `5xx` response is returned like any other. `forward` only throws when there is no usable response:
@@ -338,6 +340,7 @@ An invalid argument, such as an object for `headers`, is an ordinary error: the 
 - Query strings are re-encoded: `%20` becomes `+`, and `?flag` becomes `?flag=`. A signature over the exact URL won't match.
 - A gzip or deflate request body sent over HTTP/1.1 is decompressed when `wtt` receives it, so it's forwarded uncompressed, without its `Content-Encoding`. The header is kept if your handler replaces the body with one in that encoding. Over HTTP/2 it's forwarded as sent.
 - Over HTTP/1.1, some response headers are added or completed: `X-Powered-By`, an `ETag` if there is none, a `Content-Type` if there is none, and `; charset=utf-8` on text and JSON types without a charset. The status message isn't passed on.
+- HTTP/2 has no statuses above 599. If the server sends one to an HTTP/2 client, the client gets a 500.
 
 ## JWT Authentication
 

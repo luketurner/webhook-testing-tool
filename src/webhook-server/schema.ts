@@ -4,15 +4,17 @@ import { z } from "zod/v4";
 import { HTTP_METHODS, isAbsoluteHttpUrl, isAbsolutePath } from "@/util/http";
 import { parseBase64 } from "@/util/base64";
 
-export const requestSchema = z
-  .object({
-    method: z.enum(HTTP_METHODS),
-    url: z.string().min(1),
-    external: z.boolean().default(false),
-    headers: kvListSchema(z.string()),
-    query: kvListSchema(z.string()),
-    body: z.any(), // TODO
-  })
+const requestFieldsSchema = z.object({
+  method: z.enum(HTTP_METHODS),
+  url: z.string().min(1),
+  external: z.boolean().default(false),
+  headers: kvListSchema(z.string()),
+  query: kvListSchema(z.string()),
+  body: z.any(), // TODO
+});
+
+/** A request that someone wants `wtt` to send. */
+export const requestSchema = requestFieldsSchema
   // internal (external === false) must be an absolute path
   .refine((value) => value.external || isAbsolutePath(value.url), {
     path: ["url"],
@@ -46,7 +48,9 @@ export interface HandlerResponse extends z.infer<typeof responseSchema> {
 export function requestEventToHandlerRequest(
   event: RequestEvent,
 ): HandlerRequest {
-  return requestSchema.parse({
+  // AIDEV-NOTE: Not requestSchema, which limits what may be sent. This request
+  // already happened, and clients do use paths starting with "//".
+  return requestFieldsSchema.parse({
     method: event.request_method,
     url: event.request_url,
     external: event.type === "outbound",

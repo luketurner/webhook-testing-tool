@@ -91,7 +91,7 @@ export function sendBufferedRequest({
       res.on("end", () => {
         const status = res.statusCode ?? 0;
         // The request log can't store a status outside this range.
-        if (status < 100 || status > 599) {
+        if (status < 100 || status > 999) {
           fail(`invalid response status ${status}`);
           return;
         }
