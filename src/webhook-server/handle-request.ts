@@ -21,7 +21,11 @@ import {
 import { HandlerErrors, isHandlerError, isAbortSocketError } from "./errors";
 import { parseAuthorizationHeader, isJWTAuth } from "@/util/authorization";
 import { verifyJWT, type JWTVerificationResult } from "@/util/jwt-verification";
-import { getSharedState, updateSharedState } from "@/shared-state/model";
+import {
+  acquireSharedState,
+  unsavedKeysWarning,
+  type SharedStateLease,
+} from "@/shared-state/live";
 import {
   verifyClientCertificate,
   type ClientCertVerificationResult,
@@ -94,13 +98,25 @@ export async function handleRequest(
   requestEvent: RequestEvent,
   connection: HandleRequestConnection = {},
 ): Promise<[Error | null, Partial<RequestEvent>]> {
+  // Every handler running right now, for any request or TCP connection, gets the
+  // same shared object
+  const shared = acquireSharedState();
+  try {
+    return await runHandlers(requestEvent, connection, shared);
+  } finally {
+    shared.release();
+  }
+}
+
+async function runHandlers(
+  requestEvent: RequestEvent,
+  connection: HandleRequestConnection,
+  shared: SharedStateLease,
+): Promise<[Error | null, Partial<RequestEvent>]> {
   const handlers = getAllHandlers();
   const router = Router();
   const locals: Record<string, unknown> = {};
   let executionOrder = 0;
-
-  // Load shared state for all handlers
-  const shared = getSharedState();
 
   for (const handler of handlers) {
     router[handler.method === "*" ? "use" : handler.method.toLowerCase()](
@@ -226,20 +242,27 @@ export async function handleRequest(
           // Wrap the code in an async function to support await
           const wrappedCode = `(async () => { ${code} })()`;
 
-          await runInNewContext(wrappedCode, {
-            req: deepFreeze(req),
-            resp,
-            locals,
-            ctx: deepFreeze(ctx),
-            console: captureConsole,
-            jwt: jwtUtils,
-            clientCert: clientCertUtils,
-            shared: shared.data,
-            sleep,
-            btoa,
-            atob,
-            ...HandlerErrors,
-          });
+          try {
+            await runInNewContext(wrappedCode, {
+              req: deepFreeze(req),
+              resp,
+              locals,
+              ctx: deepFreeze(ctx),
+              console: captureConsole,
+              jwt: jwtUtils,
+              clientCert: clientCertUtils,
+              shared: shared.data,
+              sleep,
+              btoa,
+              atob,
+              ...HandlerErrors,
+            });
+          } finally {
+            const unsavedKeys = shared.save();
+            if (unsavedKeys.length > 0) {
+              consoleOutput.push(unsavedKeysWarning(unsavedKeys));
+            }
+          }
           // Update to success status with captured data
           updateHandlerExecution({
             id: executionId,
@@ -320,9 +343,6 @@ export async function handleRequest(
       response,
       (err?: Error) => {
         if (err) error = err;
-
-        // Save the shared state after all handlers have executed
-        updateSharedState(shared.data);
 
         // AIDEV-NOTE: If resp.socket is set, include it in the response with a special marker
         // This allows the webhook server to write raw data directly to the socket
