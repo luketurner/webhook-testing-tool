@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.13.0 (2026-12-24)
+
+- Added support for receiving email. Set `WTT_SMTP_ENABLED=true` to run an SMTP server (port `2525` by default), and optionally `WTT_SMTP_DOMAINS` to only accept mail for your own domains. Emails show up in a new Emails section of the dashboard, where you can view them rendered (with remote content blocked by default) or raw, inspect headers, and download attachments. MCP clients can read them too. See [emails.md](./src/docs/emails.md) for details. ([#37](https://github.com/luketurner/webhook-testing-tool/pull/37), [`f15b573`](https://github.com/luketurner/webhook-testing-tool/commit/f15b5730ac9a8e6b675f039f220be3847fb0d999))
+- Fixed "Copy request as cURL" not escaping shell characters, which meant a request containing something like `$(...)` could run commands when you pasted the copied command into a terminal. Copied cURL commands also now preserve line breaks and binary data in the body. They're written for bash and zsh. ([#33](https://github.com/luketurner/webhook-testing-tool/pull/33), [`f3721d7`](https://github.com/luketurner/webhook-testing-tool/commit/f3721d7802f487f57424fa31d7527d5e2dc55d75))
+- Fixed special characters in captured requests not being fully escaped in "Copy request as Fetch". ([#33](https://github.com/luketurner/webhook-testing-tool/pull/33), [`f3721d7`](https://github.com/luketurner/webhook-testing-tool/commit/f3721d7802f487f57424fa31d7527d5e2dc55d75))
+- Fixed requests to the ACME challenge URL being able to write fake lines or terminal escapes to the server log when ACME is enabled. ([#34](https://github.com/luketurner/webhook-testing-tool/pull/34), [`dd34ac7`](https://github.com/luketurner/webhook-testing-tool/commit/dd34ac713cb8484839e2cc4867d4b66da156549b))
+
+---
+
 ## 2.12.0 (2026-12-22)
 
 - Added mTLS support. Set `WTT_WEBHOOK_MTLS_ENABLED=true` to request client certificates on the HTTPS port, and optionally `WTT_WEBHOOK_MTLS_CA_PATH` to verify them against your own CA. Handlers can also have their own client certificate CA and check the result with `clientCert`. See [tls.md](./src/docs/tls.md) for details. ([#25](https://github.com/luketurner/webhook-testing-tool/pull/25), [`45cf0d0`](https://github.com/luketurner/webhook-testing-tool/commit/45cf0d0c96e26f6c6ff9545c9798f2871e646cfb))
