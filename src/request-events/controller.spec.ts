@@ -313,4 +313,32 @@ describe("request-events/controller", () => {
       }).toThrow();
     });
   });
+
+  describe("GET /api/requests/:id/forwarded", () => {
+    const getForwarded = async (id: string) => {
+      const mockReq = { params: { id } } as any;
+      const response =
+        requestEventController["/api/requests/:id/forwarded"].GET(mockReq);
+      return await response.json();
+    };
+
+    test("returns metadata for the requests forwarded from a request", async () => {
+      const parent = createRequestEvent(testRequestEvent);
+      const child = createRequestEvent({
+        ...testRequestEvent,
+        id: randomUUID(),
+        type: "outbound",
+        parent_request_id: parent.id,
+      });
+
+      const data = await getForwarded(parent.id);
+      expect(data).toHaveLength(1);
+      expect(data[0].id).toBe(child.id);
+      expect(data[0]).not.toHaveProperty("request_body");
+    });
+
+    test("returns an empty list when nothing was forwarded", async () => {
+      expect(await getForwarded(randomUUID())).toEqual([]);
+    });
+  });
 });

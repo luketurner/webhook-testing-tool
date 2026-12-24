@@ -3,7 +3,7 @@ import {
   getRequestEventsPage,
   getRequestEvent,
   updateRequestEvent,
-  getRequestEventBySharedId,
+  getForwardedRequestEventsMeta,
   deleteRequestEvent,
   clearRequestEvents,
   bulkDeleteRequestEvents,
@@ -150,6 +150,9 @@ export const requestEventController = {
       deleteRequestEvent(req.params.id);
       return Response.json({ status: "ok" });
     },
+  },
+  "/api/requests/:id/forwarded": {
+    GET: (req) => Response.json(getForwardedRequestEventsMeta(req.params.id)),
   },
   "/api/requests/:id/share": {
     POST: async (req) => {

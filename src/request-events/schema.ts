@@ -35,6 +35,13 @@ export const requestEventSchema = z.object({
   http_version: z.string().nullish(),
   http2_info: z.preprocess(fromJSONString, http2InfoSchema.nullish()).nullish(),
   archived_timestamp: timestampSchema.nullish(),
+  // The inbound request whose handler sent this one with forward().
+  parent_request_id: uuidSchema.nullish(),
+});
+
+/** What anyone with a share link can see. */
+export const sharedRequestEventSchema = requestEventSchema.omit({
+  parent_request_id: true,
 });
 
 export const requestEventMetaSchema = requestEventSchema.omit({
@@ -54,6 +61,7 @@ export interface RequestEvent extends z.infer<typeof requestEventSchema> {
   http2_info?: Http2Info | undefined | null;
 }
 
+export type SharedRequestEvent = Omit<RequestEvent, "parent_request_id">;
 export type RequestEventMeta = z.infer<typeof requestEventMetaSchema>;
 export type RequestId = EntityId<RequestEvent>;
 export type RequestEventType = (typeof REQUEST_EVENT_TYPES)[number];

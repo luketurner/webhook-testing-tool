@@ -14,6 +14,8 @@ import {
   type RequestEvent,
   type RequestEventMeta,
   type RequestId,
+  type SharedRequestEvent,
+  sharedRequestEventSchema,
 } from "./schema";
 import { jsonFieldToSql } from "@/util/json";
 import { base64FieldToSql } from "@/util/base64";
@@ -84,6 +86,20 @@ export function getAllRequestEventsMeta(
       )} from "${tableName}" ${filter} order by request_timestamp desc;`,
     )
     .all()
+    .map((v) => requestEventMetaSchema.parse(v));
+}
+
+/** Requests that handlers sent with forward() while handling `parentId`. */
+export function getForwardedRequestEventsMeta(
+  parentId: RequestId,
+): RequestEventMeta[] {
+  return db
+    .query(
+      `select ${keysForSelect(
+        requestEventMetaSchema,
+      )} from "${tableName}" where parent_request_id = $parentId order by request_timestamp asc, id asc;`,
+    )
+    .all({ parentId })
     .map((v) => requestEventMetaSchema.parse(v));
 }
 
@@ -277,11 +293,11 @@ export function bulkArchiveRequestEvents(ids?: RequestId[]): number {
 
 export function getRequestEventBySharedId(
   sharedId: string,
-): RequestEvent | null {
+): SharedRequestEvent | null {
   const result = db
     .query(
       `select ${keysForSelect(
-        requestEventSchema,
+        sharedRequestEventSchema,
       )} from "${tableName}" where shared_id = $sharedId;`,
     )
     .get({ sharedId });
@@ -290,5 +306,5 @@ export function getRequestEventBySharedId(
     return null;
   }
 
-  return requestEventSchema.parse(result) as RequestEvent;
+  return sharedRequestEventSchema.parse(result) as SharedRequestEvent;
 }
