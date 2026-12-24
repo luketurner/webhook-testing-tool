@@ -5,6 +5,7 @@ import http2, {
 } from "node:http2";
 import { EXCLUDE_HEADER_MAP } from "@/config";
 import { fromBufferLike } from "@/util/base64";
+import { fromObject } from "@/util/kv-list";
 import type { HttpMethod } from "@/util/http";
 import {
   extractClientCertChain,
@@ -18,6 +19,7 @@ import {
   type Responder,
 } from "../process-request";
 import { extractHttp2Info } from "./metadata";
+import { groupHeaderValues } from "../header-values";
 import { splitPseudoHeaders, stripForbiddenResponseHeaders } from "./headers";
 
 function createHttp2Responder(stream: ServerHttp2Stream): Responder {
@@ -54,10 +56,16 @@ function createHttp2Responder(stream: ServerHttp2Stream): Responder {
             ? Buffer.from(JSON.stringify({ status: outcome.status }))
             : outcome.body;
 
-        const responseHeaders: Record<string, string> = {};
-        for (const [key, value] of headers) {
-          responseHeaders[key] = value.toString();
-        }
+        // AIDEV-NOTE: Names are lowercased as they are on the wire. Otherwise a
+        // "Date" header isn't recognized as the same one the runtime adds, and
+        // respond() throws because of the duplicate.
+        const responseHeaders: Record<string, string | string[]> =
+          Object.fromEntries(
+            groupHeaderValues(headers).map(([name, value]) => [
+              name.toLowerCase(),
+              value,
+            ]),
+          );
         if (outcome.body === null && !hasContentType(headers)) {
           responseHeaders["content-type"] = "application/json";
         }
@@ -73,7 +81,7 @@ function createHttp2Responder(stream: ServerHttp2Stream): Responder {
             // res.getHeaders() and so also captures runtime-added headers such as
             // content-length and date — this does not reflect headers nghttp2 adds
             // on the wire.
-            headers: Object.entries(responseHeaders),
+            headers: fromObject(responseHeaders),
             body,
           });
         });

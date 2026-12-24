@@ -17,6 +17,7 @@ import { fromBufferLike } from "@/util/base64";
 import { acmeManager } from "@/acme-manager";
 import { ACME_ENABLED } from "@/config";
 import { createAcmeChallengeHandler } from "./acme-challenge";
+import { groupHeaderValues } from "./header-values";
 import { extractClientCertChain, extractTlsInfo } from "./tls-info";
 import {
   processRequest,
@@ -145,8 +146,14 @@ function createExpressResponder(
 
         onSent = resolve;
         res.status(outcome.status);
-        for (const [k, v] of outcome.headers) {
-          res.set(k, v.toString());
+        for (const [k, v] of groupHeaderValues(outcome.headers)) {
+          res.set(k, v);
+        }
+        // res.send() would replace a proxied HEAD response's Content-Length
+        // with the length of its (empty) body.
+        if (req.method === "HEAD" && res.get("content-length")) {
+          res.end();
+          return;
         }
         res.send(
           outcome.body === null ? { status: outcome.status } : outcome.body,

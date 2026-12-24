@@ -293,3 +293,59 @@ describe("HTTP/2 abort and raw-socket handling", () => {
     expect(event?.response_status ?? null).toBeNull();
   });
 });
+
+describe("HTTP/2 repeated response headers", () => {
+  const defineHandler = (path: string, code: string) =>
+    createHandler({
+      id: randomUUID(),
+      version_id: "1",
+      name: "h2 headers",
+      method: "*",
+      path,
+      code,
+      order: 0,
+    });
+
+  test("sends and records every Set-Cookie", async () => {
+    defineHandler(
+      "/h2-cookies",
+      `resp.headers = [
+        ["Set-Cookie", "a=1"],
+        ["Set-Cookie", "b=2"],
+        ["Content-Type", "text/plain"],
+        ["Content-Type", "text/csv"],
+      ];
+      resp.body = "x";`,
+    );
+    const result = await h2Request("/h2-cookies");
+    expect(result.headers["set-cookie"]).toEqual(["a=1", "b=2"]);
+    expect(result.headers["content-type"]).toBe("text/csv");
+
+    const event = getAllRequestEvents().find(
+      (e) => e.request_url === "/h2-cookies",
+    );
+    expect(event?.response_headers).toEqual([
+      ["set-cookie", "a=1"],
+      ["set-cookie", "b=2"],
+      ["content-type", "text/csv"],
+    ]);
+  });
+
+  test("a handler can set Date in any case", async () => {
+    const date = "Thu, 01 Jan 2026 00:00:00 GMT";
+    defineHandler("/h2-date", `resp.headers = [["Date", "${date}"]];`);
+    const result = await h2Request("/h2-date");
+    expect(result.status).toBe(200);
+    expect(result.headers.date).toBe(date);
+  });
+
+  test("a HEAD response can carry a Content-Length", async () => {
+    defineHandler(
+      "/h2-head",
+      `resp.headers = [["Content-Length", "1234"]]; resp.body_raw = "";`,
+    );
+    const result = await h2Request("/h2-head", { method: "HEAD" });
+    expect(result.status).toBe(200);
+    expect(result.headers["content-length"]).toBe("1234");
+  });
+});

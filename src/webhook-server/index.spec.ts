@@ -688,4 +688,66 @@ describe("Webhook Server Integration Tests", () => {
       expect(responseData.error).toBe("JWT is not yet valid");
     });
   });
+
+  describe("Response headers", () => {
+    const defineHandler = (path: string, code: string) =>
+      createHandler({
+        id: randomUUID(),
+        version_id: "1",
+        name: "headers",
+        method: "*",
+        path,
+        code,
+        order: 0,
+      });
+
+    test("sends and records repeated headers", async () => {
+      defineHandler(
+        "/repeated",
+        `resp.headers = [
+          ["Set-Cookie", "a=1"],
+          ["Set-Cookie", "b=2"],
+          ["Vary", "Origin"],
+          ["Vary", "Accept"],
+          ["Content-Type", "text/plain"],
+          ["Content-Type", "text/csv"],
+        ];
+        resp.body = "x";`,
+      );
+      const response = await fetch(`${baseUrl}/repeated`);
+      expect(response.headers.getSetCookie()).toEqual(["a=1", "b=2"]);
+      expect(response.headers.get("vary")).toBe("Origin, Accept");
+      expect(response.headers.get("content-type")).toStartWith("text/csv");
+
+      const event = getAllRequestEvents().find(
+        (e) => e.request_url === "/repeated",
+      );
+      expect(
+        event?.response_headers?.filter(([key]) => key === "set-cookie"),
+      ).toEqual([
+        ["set-cookie", "a=1"],
+        ["set-cookie", "b=2"],
+      ]);
+    });
+
+    test("sends an empty body as empty", async () => {
+      defineHandler("/empty", `resp.status = 302; resp.body_raw = "";`);
+      const response = await fetch(`${baseUrl}/empty`, { redirect: "manual" });
+      expect(response.status).toBe(302);
+      expect(await response.text()).toBe("");
+    });
+
+    test("keeps a handler's Content-Length on HEAD responses", async () => {
+      defineHandler(
+        "/head",
+        `resp.headers = [["Content-Length", "1234"]]; resp.body_raw = "";`,
+      );
+      const response = await fetch(`${baseUrl}/head`, { method: "HEAD" });
+      expect(response.headers.get("content-length")).toBe("1234");
+      const event = getAllRequestEvents().find(
+        (e) => e.request_url === "/head",
+      );
+      expect(event?.status).toBe("complete");
+    });
+  });
 });
