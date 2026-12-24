@@ -242,6 +242,7 @@ const result = await _.retry(async () => doSomething(), {
 Notes:
 
 - This is the standard `es-toolkit`, not the lodash-compatible `es-toolkit/compat`. Some lodash functions, such as `_.get` and `_.set`, aren't included, and some behave differently. For example, `_.delay(ms)` returns a promise.
+- `_.isError` and `_.isPromise`, like `instanceof Error` and `instanceof Promise`, return `false` for errors and promises that WTT creates, such as `BadRequestError` and the result of `sleep()`. To check for these errors, use `e instanceof BadRequestError` (or another specific error class), or `e instanceof HandlerError` for any of the HTTP errors.
 - The library is loaded the first time a handler uses `_` in each execution, which takes about 1 ms. Handlers that don't use `_` aren't affected.
 - You can still declare your own `_` variable, which replaces the library in that handler.
 
