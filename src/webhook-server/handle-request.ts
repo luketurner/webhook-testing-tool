@@ -32,6 +32,43 @@ import { createForward } from "./forward/forward";
 
 type NextFunction = (error?: Error) => void;
 
+const BODY_HEADERS: ReadonlySet<string> = new Set([
+  "accept-ranges",
+  "content-disposition",
+  "content-digest",
+  "content-encoding",
+  "content-language",
+  "content-length",
+  "content-location",
+  "content-md5",
+  "content-range",
+  "content-type",
+  "digest",
+  "etag",
+  "last-modified",
+  "repr-digest",
+]);
+
+/** Replaces whatever body the handler had prepared with an error message. */
+function setErrorResponse(
+  resp: HandlerResponse,
+  status: number,
+  message: string,
+): void {
+  resp.status = status;
+  resp.body = { error: message };
+
+  // AIDEV-NOTE: `body_raw` takes precedence over `body`, so a response assigned
+  // from forward() would otherwise be sent with the error status.
+  if (resp.body_raw === undefined) return;
+  delete resp.body_raw;
+  if (Array.isArray(resp.headers)) {
+    resp.headers = resp.headers.filter(
+      (header) => !BODY_HEADERS.has(String(header?.[0]).toLowerCase()),
+    );
+  }
+}
+
 async function performJWTVerification(
   req: HandlerRequest,
   handler: { jku?: string; jwks?: string },
@@ -272,10 +309,7 @@ export async function handleRequest(
             // Pass the error to the next handler to propagate the abort
             next(e);
           } else if (isHandlerError(e)) {
-            resp.status = e.statusCode;
-            resp.body = {
-              error: e.message,
-            };
+            setErrorResponse(resp, e.statusCode, e.message);
 
             // Note -- handler errors are deliberately thrown by the user to cause a certain HTTP status code.
             // So, they are not actually an "execution failure", which is why the status should be successful.
@@ -289,11 +323,11 @@ export async function handleRequest(
             });
             next(e);
           } else {
-            resp.status = 500;
-            resp.body = {
-              error:
-                "Error running responder script. See application logs for more details.",
-            };
+            setErrorResponse(
+              resp,
+              500,
+              "Error running responder script. See application logs for more details.",
+            );
 
             // Update to error status with error message and captured data
             updateHandlerExecution({

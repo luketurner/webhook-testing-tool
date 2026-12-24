@@ -2004,6 +2004,36 @@ describe("handleRequest()", () => {
       await Bun.sleep(50);
     });
 
+    test.each([
+      ["an ordinary error", `JSON.parse("<html>");`, 500],
+      ["a handler error", `throw new ForbiddenError("no");`, 403],
+    ])(
+      "%s after assigning the response doesn't send its body",
+      async (_name, failure, status) => {
+        defineHandler(
+          1,
+          "*",
+          "/",
+          `Object.assign(resp, await forward(${url}));
+          resp.headers.push(
+            ["Content-Encoding", "gzip"],
+            ["ETag", '"abc"'],
+            ["Retry-After", "5"],
+          );
+          ${failure}`,
+        );
+        const [, resp] = await handleRequest(request);
+        expect(resp.response_status).toBe(status);
+        expect(Object.keys(jsonBody(resp))).toEqual(["error"]);
+        const names = resp.response_headers!.map(([k]) => k.toLowerCase());
+        expect(names).toContain("x-downstream");
+        expect(names).toContain("retry-after");
+        expect(names).not.toContain("content-type");
+        expect(names).not.toContain("content-encoding");
+        expect(names).not.toContain("etag");
+      },
+    );
+
     test("invalid arguments are shown on the handler execution", async () => {
       defineHandler(
         1,

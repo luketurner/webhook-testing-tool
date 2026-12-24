@@ -125,6 +125,34 @@ describe("forward()", () => {
       expect(received[0].url).toBe("/other?a=1");
     });
 
+    test("forwards a double slash after the mount prefix", async () => {
+      const { event, req } = inbound(
+        { request_url: "/auth//realms/x" },
+        "/auth",
+      );
+      await createForward(event, req)(baseUrl);
+      await createForward(event, req)(baseUrl, req, { stripPrefix: true });
+      expect(received.map((r) => r.url)).toEqual([
+        "/auth//realms/x",
+        "//realms/x",
+      ]);
+    });
+
+    test.each([
+      "//evil.example/x",
+      "/\\evil.example/x",
+      "/\\/evil.example/x",
+      "//user@evil.example/x",
+    ])("a url can't change the host: %s", async (url) => {
+      const { event, req } = inbound();
+      await createForward(event, req)(baseUrl, { ...req, url });
+      expect(received).toHaveLength(1);
+      expect(headerValues(received[0].headers, "host")).toEqual([
+        new URL(baseUrl).host,
+      ]);
+      expect(received[0].url).toBe(url.replaceAll("\\", "/"));
+    });
+
     test.each([
       ["/base", "/base/auth/realms/x"],
       ["/base/", "/base/auth/realms/x"],
@@ -192,6 +220,43 @@ describe("forward()", () => {
         "x-forwarded-proto",
         "x-kept",
       ]);
+    });
+
+    test("the client's Connection header can't remove added headers", async () => {
+      const { event, req } = inbound({
+        request_headers: [
+          ["connection", "x-added, x-changed, x-same"],
+          ["x-changed", "client"],
+          ["x-same", "1"],
+        ],
+      });
+      await createForward(event, req)(baseUrl, {
+        ...req,
+        headers: [
+          ...req.headers.filter(([key]) => key !== "x-changed"),
+          ["x-added", "1"],
+          ["x-changed", "handler"],
+          ["x-same", "1"],
+        ],
+      });
+      const { headers } = received[0];
+      expect(headerValues(headers, "x-added")).toEqual(["1"]);
+      expect(headerValues(headers, "x-changed")).toEqual(["handler"]);
+      expect(headerValues(headers, "x-same")).toEqual(["1"]);
+    });
+
+    test("removes headers Connection names if the handler drops it", async () => {
+      const { event, req } = inbound({
+        request_headers: [
+          ["connection", "x-hop"],
+          ["x-hop", "1"],
+        ],
+      });
+      await createForward(event, req)(baseUrl, {
+        ...req,
+        headers: req.headers.filter(([key]) => key !== "connection"),
+      });
+      expect(headerValues(received[0].headers, "x-hop")).toEqual([]);
     });
 
     test("keeps existing X-Forwarded-* headers", async () => {

@@ -149,9 +149,12 @@ function createExpressResponder(
         for (const [k, v] of groupHeaderValues(outcome.headers)) {
           res.set(k, v);
         }
-        // res.send() would replace a proxied HEAD response's Content-Length
-        // with the length of its (empty) body.
-        if (req.method === "HEAD" && res.get("content-length")) {
+        // res.send() would describe a proxied HEAD response's (empty) body:
+        // it replaces Content-Length, or adds "Content-Length: 0" and an ETag.
+        if (
+          req.method === "HEAD" &&
+          (res.get("content-length") || outcome.body?.length === 0)
+        ) {
           res.end();
           return;
         }

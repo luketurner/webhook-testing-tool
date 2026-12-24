@@ -269,7 +269,7 @@ Object.assign(resp, forwardResponse);
 - `method`, `url`, `headers`, and `query` are required, and `body` is optional.
 - `headers` and `query` are lists of `[name, value]` pairs, not objects.
 - `body` is a base64 string, like `req.body`. Use `btoa()` to encode text, or leave it out to send no body.
-- `url` is a path. It's added to the end of the base URL's path, and `query` is added after it.
+- `url` is a path. It's added to the end of the base URL's path, and `query` is added after it. It's always a path, even if it starts with `//`: the host comes from the base URL.
 
 A `*` handler on `/auth` sees `/auth/realms/x` as `/realms/x` in `req.url`, but `forward` sends the full original path unless you set `url` to something else. To send `/realms/x`, use the `stripPrefix` option.
 
@@ -305,7 +305,7 @@ await forward("https://localhost:8443", req, { insecure: true, timeout: 5000 });
 
 `X-Forwarded-Host` and `X-Forwarded-Proto` are added to describe the original request, unless it already has them. Keycloak uses them to build its public URLs when it runs with `KC_PROXY_HEADERS=xforwarded`.
 
-Headers that only apply to one connection, such as `Connection` and `Transfer-Encoding`, are removed in both directions, and `Content-Length` is recalculated. Headers in [`WTT_EXCLUDE_HEADERS`](./configuration.md) aren't forwarded, because handlers never see them.
+Headers that only apply to one connection, such as `Connection` and `Transfer-Encoding`, are removed in both directions, and `Content-Length` is recalculated. The client's `Connection` header can't remove headers that your handler adds or changes. A `HEAD` response keeps the server's `Content-Length`, and none is added if the server didn't send one. Headers in [`WTT_EXCLUDE_HEADERS`](./configuration.md) aren't forwarded, because handlers never see them.
 
 #### Redirects and errors
 
@@ -325,6 +325,8 @@ try {
   resp.body = "The backend is down";
 }
 ```
+
+If a handler throws after assigning a forwarded response to `resp`, the error replaces its body, and headers that describe that body (such as `Content-Type`, `Content-Encoding` and `ETag`) are removed. **Other headers are still sent, including the server's `Set-Cookie`.** To send none of them, set `resp.headers = []` before throwing, or check the response before assigning it to `resp`.
 
 An invalid argument, such as an object for `headers`, is an ordinary error: the client gets a 500, and the message is shown on the handler execution.
 

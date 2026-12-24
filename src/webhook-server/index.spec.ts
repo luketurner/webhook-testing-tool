@@ -4,6 +4,7 @@ import { TEST_PORT } from "@/test-config";
 import { randomUUID } from "@/util/uuid";
 import { beforeAll, describe, expect, test } from "bun:test";
 import * as jose from "jose";
+import net from "node:net";
 
 describe("Webhook Server Integration Tests", () => {
   const baseUrl = `http://localhost:${TEST_PORT}`;
@@ -735,6 +736,26 @@ describe("Webhook Server Integration Tests", () => {
       const response = await fetch(`${baseUrl}/empty`, { redirect: "manual" });
       expect(response.status).toBe(302);
       expect(await response.text()).toBe("");
+    });
+
+    test("adds no Content-Length to an empty HEAD response", async () => {
+      defineHandler("/head-unknown", `resp.body_raw = "";`);
+      // Read the raw bytes: HTTP clients can hide or infer headers.
+      const raw = await new Promise<string>((resolve, reject) => {
+        const socket = net.connect(TEST_PORT, "localhost", () => {
+          socket.write(
+            "HEAD /head-unknown HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+          );
+        });
+        let data = "";
+        socket.on("data", (chunk) => (data += chunk));
+        socket.on("end", () => resolve(data));
+        socket.on("error", reject);
+      });
+      expect(raw).toStartWith("HTTP/1.1 200");
+      expect(raw.toLowerCase()).not.toContain("content-length");
+      expect(raw.toLowerCase()).not.toContain("etag");
+      expect(raw).toEndWith("\r\n\r\n");
     });
 
     test("keeps a handler's Content-Length on HEAD responses", async () => {

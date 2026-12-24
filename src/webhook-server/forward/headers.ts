@@ -35,6 +35,30 @@ function hopByHopNames(headers: KVList<string>): Set<string> {
   return names;
 }
 
+/**
+ * Removes the headers that the client's Connection header names. Only headers as
+ * the client sent them: the client has no say over ones the handler added.
+ */
+function withoutClientHopByHop(
+  headers: KVList<string>,
+  clientHeaders: KVList<string>,
+): KVList<string> {
+  const names = hopByHopNames(clientHeaders);
+  const unmatched = clientHeaders.filter(([key]) =>
+    names.has(key.toLowerCase()),
+  );
+  return headers.filter(([key, value]) => {
+    const index = unmatched.findIndex(
+      ([k, v]) => k.toLowerCase() === key.toLowerCase() && v === value,
+    );
+    if (index === -1) return true;
+    // Each header the client sent accounts for one, so a copy the handler
+    // appended is kept.
+    unmatched.splice(index, 1);
+    return false;
+  });
+}
+
 function originalHost(event: RequestEvent): string | undefined {
   return (
     findHeader(event.request_headers, "host") ??
@@ -49,7 +73,7 @@ export function buildForwardedRequestHeaders(
   target: URL,
   { preserveHost }: ForwardOptions,
 ): KVList<string> {
-  const dropped = hopByHopNames(request.headers);
+  const dropped = new Set(HOP_BY_HOP_HEADERS);
   dropped.add("host");
   dropped.add("content-length");
   // The whole body has already been received, so there's nothing to wait for.
@@ -74,7 +98,10 @@ export function buildForwardedRequestHeaders(
 
   const headers: KVList<string> = [
     ["host", host],
-    ...withoutHeaders(request.headers, dropped),
+    ...withoutHeaders(
+      withoutClientHopByHop(request.headers, event.request_headers),
+      dropped,
+    ),
   ];
 
   if (clientHost && !findHeader(headers, "x-forwarded-host")) {

@@ -2,7 +2,7 @@ import "@/server-only";
 import { validateHeaderName, validateHeaderValue } from "node:http";
 import { z } from "zod/v4";
 import { base64Schema, type Base64 } from "@/util/base64";
-import { HTTP_METHODS, isAbsoluteHttpUrl, isAbsolutePath } from "@/util/http";
+import { HTTP_METHODS, isAbsoluteHttpUrl } from "@/util/http";
 import { kvListSchema, type KVList } from "@/util/kv-list";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -39,10 +39,12 @@ function isValidHeader([name, value]: [string, string]): boolean {
 const forwardRequestSchema = z.object(
   {
     method: z.enum(HTTP_METHODS, `must be one of ${HTTP_METHODS.join(", ")}`),
+    // AIDEV-NOTE: Not isAbsolutePath(), which rejects "//": clients do send
+    // such paths, and buildTargetUrl() can't be made to change host by one.
     url: z
       .string("must be a string")
-      .refine(
-        isAbsolutePath,
+      .startsWith(
+        "/",
         "must be a path starting with /; the host comes from the base URL",
       ),
     headers: pairsSchema('[...req.headers, ["x-name", "value"]]').superRefine(

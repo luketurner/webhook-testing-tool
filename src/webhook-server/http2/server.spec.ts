@@ -348,4 +348,11 @@ describe("HTTP/2 repeated response headers", () => {
     expect(result.status).toBe(200);
     expect(result.headers["content-length"]).toBe("1234");
   });
+
+  test("adds no Content-Length to an empty HEAD response", async () => {
+    defineHandler("/h2-head-unknown", `resp.body_raw = "";`);
+    const result = await h2Request("/h2-head-unknown", { method: "HEAD" });
+    expect(result.status).toBe(200);
+    expect(result.headers["content-length"]).toBeUndefined();
+  });
 });
