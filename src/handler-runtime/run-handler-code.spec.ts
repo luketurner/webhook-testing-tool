@@ -96,4 +96,50 @@ describe("runHandlerCode()", () => {
       consoleError.mockRestore();
     }
   });
+
+  test.each([
+    ["debounce", "_.debounce(fail, 1)"],
+    ["debounce (leading)", "_.debounce(fail, 1, { edges: ['leading'] })"],
+    ["throttle (leading)", "_.throttle(fail, 1)"],
+    ["throttle (trailing)", "_.throttle(fail, 1, { edges: ['trailing'] })"],
+  ])("logs rejections from async %s callbacks", async (_name, limited) => {
+    const consoleError = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await run(`
+        const fail = async () => { throw new Error('late') };
+        ${limited}();
+        await _.delay(20);
+      `);
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      expect(String(consoleError.mock.calls[0][1])).toContain("late");
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  test("_.debounce and _.throttle keep `this`, arguments and methods", async () => {
+    const value = await run(`
+      const calls = [];
+      const record = function (...args) { calls.push([this.name, ...args]) };
+      for (const limit of [_.debounce, _.throttle]) {
+        const limited = limit(record, 1000, { edges: ["trailing"] });
+        limited.call({ name: "flushed" }, 1, 2);
+        limited.flush();
+        limited.call({ name: "cancelled" });
+        limited.cancel();
+        limited.flush();
+      }
+      out.value = calls;
+    `);
+    expect(value).toEqual([
+      ["flushed", 1, 2],
+      ["flushed", 1, 2],
+    ]);
+  });
+
+  test("_.throttle still throws synchronous errors to the caller", async () => {
+    expect(
+      run("_.throttle(() => { throw new Error('now') }, 1)()"),
+    ).rejects.toThrow("now");
+  });
 });

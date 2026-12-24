@@ -6,6 +6,9 @@ type EsToolkit = typeof import("es-toolkit");
 
 const source: string = bundleEsToolkit();
 
+const logCallbackError = (e: unknown) =>
+  console.error("Error in handler timer callback", e);
+
 /**
  * Timer callbacks (e.g. from `_.debounce`) run outside the handler's try/catch,
  * so an error thrown in one would otherwise stop the whole server.
@@ -15,7 +18,7 @@ const safeSetTimeout = (callback: () => void, ms?: number) =>
     try {
       callback();
     } catch (e) {
-      console.error("Error in handler timer callback", e);
+      logCallbackError(e);
     }
   }, ms);
 
@@ -33,7 +36,32 @@ const hostGlobals = {
   clearTimeout,
   structuredClone: cloneError,
   AbortController,
+  logCallbackError,
 };
+
+/**
+ * `_.debounce` and `_.throttle` discard what their callback returns, so a
+ * rejected promise from an async callback would also stop the server.
+ *
+ * This is Javascript that runs in the handler's context, after the library. The
+ * library's exports can't be redefined, so it returns a copy of them.
+ */
+const logRejectedCallbacks = `
+  const wrap = (limit) => (func, ...rest) =>
+    limit(function (...args) {
+      const result = func.apply(this, args);
+      if (typeof result?.then === "function") {
+        result.then(undefined, logCallbackError);
+      }
+    }, ...rest);
+  const { debounce, throttle } = module.exports;
+  const wrapped = { debounce: wrap(debounce), throttle: wrap(throttle) };
+  const descriptors = Object.getOwnPropertyDescriptors(module.exports);
+  for (const [name, value] of Object.entries(wrapped)) {
+    descriptors[name] = { get: () => value, enumerable: true };
+  }
+  return Object.defineProperties({}, descriptors);
+`;
 
 let script: Script | undefined;
 
@@ -49,7 +77,7 @@ export function loadEsToolkit(context: Context): EsToolkit {
     `(function (module, ${Object.keys(hostGlobals).join(", ")}) {
       var exports = module.exports;
       ${source}
-      return module.exports;
+      ${logRejectedCallbacks}
     })`,
     { filename: "es-toolkit.js" },
   );
