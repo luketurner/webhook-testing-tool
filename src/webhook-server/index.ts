@@ -17,9 +17,11 @@ import { fromBufferLike } from "@/util/base64";
 import { acmeManager } from "@/acme-manager";
 import { ACME_ENABLED } from "@/config";
 import { createAcmeChallengeHandler } from "./acme-challenge";
+import { groupHeaderValues } from "./header-values";
+import { parseRequestTarget } from "./request-target";
 import { extractClientCertChain, extractTlsInfo } from "./tls-info";
 import {
-  processRequest,
+  processRequestSafely,
   EMPTY_SENT,
   type NormalizedRequest,
   type Responder,
@@ -68,13 +70,7 @@ function normalizeExpressRequest(req: express.Request): NormalizedRequest {
     if (EXCLUDE_HEADER_MAP[header]) delete headers[header];
   }
 
-  // AIDEV-NOTE: Query parameters are extracted using URL and URLSearchParams APIs
-  // which automatically handles decoding. The base URL doesn't matter since we only
-  // care about the query string portion of req.originalUrl.
-  const url = new URL(
-    req.originalUrl,
-    `http://${req.headers.host || "localhost"}`,
-  );
+  const url = parseRequestTarget(req.originalUrl);
 
   return {
     method: req.method as HttpMethod,
@@ -129,6 +125,11 @@ function createExpressResponder(
   return {
     send(outcome) {
       return new Promise<SentResponse>((resolve) => {
+        if (res.headersSent) {
+          resolve(EMPTY_SENT);
+          return;
+        }
+
         // AIDEV-NOTE: Destroy the socket without sending any response.
         if (outcome.kind === "abort") {
           req.socket.destroy();
@@ -144,21 +145,38 @@ function createExpressResponder(
         }
 
         onSent = resolve;
-        res.status(outcome.status);
-        for (const [k, v] of outcome.headers) {
-          res.set(k, v.toString());
+        try {
+          res.status(outcome.status);
+          for (const [k, v] of groupHeaderValues(outcome.headers)) {
+            res.set(k, v);
+          }
+          // res.send() would describe a proxied HEAD response's (empty) body:
+          // it replaces Content-Length, or adds "Content-Length: 0" and an ETag.
+          if (
+            req.method === "HEAD" &&
+            (res.get("content-length") || outcome.body?.length === 0)
+          ) {
+            res.end();
+            return;
+          }
+          res.send(
+            outcome.body === null ? { status: outcome.status } : outcome.body,
+          );
+        } catch (error) {
+          // Headers that were already set would go out with the error response.
+          for (const name of res.getHeaderNames()) res.removeHeader(name);
+          chunks.length = 0; // Its body wasn't sent either.
+          res.sendDate = true; // Removing a Date header turns this off.
+          throw error;
         }
-        res.send(
-          outcome.body === null ? { status: outcome.status } : outcome.body,
-        );
       });
     },
   };
 }
 
 app.all("*", async (req: express.Request, res: express.Response) => {
-  await processRequest(
-    normalizeExpressRequest(req),
+  await processRequestSafely(
+    () => normalizeExpressRequest(req),
     createExpressResponder(req, res),
   );
 });

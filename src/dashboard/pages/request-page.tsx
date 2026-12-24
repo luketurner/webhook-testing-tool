@@ -1,6 +1,8 @@
 import { CopyRequestModal } from "@/components/copy-request-modal";
 import { CopyResponseModal } from "@/components/copy-response-modal";
 import { DataSection } from "@/components/data-section";
+import { ForwardedFromLink } from "@/request-events/forwarded-from-link";
+import { ForwardedRequestsSection } from "@/request-events/forwarded-requests-section";
 import { HandlerExecutionItem } from "@/components/handler-execution-item";
 import { RequestEventDisplay } from "@/components/request-event-display";
 import { Button } from "@/components/ui/button";
@@ -213,6 +215,10 @@ export const RequestPage = () => {
           </div>
         }
       >
+        {request.parent_request_id && (
+          <ForwardedFromLink parentId={request.parent_request_id} />
+        )}
+
         {/* Handler Executions Section */}
         {handlerExecutions && handlerExecutions.length > 0 && (
           <DataSection title="Handler Executions">
@@ -229,6 +235,10 @@ export const RequestPage = () => {
               </div>
             )}
           </DataSection>
+        )}
+
+        {request.type === "inbound" && (
+          <ForwardedRequestsSection requestId={request.id} />
         )}
       </RequestEventDisplay>
 

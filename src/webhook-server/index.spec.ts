@@ -1,9 +1,13 @@
 import { createHandler } from "@/handlers/model";
-import { getAllRequestEvents } from "@/request-events/model";
+import {
+  clearRequestEvents,
+  getAllRequestEvents,
+} from "@/request-events/model";
 import { TEST_PORT } from "@/test-config";
 import { randomUUID } from "@/util/uuid";
 import { beforeAll, describe, expect, test } from "bun:test";
 import * as jose from "jose";
+import net from "node:net";
 
 describe("Webhook Server Integration Tests", () => {
   const baseUrl = `http://localhost:${TEST_PORT}`;
@@ -686,6 +690,192 @@ describe("Webhook Server Integration Tests", () => {
 
       const responseData = await response.json();
       expect(responseData.error).toBe("JWT is not yet valid");
+    });
+  });
+
+  describe("Response headers", () => {
+    const defineHandler = (path: string, code: string) =>
+      createHandler({
+        id: randomUUID(),
+        version_id: "1",
+        name: "headers",
+        method: "*",
+        path,
+        code,
+        order: 0,
+      });
+
+    test("sends and records repeated headers", async () => {
+      defineHandler(
+        "/repeated",
+        `resp.headers = [
+          ["Set-Cookie", "a=1"],
+          ["Set-Cookie", "b=2"],
+          ["Vary", "Origin"],
+          ["Vary", "Accept"],
+          ["Content-Type", "text/plain"],
+          ["Content-Type", "text/csv"],
+        ];
+        resp.body = "x";`,
+      );
+      const response = await fetch(`${baseUrl}/repeated`);
+      expect(response.headers.getSetCookie()).toEqual(["a=1", "b=2"]);
+      expect(response.headers.get("vary")).toBe("Origin, Accept");
+      expect(response.headers.get("content-type")).toStartWith("text/csv");
+
+      const event = getAllRequestEvents().find(
+        (e) => e.request_url === "/repeated",
+      );
+      expect(
+        event?.response_headers?.filter(([key]) => key === "set-cookie"),
+      ).toEqual([
+        ["set-cookie", "a=1"],
+        ["set-cookie", "b=2"],
+      ]);
+    });
+
+    test("sends an empty body as empty", async () => {
+      defineHandler("/empty", `resp.status = 302; resp.body_raw = "";`);
+      const response = await fetch(`${baseUrl}/empty`, { redirect: "manual" });
+      expect(response.status).toBe(302);
+      expect(await response.text()).toBe("");
+    });
+
+    test("adds no Content-Length to an empty HEAD response", async () => {
+      defineHandler("/head-unknown", `resp.body_raw = "";`);
+      // Read the raw bytes: HTTP clients can hide or infer headers.
+      const raw = await new Promise<string>((resolve, reject) => {
+        const socket = net.connect(TEST_PORT, "localhost", () => {
+          socket.write(
+            "HEAD /head-unknown HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+          );
+        });
+        let data = "";
+        socket.on("data", (chunk) => (data += chunk));
+        socket.on("end", () => resolve(data));
+        socket.on("error", reject);
+      });
+      expect(raw).toStartWith("HTTP/1.1 200");
+      expect(raw.toLowerCase()).not.toContain("content-length");
+      expect(raw.toLowerCase()).not.toContain("etag");
+      expect(raw).toEndWith("\r\n\r\n");
+    });
+
+    test("keeps a handler's Content-Length on HEAD responses", async () => {
+      defineHandler(
+        "/head",
+        `resp.headers = [["Content-Length", "1234"]]; resp.body_raw = "";`,
+      );
+      const response = await fetch(`${baseUrl}/head`, { method: "HEAD" });
+      expect(response.headers.get("content-length")).toBe("1234");
+      const event = getAllRequestEvents().find(
+        (e) => e.request_url === "/head",
+      );
+      expect(event?.status).toBe("complete");
+    });
+  });
+
+  test.each(["//realms/x", "//", "///a"])(
+    "records and handles the whole of a path starting with %s",
+    async (path) => {
+      createHandler({
+        id: randomUUID(),
+        version_id: "1",
+        name: "echo path",
+        method: "*",
+        path: "/",
+        code: `resp.body = req.url;`,
+        order: 0,
+      });
+      // fetch() would drop the extra slashes before sending.
+      const raw = await new Promise<string>((resolve, reject) => {
+        const socket = net.connect(TEST_PORT, "localhost", () => {
+          socket.write(
+            `GET ${path}?q=1 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`,
+          );
+        });
+        let data = "";
+        socket.on("data", (chunk) => (data += chunk));
+        socket.on("end", () => resolve(data));
+        socket.on("error", reject);
+      });
+      expect(raw.split("\r\n\r\n")[1]).toBe(path);
+      expect(getAllRequestEvents()[0]).toMatchObject({
+        request_url: path,
+        request_query_params: [["q", "1"]],
+      });
+    },
+  );
+
+  describe("failures while processing", () => {
+    const defineHandler = (path: string, code: string) =>
+      createHandler({
+        id: randomUUID(),
+        version_id: "1",
+        name: "failures",
+        method: "*",
+        path,
+        code,
+        order: 0,
+      });
+
+    test("answers a request that is deleted while its handler runs", async () => {
+      defineHandler("/deleted", `await sleep(100); resp.status = 201;`);
+      const response = fetch(`${baseUrl}/deleted`);
+      await Bun.sleep(30);
+      clearRequestEvents();
+      expect((await response).status).toBe(201);
+    });
+
+    const recorded = (path: string) =>
+      getAllRequestEvents().find((event) => event.request_url === path);
+
+    test("answers 500 for a response that can't be sent", async () => {
+      defineHandler("/invalid", `resp.status = "teapot";`);
+      const response = await fetch(`${baseUrl}/invalid`);
+      expect(response.status).toBe(500);
+      expect(recorded("/invalid")).toMatchObject({
+        status: "error",
+        response_status: 500,
+      });
+    });
+
+    test("sends none of a failed response's headers with the 500", async () => {
+      defineHandler(
+        "/bad-header",
+        `resp.headers = [["Content-Encoding", "gzip"], ["Set-Cookie", "a=1"], ["Date", "Thu, 01 Jan 1970 00:00:00 GMT"], ["X-Bad", "a\\nb"]];`,
+      );
+      const response = await fetch(`${baseUrl}/bad-header`);
+      expect(response.status).toBe(500);
+      expect(response.headers.get("content-encoding")).toBeNull();
+      expect(response.headers.get("set-cookie")).toBeNull();
+      expect(response.headers.get("date")).not.toBeNull();
+      expect(response.headers.get("date")).not.toContain("1970");
+      expect(await response.json()).toEqual({ status: 500 });
+      const event = recorded("/bad-header");
+      expect(event?.status).toBe("error");
+      expect(event?.response_headers?.map(([name]) => name)).not.toContain(
+        "content-encoding",
+      );
+    });
+
+    test("records only the body that was sent", async () => {
+      defineHandler("/status-1000", `resp.status = 1000; resp.body = "first";`);
+      const response = await fetch(`${baseUrl}/status-1000`);
+      expect(await response.text()).toBe(`{"status":500}`);
+      expect(atob(recorded("/status-1000")!.response_body as string)).toBe(
+        `{"status":500}`,
+      );
+    });
+
+    test("records a status above 599", async () => {
+      defineHandler("/status-700", `resp.status = 700;`);
+      const response = await fetch(`${baseUrl}/status-700`);
+      expect(response.status).toBe(700);
+      expect(recorded("/status-700")).toMatchObject({
+        status: "complete",
+        response_status: 700,
+      });
     });
   });
 });

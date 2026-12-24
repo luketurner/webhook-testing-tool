@@ -28,8 +28,73 @@ import {
 } from "@/util/client-cert-verification";
 import { isBlank } from "@/util/pem";
 import { Transpiler } from "bun";
+import { createForward } from "./forward/forward";
 
 type NextFunction = (error?: Error) => void;
+
+const BODY_HEADERS: ReadonlySet<string> = new Set([
+  "accept-ranges",
+  "content-disposition",
+  "content-digest",
+  "content-encoding",
+  "content-language",
+  "content-length",
+  "content-location",
+  "content-md5",
+  "content-range",
+  "content-type",
+  "digest",
+  "etag",
+  "last-modified",
+  "repr-digest",
+]);
+
+// Without these the error message couldn't be decoded.
+const ENCODING_HEADERS: ReadonlySet<string> = new Set([
+  "content-encoding",
+  "content-length",
+]);
+
+/** Replaces whatever body the handler had prepared with an error message. */
+function setErrorResponse(
+  resp: HandlerResponse,
+  status: number,
+  message: string,
+): void {
+  resp.status = status;
+  resp.body = { error: message };
+
+  // AIDEV-NOTE: `body_raw` takes precedence over `body`, so a response assigned
+  // from forward() would otherwise be sent with the error status.
+  const dropped = resp.body_raw === undefined ? ENCODING_HEADERS : BODY_HEADERS;
+  delete resp.body_raw;
+  if (Array.isArray(resp.headers)) {
+    resp.headers = resp.headers.filter(
+      (header) => !dropped.has(String(header?.[0]).toLowerCase()),
+    );
+  }
+}
+
+// AIDEV-NOTE: The request can be deleted from the dashboard while its handlers
+// run, which takes its executions with it. That must not change the response,
+// so only log it.
+function recordExecution(record: () => unknown): void {
+  try {
+    record();
+  } catch (error) {
+    console.error("Failed to record handler execution:", error);
+  }
+}
+
+// AIDEV-NOTE: For recording a failure, where whatever the handler left behind
+// may not convert to a string (BigInt, circular references).
+function stringOrNull(stringify: () => string): string | null {
+  try {
+    return stringify();
+  } catch {
+    return null;
+  }
+}
 
 async function performJWTVerification(
   req: HandlerRequest,
@@ -128,7 +193,7 @@ export async function handleRequest(
         };
 
         // Create the execution record with "running" status
-        createHandlerExecution(handlerExecution);
+        recordExecution(() => createHandlerExecution(handlerExecution));
 
         const consoleOutput: string[] = [];
 
@@ -226,8 +291,10 @@ export async function handleRequest(
           // Wrap the code in an async function to support await
           const wrappedCode = `(async () => { ${code} })()`;
 
+          const handlerReq = deepFreeze(req);
+
           await runInNewContext(wrappedCode, {
-            req: deepFreeze(req),
+            req: handlerReq,
             resp,
             locals,
             ctx: deepFreeze(ctx),
@@ -236,19 +303,27 @@ export async function handleRequest(
             clientCert: clientCertUtils,
             shared: shared.data,
             sleep,
+            forward: createForward(requestEvent, handlerReq),
             btoa,
             atob,
             ...HandlerErrors,
           });
+          // Serialized out here so that a value that can't be is the handler's
+          // error, not a failure to record.
+          const responseData = JSON.stringify(resp);
+          const localsData = JSON.stringify(locals);
+
           // Update to success status with captured data
-          updateHandlerExecution({
-            id: executionId,
-            status: "success",
-            response_data: JSON.stringify(resp),
-            locals_data: JSON.stringify(locals),
-            console_output:
-              consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
-          });
+          recordExecution(() =>
+            updateHandlerExecution({
+              id: executionId,
+              status: "success",
+              response_data: responseData,
+              locals_data: localsData,
+              console_output:
+                consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
+            }),
+          );
           next();
         } catch (e) {
           console.error("Error running script", e);
@@ -257,50 +332,55 @@ export async function handleRequest(
           // Since this is deliberately thrown by the user, it's not actually an execution failure.
           if (isAbortSocketError(e)) {
             // Update execution record to show socket was aborted
-            updateHandlerExecution({
-              id: executionId,
-              status: "success",
-              response_data: null,
-              locals_data: JSON.stringify(locals),
-              console_output:
-                consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
-            });
+            recordExecution(() =>
+              updateHandlerExecution({
+                id: executionId,
+                status: "success",
+                response_data: null,
+                locals_data: stringOrNull(() => JSON.stringify(locals)),
+                console_output:
+                  consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
+              }),
+            );
             // Pass the error to the next handler to propagate the abort
             next(e);
           } else if (isHandlerError(e)) {
-            resp.status = e.statusCode;
-            resp.body = {
-              error: e.message,
-            };
+            setErrorResponse(resp, e.statusCode, e.message);
 
             // Note -- handler errors are deliberately thrown by the user to cause a certain HTTP status code.
             // So, they are not actually an "execution failure", which is why the status should be successful.
-            updateHandlerExecution({
-              id: executionId,
-              status: "success",
-              response_data: JSON.stringify(resp),
-              locals_data: JSON.stringify(locals),
-              console_output:
-                consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
-            });
+            recordExecution(() =>
+              updateHandlerExecution({
+                id: executionId,
+                status: "success",
+                response_data: stringOrNull(() => JSON.stringify(resp)),
+                locals_data: stringOrNull(() => JSON.stringify(locals)),
+                console_output:
+                  consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
+              }),
+            );
             next(e);
           } else {
-            resp.status = 500;
-            resp.body = {
-              error:
-                "Error running responder script. See application logs for more details.",
-            };
+            setErrorResponse(
+              resp,
+              500,
+              "Error running responder script. See application logs for more details.",
+            );
 
             // Update to error status with error message and captured data
-            updateHandlerExecution({
-              id: executionId,
-              status: "error",
-              error_message: e instanceof Error ? e.message : String(e),
-              response_data: JSON.stringify(resp),
-              locals_data: JSON.stringify(locals),
-              console_output:
-                consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
-            });
+            recordExecution(() =>
+              updateHandlerExecution({
+                id: executionId,
+                status: "error",
+                error_message: stringOrNull(() =>
+                  String(e instanceof Error ? e.message : e),
+                ),
+                response_data: stringOrNull(() => JSON.stringify(resp)),
+                locals_data: stringOrNull(() => JSON.stringify(locals)),
+                console_output:
+                  consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
+              }),
+            );
             next(e);
           }
         }
@@ -314,24 +394,33 @@ export async function handleRequest(
     body: null,
   };
   let error: Error | null = null;
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    // AIDEV-NOTE: The router calls this from a timer, where a thrown error would
+    // stop the server instead of reaching the caller.
+    const finish = (err?: Error) => {
+      if (err) error = err;
+
+      // Save the shared state after all handlers have executed
+      updateSharedState(shared.data);
+
+      // AIDEV-NOTE: If resp.socket is set, include it in the response with a special marker
+      // This allows the webhook server to write raw data directly to the socket
+      const responseEvent = handlerResponseToRequestEvent(response);
+      if (response.socket !== undefined) {
+        (responseEvent as any)._socketRawData = response.socket;
+      }
+
+      resolve([error, responseEvent]);
+    };
     router(
       requestEventToHandlerRequest(requestEvent),
       response,
       (err?: Error) => {
-        if (err) error = err;
-
-        // Save the shared state after all handlers have executed
-        updateSharedState(shared.data);
-
-        // AIDEV-NOTE: If resp.socket is set, include it in the response with a special marker
-        // This allows the webhook server to write raw data directly to the socket
-        const responseEvent = handlerResponseToRequestEvent(response);
-        if (response.socket !== undefined) {
-          (responseEvent as any)._socketRawData = response.socket;
+        try {
+          finish(err);
+        } catch (e) {
+          reject(e);
         }
-
-        resolve([error, responseEvent]);
       },
     );
   });

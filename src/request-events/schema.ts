@@ -24,7 +24,8 @@ export const requestEventSchema = z.object({
   request_query_params: z.preprocess(fromJSONString, kvListSchema(z.string())),
   request_body: z.preprocess(fromBufferLike, base64Schema).nullish(),
   request_timestamp: timestampSchema,
-  response_status: z.number().min(100).max(600).nullish(),
+  // HTTP/1.1 can send any three digits, from a handler or a forwarded server.
+  response_status: z.number().min(100).max(999).nullish(),
   response_status_message: z.string().min(1).nullish(),
   response_headers: z
     .preprocess(fromJSONString, kvListSchema(z.string()))
@@ -35,6 +36,13 @@ export const requestEventSchema = z.object({
   http_version: z.string().nullish(),
   http2_info: z.preprocess(fromJSONString, http2InfoSchema.nullish()).nullish(),
   archived_timestamp: timestampSchema.nullish(),
+  // The inbound request whose handler sent this one with forward().
+  parent_request_id: uuidSchema.nullish(),
+});
+
+/** What anyone with a share link can see. */
+export const sharedRequestEventSchema = requestEventSchema.omit({
+  parent_request_id: true,
 });
 
 export const requestEventMetaSchema = requestEventSchema.omit({
@@ -54,6 +62,7 @@ export interface RequestEvent extends z.infer<typeof requestEventSchema> {
   http2_info?: Http2Info | undefined | null;
 }
 
+export type SharedRequestEvent = Omit<RequestEvent, "parent_request_id">;
 export type RequestEventMeta = z.infer<typeof requestEventMetaSchema>;
 export type RequestId = EntityId<RequestEvent>;
 export type RequestEventType = (typeof REQUEST_EVENT_TYPES)[number];

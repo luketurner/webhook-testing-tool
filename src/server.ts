@@ -49,6 +49,7 @@ import { resolveSmtpCredentials } from "./smtp-server/tls-credentials";
 import { acmeManager } from "@/acme-manager";
 import { assertGeneratedSelfSignedCert } from "./util/generate-cert";
 import { loadMtlsCa } from "./webhook-server/mtls-ca";
+import { logUnhandledRejections } from "./util/log-unhandled-rejections";
 
 for (const name of ["WTT_WEBHOOK_H2_PORT", "WTT_PUBLIC_WEBHOOK_H2_PORT"]) {
   if (process.env[name]) {
@@ -189,3 +190,5 @@ if (globalThis._wtt_tcp_server) {
   globalThis._wtt_tcp_server.stop(true);
 }
 globalThis._wtt_tcp_server = startTcpServer(TCP_PORT);
+
+logUnhandledRejections();

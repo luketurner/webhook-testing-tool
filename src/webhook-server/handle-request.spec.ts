@@ -1,11 +1,19 @@
 import { getHandlerExecutionsByRequestId } from "@/handler-executions/model";
-import { createRequestEvent } from "@/request-events/model";
+import { createRequestEvent, deleteRequestEvent } from "@/request-events/model";
 import type { RequestEvent } from "@/request-events/schema";
 import { parseBase64 } from "@/util/base64";
 import { now } from "@/util/datetime";
 import { randomUUID } from "@/util/uuid";
 import { handleRequest } from "@/webhook-server/handle-request";
-import { beforeEach, describe, expect, test } from "bun:test";
+import { BadGatewayError } from "./errors";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "bun:test";
 import { createHandler } from "../handlers/model";
 import { X509Certificate } from "crypto";
 import { getMtlsTestFixtures } from "./mtls-test-fixtures";
@@ -1889,5 +1897,226 @@ describe("handleRequest()", () => {
           "Client certificate is not signed by a CA trusted by this handler",
       });
     });
+  });
+
+  describe("forward()", () => {
+    let downstream: Bun.Server<undefined>;
+    let url: string;
+
+    beforeAll(() => {
+      downstream = Bun.serve({
+        port: 0,
+        fetch: async (req) =>
+          Response.json(
+            {
+              path: new URL(req.url).pathname,
+              forwardedBy: req.headers.get("x-forwarded-by"),
+              body: await req.text(),
+            },
+            { status: 418, headers: { "x-downstream": "1" } },
+          ),
+      });
+      url = JSON.stringify(`http://localhost:${downstream.port}`);
+    });
+
+    afterAll(() => downstream.stop(true));
+
+    const jsonBody = (resp: Partial<RequestEvent>) =>
+      JSON.parse(Buffer.from(resp.response_body!, "base64").toString());
+
+    test("proxies the request in one line", async () => {
+      defineHandler(
+        1,
+        "*",
+        "/auth",
+        `Object.assign(resp, await forward(${url}));`,
+      );
+      request.request_url = "/auth/realms/x";
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeNull();
+      expect(resp.response_status).toBe(418);
+      expect(resp.response_headers).toContainEqual(["x-downstream", "1"]);
+      expect(jsonBody(resp)).toEqual({
+        path: "/auth/realms/x",
+        forwardedBy: null,
+        body: "",
+      });
+    });
+
+    test("rewrites the request and the response", async () => {
+      defineHandler(
+        1,
+        "*",
+        "/",
+        `const response = await forward(${url}, {
+          ...req,
+          method: "POST",
+          headers: [...req.headers, ["x-forwarded-by", "wtt"]],
+          body: btoa("rewritten"),
+        });
+        Object.assign(resp, response);
+        resp.status = 200;
+        resp.headers.push(["x-added", "1"]);
+        const data = JSON.parse(atob(resp.body_raw));
+        resp.body_raw = btoa(JSON.stringify({ ...data, extra: true }));`,
+      );
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeNull();
+      expect(resp.response_status).toBe(200);
+      expect(resp.response_headers).toContainEqual(["x-added", "1"]);
+      expect(jsonBody(resp)).toEqual({
+        path: "/",
+        forwardedBy: "wtt",
+        body: "rewritten",
+        extra: true,
+      });
+    });
+
+    // Nothing listens on the discard port
+    test("an uncaught connection failure becomes a 502", async () => {
+      defineHandler(1, "*", "/", `await forward("http://127.0.0.1:9");`);
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeInstanceOf(BadGatewayError);
+      expect(resp.response_status).toBe(502);
+      expect(jsonBody(resp).error).toContain("ECONNREFUSED");
+    });
+
+    test("handlers can catch failures", async () => {
+      defineHandler(
+        1,
+        "*",
+        "/",
+        `try {
+          await forward("http://127.0.0.1:9");
+        } catch (e) {
+          resp.body = { caught: e instanceof BadGatewayError };
+        }`,
+      );
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeNull();
+      expect(jsonBody(resp)).toEqual({ caught: true });
+    });
+
+    test("a failed forward() that isn't awaited is harmless", async () => {
+      defineHandler(1, "*", "/", `forward("http://127.0.0.1:9");`);
+      const [err] = await handleRequest(request);
+      expect(err).toBeNull();
+      await Bun.sleep(50);
+    });
+
+    test.each([
+      ["an ordinary error", `JSON.parse("<html>");`, 500],
+      ["a handler error", `throw new ForbiddenError("no");`, 403],
+    ])(
+      "%s after assigning the response doesn't send its body",
+      async (_name, failure, status) => {
+        defineHandler(
+          1,
+          "*",
+          "/",
+          `Object.assign(resp, await forward(${url}));
+          resp.headers.push(
+            ["Content-Encoding", "gzip"],
+            ["ETag", '"abc"'],
+            ["Retry-After", "5"],
+          );
+          ${failure}`,
+        );
+        const [, resp] = await handleRequest(request);
+        expect(resp.response_status).toBe(status);
+        expect(Object.keys(jsonBody(resp))).toEqual(["error"]);
+        const names = resp.response_headers!.map(([k]) => k.toLowerCase());
+        expect(names).toContain("x-downstream");
+        expect(names).toContain("retry-after");
+        expect(names).not.toContain("content-type");
+        expect(names).not.toContain("content-encoding");
+        expect(names).not.toContain("etag");
+      },
+    );
+
+    test("invalid arguments are shown on the handler execution", async () => {
+      defineHandler(
+        1,
+        "*",
+        "/",
+        `await forward(${url}, { ...req, headers: { a: "b" } });`,
+      );
+      const [, resp] = await handleRequest(request);
+      expect(resp.response_status).toBe(500);
+      const [execution] = getHandlerExecutionsByRequestId(request.id);
+      expect(execution.status).toBe("error");
+      expect(execution.error_message).toContain(
+        "request.headers: must be a list of [name, value] string pairs",
+      );
+    });
+  });
+
+  test("deleting the request while a handler runs keeps the response", async () => {
+    defineHandler(1, "*", "/", `await sleep(50); resp.status = 201;`);
+    defineHandler(2, "*", "/", `resp.body = "second";`);
+    const promise = handleRequest(request);
+    deleteRequestEvent(request.id);
+    const [err, resp] = await promise;
+    expect(err).toBeNull();
+    expect(resp.response_status).toBe(201);
+    expect(resp.response_body).toBe(parseBase64(btoa("second")));
+  });
+
+  test("an error message isn't marked with the handler's encoding", async () => {
+    defineHandler(
+      1,
+      "*",
+      "/",
+      `resp.headers = [["Content-Encoding", "gzip"], ["Content-Length", "5"], ["X-Kept", "1"]];
+      throw new Error("oops");`,
+    );
+    const [, resp] = await handleRequest(request);
+    expect(resp.response_status).toBe(500);
+    expect(resp.response_headers).toEqual([["X-Kept", "1"]]);
+  });
+
+  test.each([
+    ["a BigInt body", `resp.body = { id: 10n };`, "BigInt"],
+    ["a BigInt local", `locals.a = 10n;`, "BigInt"],
+    ["circular locals", `locals.self = locals;`, "cyclic"],
+    [
+      "an unserializable response before a throw",
+      `resp.extra = 10n; locals.a = 10n; throw new Error("oops");`,
+      "oops",
+    ],
+    [
+      "a thrown value without a string form",
+      `throw Object.create(null);`,
+      null,
+    ],
+  ])("records an execution error for %s", async (_name, code, message) => {
+    defineHandler(1, "*", "/", `console.log("ran"); ${code}`);
+    const [, resp] = await handleRequest(request);
+    expect(resp.response_status).toBe(500);
+    const [execution] = getHandlerExecutionsByRequestId(request.id);
+    expect(execution.status).toBe("error");
+    expect(execution.console_output).toBe("[LOG] ran");
+    if (message) expect(execution.error_message).toContain(message);
+    else expect(execution.error_message).toBeNull();
+  });
+
+  test("records a handler error that leaves unserializable locals", async () => {
+    defineHandler(
+      1,
+      "*",
+      "/",
+      `locals.a = 10n; throw new NotFoundError("no");`,
+    );
+    const [, resp] = await handleRequest(request);
+    expect(resp.response_status).toBe(404);
+    const [execution] = getHandlerExecutionsByRequestId(request.id);
+    expect(execution.status).toBe("success");
+    expect(execution.locals_data).toBeNull();
+  });
+
+  test("rejects if the handlers leave an invalid response", async () => {
+    defineHandler(1, "*", "/", `resp.status = "teapot";`);
+    const error = await handleRequest(request).catch((e) => e);
+    expect(error).toBeInstanceOf(Error);
   });
 });

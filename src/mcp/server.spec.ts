@@ -208,6 +208,25 @@ describe("mcp/server", () => {
       expect(data.handler_executions[0].id).toBe(execution.id);
     });
 
+    test("request results link forwarded requests to the original", async () => {
+      const parent = createRequestEvent(makeRequestEvent());
+      const child = createRequestEvent({
+        ...makeRequestEvent(),
+        type: "outbound",
+        parent_request_id: parent.id,
+      });
+      const client = await connectClient();
+
+      const full = await callTool(client, "get-http-request", { id: child.id });
+      expect(JSON.parse(full.text).request.parent_request_id).toBe(parent.id);
+
+      const list = await callTool(client, "list-http-requests");
+      const listed = JSON.parse(list.text).find(
+        (e: { id: string }) => e.id === child.id,
+      );
+      expect(listed.parent_request_id).toBe(parent.id);
+    });
+
     test("get-http-request returns error for unknown id", async () => {
       const client = await connectClient();
       const { isError } = await callTool(client, "get-http-request", {

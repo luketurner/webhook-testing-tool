@@ -68,6 +68,20 @@ export function prependRequestToCache(
 }
 
 /**
+ * Refetch the "Forwarded requests" list that a created or updated request
+ * appears in, if it was sent by a handler.
+ */
+export function refreshForwardedRequests(
+  queryClient: QueryClient,
+  meta: RequestEventMeta,
+): void {
+  if (!meta.parent_request_id) return;
+  queryClient.invalidateQueries({
+    queryKey: ["requests", meta.parent_request_id, "forwarded"],
+  });
+}
+
+/**
  * Replace an existing request (matched by id) across all cached pages of
  * every infinite-requests view. No-op for views that have not loaded it.
  */
