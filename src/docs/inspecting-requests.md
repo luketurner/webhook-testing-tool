@@ -62,11 +62,17 @@ To verify a signature, supply a key set: paste a JWKS, or give a JKU that `wtt` 
 
 Handlers can verify JWTs automatically on every matching request. See [Handlers](./handlers.md).
 
+## Forwarded requests
+
+When a [handler](./handlers.md) passes a request on to another server with `forward()`, the page for the original request has a **Forwarded requests** section. It lists the method, URL, status, and duration of each call, and links to the call's own entry in the request log, where you can see exactly what was sent and what came back.
+
+That entry has an **Outbound** badge and a **Forwarded from** link back to the original request. Deleting the original request keeps the forwarded one, without the link.
+
 ## Sharing
 
 **Share request** mints a random 32-character token and gives you a link to `/#/shared/<token>`.
 
-Anyone holding that link can view the request and its response without logging in. That is the point, and it is also the caveat: the token is the only credential. There is no expiry and no second check. Handler executions are withheld from the shared view, so your handler code is not exposed, but headers and bodies are shown in full — share a request only after you know what is in it.
+Anyone holding that link can view the request and its response without logging in. That is the point, and it is also the caveat: the token is the only credential. There is no expiry and no second check. Handler executions are withheld from the shared view, so your handler code is not exposed, and so are links to forwarded requests, but headers and bodies are shown in full — share a request only after you know what is in it.
 
 **Disable sharing** revokes the token immediately. A new share generates a new one; the old link stays dead.
 

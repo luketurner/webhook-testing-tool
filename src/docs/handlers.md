@@ -12,7 +12,7 @@ Handlers are transpiled from Typescript and executed in a sandboxed context with
 2. Modify the HTTP response that will be sent to the client with the `resp` global object.
 3. Access request-local state in `locals` or globally shared state in `shared`.
 4. Access additional execution context from `ctx`.
-5. Use a collection of utilities like `sleep`, `jwt`, and `console`.
+5. Use a collection of utilities like `sleep`, `forward`, `jwt`, and `console`.
 
 ### Handler Chains
 
@@ -34,8 +34,8 @@ The request object contains incoming HTTP request data and is **read-only**.
 // Access request method
 console.log(req.method); // "GET", "POST", etc.
 
-// Access full URL
-console.log(req.url); // "https://example.com/api/webhook?param=value"
+// Access the path, without the host or query string
+console.log(req.url); // "/api/webhook"
 
 // Access headers (array of [key, value] pairs)
 req.headers.forEach(([key, value]) => {
@@ -52,13 +52,17 @@ req.query.forEach(([key, value]) => {
   console.log(`${key}=${value}`);
 });
 
-// Access request body
-console.log(req.body);
+// Access request body (a base64 string, or null if there is none)
+if (req.body) {
+  console.log(atob(req.body));
+}
 
 // Access route parameters (when using parameterized paths)
 console.log(req.params.id);     // For path "/users/:id"
 console.log(req.params.userId); // For path "/users/:userId/posts/:postId"
 ```
+
+In a handler for all methods (`*`), `req.url` doesn't include the handler's own path: with the path `/auth`, a request to `/auth/login` has the `req.url` `/login`. The full path is always in `ctx.requestEvent.request_url`.
 
 ### Response Object (`resp`)
 
@@ -75,6 +79,10 @@ resp.statusMessage = "Created";
 resp.headers.push(["Content-Type", "application/json"]);
 resp.headers.push(["X-Custom-Header", "custom-value"]);
 
+// Repeat a header to send it more than once
+resp.headers.push(["Set-Cookie", "a=1"]);
+resp.headers.push(["Set-Cookie", "b=2"]);
+
 // Set response body
 resp.body = {
   success: true,
@@ -87,6 +95,8 @@ resp.body = "Hello, World!";
 // Set binary response body (base64 encoded)
 resp.body_raw = "SGVsbG8gV29ybGQ="; // "Hello World" in base64
 ```
+
+Headers that can only have one value, such as `Content-Type` and `Location`, aren't repeated: the last one wins.
 
 #### Response Body Options
 
@@ -226,6 +236,107 @@ const encoded = btoa("Hello, World!");
 const decoded = atob("SGVsbG8sIFdvcmxkIQ==");
 ```
 
+### Forwarding requests (`forward`)
+
+Use `forward` to turn a handler into a reverse proxy. It sends the request to another server and returns the response, which you can change before replying.
+
+```javascript
+await forward(baseUrl, request, options);
+```
+
+A complete proxy is one line. The `resp` object is untouched until you assign to it:
+
+```javascript
+Object.assign(resp, await forward("http://keycloak:8080"));
+```
+
+To make it cover every path and method, set the handler's method to `*` and its path to `/`, or to a prefix such as `/auth`.
+
+Each call is recorded as an **Outbound** request that shows exactly what was sent and what came back. It's linked to the original request in the dashboard, in both directions. See [Inspecting requests](./inspecting-requests.md).
+
+#### Changing the request
+
+The second argument is the request to send. It defaults to `req`, and has the same shape. `req` is read-only, so copy it:
+
+```javascript
+const forwardResponse = await forward("http://keycloak:8080", {
+  ...req,
+  headers: [...req.headers, ["x-forwarded-by", "webhook-testing-tool"]],
+});
+Object.assign(resp, forwardResponse);
+```
+
+- `method`, `url`, `headers`, and `query` are required, and `body` is optional.
+- `headers` and `query` are lists of `[name, value]` pairs, not objects.
+- `body` is a base64 string, like `req.body`. Use `btoa()` to encode text, or leave it out to send no body.
+- `url` is a path. It's added to the end of the base URL's path, and `query` is added after it.
+
+A `*` handler on `/auth` sees `/auth/realms/x` as `/realms/x` in `req.url`, but `forward` sends the full original path unless you set `url` to something else. To send `/realms/x`, use the `stripPrefix` option.
+
+#### Changing the response
+
+`forward` returns `{ status, statusMessage, headers, body_raw }`. `body_raw` is base64, so binary data is safe. After assigning it to `resp`, change `resp.body_raw` rather than `resp.body`, because `body_raw` takes precedence:
+
+```javascript
+Object.assign(resp, await forward("http://localhost:8080"));
+resp.headers.push(["x-proxied", "true"]);
+
+const data = JSON.parse(atob(resp.body_raw));
+data.patched = true;
+resp.body_raw = btoa(JSON.stringify(data));
+```
+
+Compressed responses are passed on as they are. If you want to edit the body, remove `accept-encoding` from the request headers so that the server doesn't compress it. `atob` and `btoa` work on bytes, so take care when editing text that isn't ASCII.
+
+#### Options
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `preserveHost` | `false` | Send the client's `Host` header instead of the target's. |
+| `stripPrefix` | `false` | Send the path without the handler's prefix. |
+| `timeout` | `30000` | Milliseconds to wait for the complete response. |
+| `insecure` | `false` | Accept any TLS certificate, such as a self-signed one. |
+
+```javascript
+await forward("https://localhost:8443", req, { insecure: true, timeout: 5000 });
+```
+
+#### Headers
+
+`X-Forwarded-Host` and `X-Forwarded-Proto` are added to describe the original request, unless it already has them. Keycloak uses them to build its public URLs when it runs with `KC_PROXY_HEADERS=xforwarded`.
+
+Headers that only apply to one connection, such as `Connection` and `Transfer-Encoding`, are removed in both directions, and `Content-Length` is recalculated. Headers in [`WTT_EXCLUDE_HEADERS`](./configuration.md) aren't forwarded, because handlers never see them.
+
+#### Redirects and errors
+
+Redirects are returned to the client, not followed, and `Location` isn't changed. A `4xx` or `5xx` response is returned like any other. `forward` only throws when there is no usable response:
+
+- `BadGatewayError` (502): the server can't be reached, its certificate isn't trusted, or the connection breaks.
+- `GatewayTimeoutError` (504): the response isn't complete within `timeout`.
+
+If you don't catch them, the client gets that status, with the reason in the body.
+
+```javascript
+try {
+  Object.assign(resp, await forward("http://localhost:8080"));
+} catch (error) {
+  if (!(error instanceof BadGatewayError)) throw error;
+  resp.status = 503;
+  resp.body = "The backend is down";
+}
+```
+
+An invalid argument, such as an object for `headers`, is an ordinary error: the client gets a 500, and the message is shown on the handler execution.
+
+#### Limits
+
+- **Don't forward to `wtt` itself** in a way that matches the same handler again. Nothing detects the loop.
+- Responses are buffered, so endless streams (such as server-sent events) end in a timeout. WebSockets aren't supported.
+- Request bodies over 100 KB are rejected with a 413 before any handler runs.
+- Query strings are re-encoded: `%20` becomes `+`, and `?flag` becomes `?flag=`. A signature over the exact URL won't match.
+- A gzip or deflate request body sent over HTTP/1.1 is decompressed when `wtt` receives it, so it's forwarded uncompressed, without its `Content-Encoding`. Over HTTP/2 it's forwarded as sent.
+- Over HTTP/1.1, some response headers are added or completed: `X-Powered-By`, an `ETag` if there is none, a `Content-Type` if there is none, and `; charset=utf-8` on text and JSON types without a charset. The status message isn't passed on.
+
 ## JWT Authentication
 
 If your handler is configured with JWT verification, use the `jwt` utilities:
@@ -299,7 +410,8 @@ Throw HTTP errors to stop processing and return error responses:
 
 ```javascript
 // Validate request
-if (!req.body || !req.body.email) {
+const data = JSON.parse(atob(req.body ?? "") || "{}");
+if (!data.email) {
   throw new BadRequestError("Email is required");
 }
 
@@ -319,7 +431,7 @@ if (!resource) {
 }
 
 // Handle validation errors
-if (!isValidData(req.body)) {
+if (!isValidData(data)) {
   throw new UnprocessableEntityError("Invalid data format");
 }
 
@@ -351,6 +463,7 @@ These errors set the HTTP response status code and stop handler processing:
 - `TooManyRequestsError` (429) - Rate limit exceeded
 - `InternalServerError` (500) - Server error
 - `NotImplementedError` (501) - Feature not implemented
+- `BadGatewayError` (502) - Upstream server unreachable
 - `ServiceUnavailableError` (503) - Service unavailable
 - `GatewayTimeoutError` (504) - Gateway timeout
 
@@ -467,12 +580,19 @@ if (req.method === "POST") {
     throw new BadRequestError("Request body is required");
   }
   
-  if (!req.body.email || !req.body.name) {
+  let data;
+  try {
+    data = JSON.parse(atob(req.body));
+  } catch {
+    throw new BadRequestError("Request body must be JSON");
+  }
+
+  if (!data.email || !data.name) {
     throw new UnprocessableEntityError("Email and name are required");
   }
   
   // Store validated data for next handler
-  locals.validatedData = req.body;
+  locals.validatedData = data;
 }
 ```
 
@@ -481,6 +601,19 @@ if (req.method === "POST") {
 ```javascript
 await sleep(1000); // wait 1 second
 resp.status = 200;
+```
+
+### Reverse Proxy Handler
+
+Forwards everything under `/auth` to Keycloak, so you can inspect a login flow. Set the handler's method to `*` and its path to `/auth`.
+
+```javascript
+const forwardResponse = await forward("http://keycloak:8080", {
+  ...req,
+  headers: [...req.headers, ["x-forwarded-by", "webhook-testing-tool"]],
+});
+
+Object.assign(resp, forwardResponse);
 ```
 
 ### Rate Limiting Handler

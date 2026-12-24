@@ -32,6 +32,7 @@ Every request becomes a **request event**, stored in SQLite and streamed to the 
 | `http_version` | `1.1` or `2.0`. |
 | `tls_info` | Negotiated TLS version and cipher, session reuse, SNI server name, ALPN protocol, and the server certificate the connection used. Populated for every request on the HTTPS port, HTTP/1.1 or HTTP/2; see [TLS](./tls.md). |
 | `http2_info` | Pseudo-headers, stream, and SETTINGS frames. See [HTTP/2](./http2.md). |
+| `parent_request_id` | For a request that a handler sent with `forward()`, the ID of the request it was handling. |
 | `status` | `running` while handlers execute, then `complete` or `error`. |
 
 Bodies are stored as raw bytes and handed to the dashboard base64-encoded, so binary payloads survive intact. [Inspecting requests](./inspecting-requests.md) covers how to read them back.
@@ -50,7 +51,7 @@ Excluded headers never reach handlers either.
 
 With no matching handler, `wtt` returns `200 OK` and an empty body.
 
-Handlers change that. They match on method and path, chain like Express middleware, and can set any status, headers, and body. A handler can also break the protocol on purpose — write raw bytes to the socket, or abort the connection outright — to test how your client copes. See [Handlers](./handlers.md).
+Handlers change that. They match on method and path, chain like Express middleware, and can set any status, headers, and body, or [forward the request](./handlers.md) to another server. A handler can also break the protocol on purpose — write raw bytes to the socket, or abort the connection outright — to test how your client copes. See [Handlers](./handlers.md).
 
 ## Trying it
 
