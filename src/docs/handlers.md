@@ -13,6 +13,7 @@ Handlers are transpiled from Typescript and executed in a sandboxed context with
 3. Access request-local state in `locals` or globally shared state in `shared`.
 4. Access additional execution context from `ctx`.
 5. Use a collection of utilities like `sleep`, `jwt`, and `console`.
+6. Use the es-toolkit library as `_`.
 
 ### Handler Chains
 
@@ -213,6 +214,36 @@ await sleep(100);
 ```
 
 Handler code is automatically wrapped in an `async` function, so you can use top-level `await` in the handler body.
+
+### Utility functions (`_`)
+
+The [es-toolkit](https://es-toolkit.dev) library is available as `_`, with functions for working with arrays, objects, strings, promises, and more. The code editor autocompletes them. See the [es-toolkit reference](https://es-toolkit.dev/reference/array/at.html) for the full list.
+
+```javascript
+// Group query parameters by name
+const params = _.groupBy(req.query, ([key]) => key);
+
+// Pick some fields from a JSON body
+const body = JSON.parse(atob(req.body));
+resp.body = _.pick(body, ["id", "email"]);
+
+// Compare values deeply
+if (!_.isEqual(body.tags, ["a", "b"])) {
+  throw new UnprocessableEntityError("Unexpected tags");
+}
+
+// Retry something that may fail, waiting 100 ms between attempts
+const result = await _.retry(async () => doSomething(), {
+  retries: 3,
+  delay: 100,
+});
+```
+
+Notes:
+
+- This is the standard `es-toolkit`, not the lodash-compatible `es-toolkit/compat`. Some lodash functions, such as `_.get` and `_.set`, aren't included, and some behave differently. For example, `_.delay(ms)` returns a promise.
+- The library is loaded the first time a handler uses `_` in each execution, which takes about 1 ms. Handlers that don't use `_` aren't affected.
+- You can still declare your own `_` variable, which replaces the library in that handler.
 
 ### Base64 Encoding/Decoding (`btoa`, `atob`)
 

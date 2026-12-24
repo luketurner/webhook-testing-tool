@@ -105,6 +105,66 @@ describe("handleRequest()", () => {
     });
   });
 
+  describe("es-toolkit (_)", () => {
+    const bodyOf = (resp: Partial<RequestEvent>) =>
+      JSON.parse(Buffer.from(resp.response_body!, "base64").toString());
+
+    test("handlers can use _", async () => {
+      defineHandler(
+        1,
+        "GET",
+        "/",
+        "resp.body = _.groupBy(req.query, ([key]) => key);",
+      );
+      request.request_query_params = [
+        ["a", "1"],
+        ["b", "2"],
+        ["a", "3"],
+      ];
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeNull();
+      expect(bodyOf(resp)).toEqual({
+        a: [
+          ["a", "1"],
+          ["a", "3"],
+        ],
+        b: [["b", "2"]],
+      });
+    });
+
+    test("await _.delay() is awaited", async () => {
+      defineHandler(1, "GET", "/", "await _.delay(10); resp.status = 201;");
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeNull();
+      expect(resp.response_status).toBe(201);
+    });
+
+    test("a handler can declare its own _", async () => {
+      defineHandler(1, "GET", "/", "const _ = [1, 2]; resp.body = _;");
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeNull();
+      expect(bodyOf(resp)).toEqual([1, 2]);
+    });
+
+    test("changing _ in one handler doesn't affect the next one", async () => {
+      defineHandler(1, "*", "/", "_.chunk = () => 'changed';");
+      defineHandler(2, "GET", "/", "resp.body = _.chunk([1, 2], 1);");
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeNull();
+      expect(bodyOf(resp)).toEqual([[1], [2]]);
+    });
+
+    test("calling a function that doesn't exist is an execution error", async () => {
+      defineHandler(1, "GET", "/", "_.notAFunction();");
+      const [err, resp] = await handleRequest(request);
+      expect(err).not.toBeNull();
+      expect(resp.response_status).toBe(500);
+      const [execution] = getHandlerExecutionsByRequestId(request.id);
+      expect(execution.status).toBe("error");
+      expect(execution.error_message).toContain("_.notAFunction");
+    });
+  });
+
   describe("path parameter functionality", () => {
     test("it should extract single parameter", async () => {
       defineHandler(1, "GET", "/users/:id", "resp.body = req.params.id");

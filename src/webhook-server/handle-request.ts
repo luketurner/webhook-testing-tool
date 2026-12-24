@@ -4,7 +4,6 @@ import Router from "router";
 import { getAllHandlers } from "@/handlers/model";
 import type { RequestEvent } from "@/request-events/schema";
 import { now } from "@/util/datetime";
-import { runInNewContext } from "vm";
 import { deepFreeze } from "@/util/object";
 import { randomUUID } from "@/util/uuid";
 import {
@@ -27,7 +26,7 @@ import {
   type ClientCertVerificationResult,
 } from "@/util/client-cert-verification";
 import { isBlank } from "@/util/pem";
-import { Transpiler } from "bun";
+import { runHandlerCode } from "@/handler-runtime/run-handler-code";
 
 type NextFunction = (error?: Error) => void;
 
@@ -220,13 +219,7 @@ export async function handleRequest(
             return new Promise((resolve) => setTimeout(resolve, ms));
           };
 
-          const transpiler = new Transpiler({ loader: "ts" });
-          const code = transpiler.transformSync(handler.code);
-
-          // Wrap the code in an async function to support await
-          const wrappedCode = `(async () => { ${code} })()`;
-
-          await runInNewContext(wrappedCode, {
+          await runHandlerCode(handler.code, {
             req: deepFreeze(req),
             resp,
             locals,

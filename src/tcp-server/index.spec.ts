@@ -1,6 +1,8 @@
 import { test, expect, afterEach, beforeEach } from "bun:test";
 import { startTcpServer } from "./index";
 import { getAllTcpConnections } from "@/tcp-connections/model";
+import { createTcpHandler } from "@/tcp-handlers/model";
+import { randomUUID } from "@/util/uuid";
 import { sleep } from "bun";
 import { parseBase64 } from "@/util/base64";
 
@@ -187,5 +189,28 @@ test("TCP server accumulates data from multiple sends", async () => {
   expect(connections[0].received_data).toBe(expectedData);
   expect(connections[0].sent_data).toBe(expectedSent);
 
+  socket.end();
+});
+
+test("TCP handlers can use es-toolkit as _", async () => {
+  createTcpHandler({
+    id: randomUUID(),
+    version_id: "1",
+    name: "Test handler",
+    code: "send(_.words(data).map(_.capitalize).join(' '));",
+    enabled: true,
+  });
+  const received = Promise.withResolvers<string>();
+  const socket = await Bun.connect({
+    hostname: "localhost",
+    port: TEST_PORT,
+    socket: {
+      data(_socket, data) {
+        received.resolve(data.toString());
+      },
+    },
+  });
+  socket.write("hello tcp_server");
+  expect(await received.promise).toBe("Hello Tcp Server");
   socket.end();
 });

@@ -9,8 +9,7 @@ import { broadcastEvent } from "@/db/events";
 import { now } from "@/util/datetime";
 import type { Socket } from "bun";
 import { getActiveTcpHandler } from "@/tcp-handlers/model";
-import { runInNewContext } from "vm";
-import { Transpiler } from "bun";
+import { runHandlerCode } from "@/handler-runtime/run-handler-code";
 import { deepFreeze } from "@/util/object";
 import { getSharedState, updateSharedState } from "@/shared-state/model";
 import {
@@ -149,14 +148,8 @@ export function startTcpServer(port: number) {
               return new Promise((resolve) => setTimeout(resolve, ms));
             };
 
-            const transpiler = new Transpiler({ loader: "ts" });
-            const code = transpiler.transformSync(tcpHandler.code);
-
-            // Wrap the code in an async function to support await
-            const wrappedCode = `(async () => { ${code} })()`;
-
             // Execute the handler
-            runInNewContext(wrappedCode, {
+            runHandlerCode(tcpHandler.code, {
               data: deepFreeze(dataString),
               send,
               console: captureConsole,
