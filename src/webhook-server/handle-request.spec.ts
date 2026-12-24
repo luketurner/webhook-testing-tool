@@ -8,6 +8,7 @@ import { handleRequest } from "@/webhook-server/handle-request";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { createHandler } from "../handlers/model";
 import { getSharedState, updateSharedState } from "@/shared-state/model";
+import { acquireSharedState } from "@/shared-state/live";
 import { X509Certificate } from "crypto";
 import { getMtlsTestFixtures } from "./mtls-test-fixtures";
 
@@ -1638,6 +1639,24 @@ describe("handleRequest()", () => {
         "[WARN] Can't be stored as JSON, so not saved: shared.big",
       );
       expect(getSharedState().data).toEqual({ ok: true });
+    });
+
+    test("it should respond 500 and release shared if the response is invalid", async () => {
+      defineHandler(1, "GET", "/", `shared.ran = true; resp.status = "bad";`);
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeTruthy();
+      expect(resp.response_status).toBe(500);
+      expect(JSON.parse(atob(resp.response_body!))).toEqual({
+        error:
+          "Error running responder script. See application logs for more details.",
+      });
+      expect(getSharedState().data).toEqual({ ran: true });
+
+      // With no lease left, the next one loads from the database again
+      updateSharedState({ reloaded: true });
+      const lease = acquireSharedState();
+      expect(lease.data).toEqual({ reloaded: true });
+      lease.release();
     });
   });
 

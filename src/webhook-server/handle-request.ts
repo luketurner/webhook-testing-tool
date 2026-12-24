@@ -35,6 +35,9 @@ import { Transpiler } from "bun";
 
 type NextFunction = (error?: Error) => void;
 
+const SCRIPT_ERROR_MESSAGE =
+  "Error running responder script. See application logs for more details.";
+
 async function performJWTVerification(
   req: HandlerRequest,
   handler: { jku?: string; jwks?: string },
@@ -310,8 +313,7 @@ async function runHandlers(
           } else {
             resp.status = 500;
             resp.body = {
-              error:
-                "Error running responder script. See application logs for more details.",
+              error: SCRIPT_ERROR_MESSAGE,
             };
 
             // Update to error status with error message and captured data
@@ -344,14 +346,30 @@ async function runHandlers(
       (err?: Error) => {
         if (err) error = err;
 
-        // AIDEV-NOTE: If resp.socket is set, include it in the response with a special marker
-        // This allows the webhook server to write raw data directly to the socket
-        const responseEvent = handlerResponseToRequestEvent(response);
-        if (response.socket !== undefined) {
-          (responseEvent as any)._socketRawData = response.socket;
-        }
+        // AIDEV-NOTE: A throw from this callback would leave the promise
+        // unsettled, so the request would hang and `shared` would never be released
+        try {
+          // AIDEV-NOTE: If resp.socket is set, include it in the response with a special marker
+          // This allows the webhook server to write raw data directly to the socket
+          const responseEvent = handlerResponseToRequestEvent(response);
+          if (response.socket !== undefined) {
+            (responseEvent as any)._socketRawData = response.socket;
+          }
 
-        resolve([error, responseEvent]);
+          resolve([error, responseEvent]);
+        } catch (e) {
+          console.error("Invalid handler response", e);
+          resolve([
+            // Keep an earlier error, so that a socket abort still happens
+            error ?? (e as Error),
+            handlerResponseToRequestEvent({
+              headers: [],
+              status: 500,
+              statusMessage: null,
+              body: { error: SCRIPT_ERROR_MESSAGE },
+            }),
+          ]);
+        }
       },
     );
   });
