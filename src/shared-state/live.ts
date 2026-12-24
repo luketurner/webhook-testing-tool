@@ -14,13 +14,18 @@ export interface SharedStateLease {
    * stored as JSON; those keep their last saved value.
    */
   save(): string[];
-  /** Gives up the lease. The last one saves the object and drops it. */
+  /**
+   * Gives up the lease. The last one saves the object and drops it. If the
+   * database write fails, the object is kept until a later save succeeds.
+   */
   release(): void;
 }
 
 // AIDEV-NOTE: The app is a single process, so one in-memory object is enough for
 // every HTTP and TCP handler. Holders of the lease must release it in all cases:
 // a leaked lease keeps the object (and the save timer) alive forever.
+// The object is only dropped once it is both unused and written to the database,
+// so that a failed write (e.g. SQLITE_BUSY) doesn't lose changes.
 class LiveSharedState {
   readonly data: SharedStateData = getSharedState().data;
   leases = 0;
@@ -37,6 +42,11 @@ class LiveSharedState {
     this.#timer.unref();
   }
 
+  /**
+   * Saves the object if it changed, then drops it if nothing holds a lease.
+   * Keys that can't be serialized aren't a write failure, so they don't keep
+   * the object alive.
+   */
   save(): string[] {
     const { entries, failedKeys } = this.#serialize();
     const json = toJsonObject(entries);
@@ -48,13 +58,17 @@ class LiveSharedState {
       } catch (e) {
         // Keep the old saved values so that the next save tries again.
         console.error("Error saving shared state", e);
+        return failedKeys;
       }
     }
+    if (this.leases === 0) this.#drop();
     return failedKeys;
   }
 
-  stop() {
+  #drop() {
     clearInterval(this.#timer);
+    // A late save() on a dropped object must not drop its replacement
+    if (live === this) live = null;
   }
 
   /** Serializes each key separately, so one bad value can't block the rest. */
@@ -87,7 +101,7 @@ let live: LiveSharedState | null = null;
 
 /**
  * Gets the live `shared` object, loading it from the database if no other
- * handler is using it. Call `release()` when the handler is done with it.
+ * handler is using it and it has no changes waiting to be written. Call `release()` when the handler is done with it.
  */
 export function acquireSharedState(): SharedStateLease {
   const state = (live ??= new LiveSharedState());
@@ -100,10 +114,7 @@ export function acquireSharedState(): SharedStateLease {
     release() {
       if (released) return;
       released = true;
-      if (--state.leases > 0) return;
-      state.stop();
-      live = null;
-      state.save();
+      if (--state.leases === 0) state.save();
     },
   };
 }

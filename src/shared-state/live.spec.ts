@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { sleep } from "bun";
+import { db } from "@/db";
 import { acquireSharedState, type SharedStateLease } from "./live";
 import { getSharedState, updateSharedState } from "./model";
 
@@ -83,6 +84,63 @@ describe("live shared state", () => {
     delete lease.data.a;
     lease.release();
     expect(getSharedState().data).toEqual({ b: 2 });
+  });
+
+  /** Makes every write to the shared state fail while `fn` runs. */
+  const withFailingWrites = (fn: () => void) => {
+    const log = spyOn(console, "error").mockImplementation(() => {});
+    db.run(`
+      CREATE TRIGGER fail_shared_state_writes BEFORE UPDATE ON shared_state
+      BEGIN SELECT RAISE(ABORT, 'write blocked'); END
+    `);
+    try {
+      fn();
+      expect(log).toHaveBeenCalled();
+    } finally {
+      db.run("DROP TRIGGER fail_shared_state_writes");
+      log.mockRestore();
+    }
+  };
+
+  test("keeps the object until a failed write succeeds", async () => {
+    updateSharedState({ count: 1 });
+    const a = acquire();
+    const first = a.data;
+    a.data.count = 2;
+    withFailingWrites(() => a.release());
+    expect(getSharedState().data).toEqual({ count: 1 });
+
+    await sleep(1200);
+    expect(getSharedState().data).toEqual({ count: 2 });
+
+    // Dropped, so it's reloaded and the old object is no longer saved
+    updateSharedState({ count: 3 });
+    first.count = 99;
+    await sleep(1200);
+    expect(getSharedState().data).toEqual({ count: 3 });
+    expect(acquire().data).toEqual({ count: 3 });
+  });
+
+  test("a new user gets the object that still has to be written", async () => {
+    const a = acquire();
+    a.data.first = true;
+    withFailingWrites(() => a.release());
+
+    const b = acquire();
+    expect(b.data).toBe(a.data);
+    // The timer's save succeeds, but the object is in use again
+    await sleep(1200);
+    expect(getSharedState().data).toEqual({ first: true });
+    expect(acquire().data).toBe(b.data);
+  });
+
+  test("a value that isn't JSON doesn't keep the object alive", () => {
+    const a = acquire();
+    a.data.big = 1n;
+    a.release();
+    const b = acquire();
+    expect(b.data).not.toBe(a.data);
+    expect(b.data).toEqual({});
   });
 
   test("a value that isn't JSON keeps its last saved value and doesn't block other keys", () => {
