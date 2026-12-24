@@ -101,7 +101,8 @@ let live: LiveSharedState | null = null;
 
 /**
  * Gets the live `shared` object, loading it from the database if no other
- * handler is using it and it has no changes waiting to be written. Call `release()` when the handler is done with it.
+ * handler is using it and it has no changes waiting to be written. Call
+ * `release()` when the handler is done with it.
  */
 export function acquireSharedState(): SharedStateLease {
   const state = (live ??= new LiveSharedState());
