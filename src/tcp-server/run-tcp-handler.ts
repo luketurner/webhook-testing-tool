@@ -1,7 +1,11 @@
 import "@/server-only";
 import { runInNewContext } from "vm";
 import { Transpiler } from "bun";
-import { acquireSharedState, unsavedKeysWarning } from "@/shared-state/live";
+import {
+  acquireSharedState,
+  unsavedKeysWarning,
+  type SharedStateLease,
+} from "@/shared-state/live";
 import type { TcpHandlerExecution } from "@/tcp-handler-executions/schema";
 import type { TcpHandler } from "@/tcp-handlers/schema";
 import { getErrorMessage } from "@/util/error-message";
@@ -33,9 +37,10 @@ export async function runTcpHandler(
 
   let status: TcpHandlerResult["status"] = "success";
   let errorMessage: string | null = null;
-  const shared = acquireSharedState();
+  let shared: SharedStateLease | undefined;
 
   try {
+    shared = acquireSharedState();
     const code = new Transpiler({ loader: "ts" }).transformSync(handler.code);
 
     // Wrap the code in an async function to support await
@@ -66,11 +71,13 @@ export async function runTcpHandler(
     status = "error";
     errorMessage = getErrorMessage(e);
   } finally {
-    const unsavedKeys = shared.save();
-    if (unsavedKeys.length > 0) {
-      consoleOutput.push(unsavedKeysWarning(unsavedKeys));
+    if (shared) {
+      const unsavedKeys = shared.save();
+      if (unsavedKeys.length > 0) {
+        consoleOutput.push(unsavedKeysWarning(unsavedKeys));
+      }
+      shared.release();
     }
-    shared.release();
   }
 
   if (consoleOutput.length > 0) {

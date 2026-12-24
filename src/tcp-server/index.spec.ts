@@ -12,6 +12,7 @@ import { getSharedState, updateSharedState } from "@/shared-state/model";
 import { TEST_PORT as WEBHOOK_PORT } from "@/test-config";
 import { randomUUID } from "@/util/uuid";
 import { sleep } from "bun";
+import { db } from "@/db";
 import { parseBase64 } from "@/util/base64";
 
 let server: ReturnType<typeof startTcpServer>;
@@ -329,6 +330,28 @@ describe("TCP handlers", () => {
     expect(client.received()).toBe("first\nsecond\n");
     expect(sentData()).toBe("first\nsecond\n");
     expect(getSharedState().data).toEqual({ x: 1 });
+  });
+
+  test("records a failure to load shared state", async () => {
+    updateSharedState({ kept: true });
+    defineHandler(`send("ok\\n");`);
+    const client = await openClient();
+
+    db.run("ALTER TABLE shared_state RENAME TO shared_state_hidden");
+    try {
+      client.socket.write("first");
+      await client.waitForData("error\n");
+      const [execution] = await finishedExecutions(1);
+      expect(execution.status).toBe("error");
+      expect(execution.error_message).toContain("shared_state");
+    } finally {
+      db.run("ALTER TABLE shared_state_hidden RENAME TO shared_state");
+    }
+
+    client.socket.write("second");
+    await client.waitForData("ok\n");
+    expect((await finishedExecutions(2))[1].status).toBe("success");
+    expect(getSharedState().data).toEqual({ kept: true });
   });
 
   test("records a syntax error", async () => {
