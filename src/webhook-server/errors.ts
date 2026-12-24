@@ -104,6 +104,14 @@ export class NotImplementedError extends HandlerError {
 }
 
 /**
+ * Thrown when an upstream server can't be reached or responds invalidly.
+ * Results in HTTP 502 Bad Gateway.
+ */
+export class BadGatewayError extends HandlerError {
+  readonly statusCode = 502;
+}
+
+/**
  * Thrown when the server is temporarily unavailable.
  * Results in HTTP 503 Service Unavailable.
  */
@@ -158,6 +166,7 @@ export const HandlerErrors = {
   TooManyRequestsError,
   InternalServerError,
   NotImplementedError,
+  BadGatewayError,
   ServiceUnavailableError,
   GatewayTimeoutError,
   AbortSocketError,

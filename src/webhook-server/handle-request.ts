@@ -28,6 +28,7 @@ import {
 } from "@/util/client-cert-verification";
 import { isBlank } from "@/util/pem";
 import { Transpiler } from "bun";
+import { createForward } from "./forward/forward";
 
 type NextFunction = (error?: Error) => void;
 
@@ -226,8 +227,10 @@ export async function handleRequest(
           // Wrap the code in an async function to support await
           const wrappedCode = `(async () => { ${code} })()`;
 
+          const handlerReq = deepFreeze(req);
+
           await runInNewContext(wrappedCode, {
-            req: deepFreeze(req),
+            req: handlerReq,
             resp,
             locals,
             ctx: deepFreeze(ctx),
@@ -236,6 +239,7 @@ export async function handleRequest(
             clientCert: clientCertUtils,
             shared: shared.data,
             sleep,
+            forward: createForward(requestEvent, handlerReq),
             btoa,
             atob,
             ...HandlerErrors,
