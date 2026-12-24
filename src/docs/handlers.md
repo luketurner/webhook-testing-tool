@@ -269,7 +269,7 @@ Object.assign(resp, forwardResponse);
 - `method`, `url`, `headers`, and `query` are required, and `body` is optional.
 - `headers` and `query` are lists of `[name, value]` pairs, not objects.
 - `body` is a base64 string, like `req.body`. Use `btoa()` to encode text, or leave it out to send no body.
-- `url` is a path. It's added to the end of the base URL's path, and `query` is added after it. It's always a path, even if it starts with `//`: the host comes from the base URL.
+- `url` is a path. It's added to the end of the base URL's path, and `query` is added after it. It's always a path, even if it starts with `//`: the host comes from the base URL. `.` and `..` segments are resolved, and `forward` throws if they lead outside the base URL's path.
 
 A `*` handler on `/auth` sees `/auth/realms/x` as `/realms/x` in `req.url`, but `forward` sends the full original path unless you set `url` to something else. To send `/realms/x`, use the `stripPrefix` option.
 
@@ -305,7 +305,7 @@ await forward("https://localhost:8443", req, { insecure: true, timeout: 5000 });
 
 `X-Forwarded-Host` and `X-Forwarded-Proto` are added to describe the original request, unless it already has them. Keycloak uses them to build its public URLs when it runs with `KC_PROXY_HEADERS=xforwarded`.
 
-Headers that only apply to one connection, such as `Connection` and `Transfer-Encoding`, are removed in both directions, and `Content-Length` is recalculated. The client's `Connection` header can't remove headers that your handler adds or changes. A `HEAD` response keeps the server's `Content-Length`, and none is added if the server didn't send one. Headers in [`WTT_EXCLUDE_HEADERS`](./configuration.md) aren't forwarded, because handlers never see them.
+Headers that only apply to one connection, such as `Connection` and `Transfer-Encoding`, are removed in both directions, and `Content-Length` is recalculated. The client's `Connection` header can't remove headers that your handler adds or changes. When a `HEAD` request is forwarded as `HEAD`, the response keeps the server's `Content-Length`, and none is added if the server didn't send one. Headers in [`WTT_EXCLUDE_HEADERS`](./configuration.md) aren't forwarded, because handlers never see them.
 
 #### Redirects and errors
 
@@ -314,7 +314,7 @@ Redirects are returned to the client, not followed, and `Location` isn't changed
 - `BadGatewayError` (502): the server can't be reached, its certificate isn't trusted, or the connection breaks.
 - `GatewayTimeoutError` (504): the response isn't complete within `timeout`.
 
-If you don't catch them, the client gets that status, with the reason in the body.
+If you don't catch them, the client gets that status, with the reason in the body. A failure you only handle with `.then()`, without `await` or `.catch()`, is written to the server log.
 
 ```javascript
 try {
@@ -326,7 +326,7 @@ try {
 }
 ```
 
-If a handler throws after assigning a forwarded response to `resp`, the error replaces its body, and headers that describe that body (such as `Content-Type`, `Content-Encoding` and `ETag`) are removed. **Other headers are still sent, including the server's `Set-Cookie`.** To send none of them, set `resp.headers = []` before throwing, or check the response before assigning it to `resp`.
+If a handler throws after assigning a forwarded response to `resp`, the error replaces its body, and headers that describe that body (such as `Content-Type`, `Content-Encoding` and `ETag`) are removed. `Content-Encoding` and `Content-Length` are removed from every error response, even if you copied only the headers. **Other headers are still sent, including the server's `Set-Cookie`.** To send none of them, set `resp.headers = []` before throwing, or check the response before assigning it to `resp`.
 
 An invalid argument, such as an object for `headers`, is an ordinary error: the client gets a 500, and the message is shown on the handler execution.
 
@@ -336,7 +336,7 @@ An invalid argument, such as an object for `headers`, is an ordinary error: the 
 - Responses are buffered, so endless streams (such as server-sent events) end in a timeout. WebSockets aren't supported.
 - Request bodies over 100 KB are rejected with a 413 before any handler runs.
 - Query strings are re-encoded: `%20` becomes `+`, and `?flag` becomes `?flag=`. A signature over the exact URL won't match.
-- A gzip or deflate request body sent over HTTP/1.1 is decompressed when `wtt` receives it, so it's forwarded uncompressed, without its `Content-Encoding`. Over HTTP/2 it's forwarded as sent.
+- A gzip or deflate request body sent over HTTP/1.1 is decompressed when `wtt` receives it, so it's forwarded uncompressed, without its `Content-Encoding`. The header is kept if your handler replaces the body with one in that encoding. Over HTTP/2 it's forwarded as sent.
 - Over HTTP/1.1, some response headers are added or completed: `X-Powered-By`, an `ETag` if there is none, a `Content-Type` if there is none, and `; charset=utf-8` on text and JSON types without a charset. The status message isn't passed on.
 
 ## JWT Authentication

@@ -17,4 +17,30 @@ describe("buildTargetUrl()", () => {
     expect(url.href).toBe("http://good.test/base/x?a=1&b=2&c=3+4");
     expect(base.href).toBe("http://good.test/base?a=1");
   });
+
+  test.each([
+    "/../admin",
+    "/x/../../admin",
+    "/%2e%2e/admin",
+    "/..\\admin",
+    "/..",
+    "/../publicx",
+  ])("a path can't leave the base URL's path: %s", (path) => {
+    expect(() =>
+      buildTargetUrl(new URL("http://good.test/public/"), path, []),
+    ).toThrow("leaves the base URL's path");
+  });
+
+  test.each([
+    ["/public", "/a/../b", "/public/b"],
+    ["/public/", "/..%2Fadmin", "/public/..%2Fadmin"],
+    ["/public/", "//a%2Fb/", "/public//a%2Fb/"],
+    ["/public", "/", "/public/"],
+    ["/public", "/.", "/public/"],
+    ["/public//", "/a", "/public//a"],
+    ["", "/../a", "/a"],
+  ])("keeps paths under the base path: %s + %s", (base, path, expected) => {
+    const url = buildTargetUrl(new URL(`http://good.test${base}`), path, []);
+    expect(url.pathname).toBe(expected);
+  });
 });

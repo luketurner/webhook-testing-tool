@@ -20,7 +20,7 @@ import { createAcmeChallengeHandler } from "./acme-challenge";
 import { groupHeaderValues } from "./header-values";
 import { extractClientCertChain, extractTlsInfo } from "./tls-info";
 import {
-  processRequest,
+  processRequestSafely,
   EMPTY_SENT,
   type NormalizedRequest,
   type Responder,
@@ -130,6 +130,11 @@ function createExpressResponder(
   return {
     send(outcome) {
       return new Promise<SentResponse>((resolve) => {
+        if (res.headersSent) {
+          resolve(EMPTY_SENT);
+          return;
+        }
+
         // AIDEV-NOTE: Destroy the socket without sending any response.
         if (outcome.kind === "abort") {
           req.socket.destroy();
@@ -167,8 +172,8 @@ function createExpressResponder(
 }
 
 app.all("*", async (req: express.Request, res: express.Response) => {
-  await processRequest(
-    normalizeExpressRequest(req),
+  await processRequestSafely(
+    () => normalizeExpressRequest(req),
     createExpressResponder(req, res),
   );
 });

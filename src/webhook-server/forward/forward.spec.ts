@@ -13,6 +13,7 @@ import { gzipSync } from "node:zlib";
 import {
   createRequestEvent,
   deleteRequestEvent,
+  getAllRequestEvents,
   getForwardedRequestEventsMeta,
   getRequestEvent,
 } from "@/request-events/model";
@@ -315,6 +316,37 @@ describe("forward()", () => {
     });
   });
 
+  describe("a body the handler replaced", () => {
+    const post = () =>
+      inbound({
+        request_method: "POST",
+        request_headers: [["content-encoding", "gzip"]],
+        request_body: b64("plain text"),
+      });
+
+    test("keeps Content-Encoding if the handler compressed it", async () => {
+      const { event, req } = post();
+      const gzipped = gzipSync("new text");
+      await createForward(event, req)(baseUrl, {
+        ...req,
+        body: b64(gzipped),
+      });
+      expect(headerValues(received[0].headers, "content-encoding")).toEqual([
+        "gzip",
+      ]);
+      expect(received[0].body.equals(gzipped)).toBe(true);
+    });
+
+    test("drops Content-Encoding if the new body isn't compressed", async () => {
+      const { event, req } = post();
+      await createForward(event, req)(baseUrl, {
+        ...req,
+        body: b64("new text"),
+      });
+      expect(headerValues(received[0].headers, "content-encoding")).toEqual([]);
+    });
+  });
+
   describe("bodies", () => {
     const binary = Buffer.from([0, 255, 128, 10, 13, 0]);
 
@@ -382,6 +414,28 @@ describe("forward()", () => {
         "2",
       ]);
     });
+  });
+
+  test("drops a HEAD response's Content-Length for a GET request", async () => {
+    respond = (_req, res) => {
+      res.setHeader("content-length", "1234");
+      res.end();
+    };
+    const { event, req } = inbound();
+    const response = await createForward(event, req)(baseUrl, {
+      ...req,
+      method: "HEAD",
+    });
+    expect(headerValues(response.headers, "content-length")).toEqual([]);
+  });
+
+  test("forwards after the original request was deleted", async () => {
+    const { event, req } = inbound();
+    deleteRequestEvent(event.id);
+    const response = await createForward(event, req)(baseUrl);
+    expect(response.body_raw).toBe(b64("ok"));
+    const [outbound] = getAllRequestEvents();
+    expect(getRequestEvent(outbound.id).parent_request_id).toBeNull();
   });
 
   describe("responses", () => {

@@ -1,4 +1,7 @@
-import { getAllRequestEvents } from "@/request-events/model";
+import {
+  clearRequestEvents,
+  getAllRequestEvents,
+} from "@/request-events/model";
 import { TEST_SSL_PORT } from "@/test-config";
 import { describe, expect, test } from "bun:test";
 import http2 from "node:http2";
@@ -354,5 +357,31 @@ describe("HTTP/2 repeated response headers", () => {
     const result = await h2Request("/h2-head-unknown", { method: "HEAD" });
     expect(result.status).toBe(200);
     expect(result.headers["content-length"]).toBeUndefined();
+  });
+});
+
+describe("HTTP/2 failures while processing", () => {
+  const defineHandler = (path: string, code: string) =>
+    createHandler({
+      id: randomUUID(),
+      version_id: "1",
+      name: "h2 failures",
+      method: "*",
+      path,
+      code,
+      order: 0,
+    });
+
+  test("answers a request that is deleted while its handler runs", async () => {
+    defineHandler("/h2-deleted", `await sleep(200); resp.status = 201;`);
+    const result = h2Request("/h2-deleted");
+    await Bun.sleep(100);
+    clearRequestEvents();
+    expect((await result).status).toBe(201);
+  });
+
+  test("answers 500 for a response that can't be sent", async () => {
+    defineHandler("/h2-invalid", `resp.status = "teapot";`);
+    expect((await h2Request("/h2-invalid")).status).toBe(500);
   });
 });

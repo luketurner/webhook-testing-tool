@@ -1,5 +1,8 @@
 import { createHandler } from "@/handlers/model";
-import { getAllRequestEvents } from "@/request-events/model";
+import {
+  clearRequestEvents,
+  getAllRequestEvents,
+} from "@/request-events/model";
 import { TEST_PORT } from "@/test-config";
 import { randomUUID } from "@/util/uuid";
 import { beforeAll, describe, expect, test } from "bun:test";
@@ -769,6 +772,33 @@ describe("Webhook Server Integration Tests", () => {
         (e) => e.request_url === "/head",
       );
       expect(event?.status).toBe("complete");
+    });
+  });
+
+  describe("failures while processing", () => {
+    const defineHandler = (path: string, code: string) =>
+      createHandler({
+        id: randomUUID(),
+        version_id: "1",
+        name: "failures",
+        method: "*",
+        path,
+        code,
+        order: 0,
+      });
+
+    test("answers a request that is deleted while its handler runs", async () => {
+      defineHandler("/deleted", `await sleep(100); resp.status = 201;`);
+      const response = fetch(`${baseUrl}/deleted`);
+      await Bun.sleep(30);
+      clearRequestEvents();
+      expect((await response).status).toBe(201);
+    });
+
+    test("answers 500 for a response that can't be sent", async () => {
+      defineHandler("/invalid", `resp.status = "teapot";`);
+      const response = await fetch(`${baseUrl}/invalid`);
+      expect(response.status).toBe(500);
     });
   });
 });

@@ -52,6 +52,10 @@ export function getRequestEvent(id: RequestId): RequestEvent {
   ) as RequestEvent;
 }
 
+export function requestEventExists(id: RequestId): boolean {
+  return !!db.query(`select 1 from "${tableName}" where id = $id;`).get({ id });
+}
+
 export function getRequestEventMeta(id: RequestId): RequestEventMeta {
   return requestEventMetaSchema.parse(
     db

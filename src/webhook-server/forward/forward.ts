@@ -1,6 +1,10 @@
 import "@/server-only";
 import type { RequestEvent } from "@/request-events/schema";
-import { createRequestEvent, updateRequestEvent } from "@/request-events/model";
+import {
+  createRequestEvent,
+  requestEventExists,
+  updateRequestEvent,
+} from "@/request-events/model";
 import { appEvents } from "@/db/events";
 import { fromBufferLike, parseBase64, type Base64 } from "@/util/base64";
 import { now } from "@/util/datetime";
@@ -75,7 +79,11 @@ export function createForward(
     return {
       status: response.status,
       statusMessage: response.statusMessage,
-      headers: filterForwardedResponseHeaders(response.headers, request.method),
+      headers: filterForwardedResponseHeaders(
+        response.headers,
+        // Only a HEAD answered with a HEAD keeps the server's Content-Length.
+        request.method === "HEAD" && event.request_method === "HEAD",
+      ),
       body_raw: parseBase64(response.body.toString("base64")),
     };
   };
@@ -99,7 +107,8 @@ async function sendRecordedRequest(
     id: randomUUID(),
     type: "outbound",
     status: "running",
-    parent_request_id: parent.id,
+    // The parent can already have been deleted from the dashboard.
+    parent_request_id: requestEventExists(parent.id) ? parent.id : null,
     request_method: request.method,
     // Query parameters are stored separately, as for other outbound events.
     request_url: request.url.origin + request.url.pathname,

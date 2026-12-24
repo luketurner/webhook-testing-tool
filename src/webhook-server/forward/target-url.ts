@@ -18,7 +18,17 @@ export function buildTargetUrl(
 
   // AIDEV-NOTE: Assigning `pathname` (rather than parsing a joined string)
   // means a path like "//evil.com" can never change the target host.
-  target.pathname = target.pathname.replace(/\/$/, "") + pathname;
+  const basePath = target.pathname.replace(/\/$/, "");
+  target.pathname = basePath + pathname;
+  // Assigning also resolves "." and ".." segments, which can climb out of it.
+  if (
+    target.pathname !== basePath &&
+    !target.pathname.startsWith(basePath + "/")
+  ) {
+    throw new TypeError(
+      `forward() request.url: ${JSON.stringify(pathname)} leaves the base URL's path ${JSON.stringify(basePath)}`,
+    );
+  }
 
   for (const [key, value] of [...new URLSearchParams(pathQuery), ...query]) {
     target.searchParams.append(key, value);

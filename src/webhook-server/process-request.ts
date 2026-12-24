@@ -95,17 +95,49 @@ export async function processRequest(
   const outcome = toResponseOutcome(error, response);
   const sent = await responder.send(outcome);
 
-  const updatedEvent = updateRequestEvent({
-    id: event.id,
-    status: "complete",
-    response_status: sent.status,
-    response_status_message: sent.statusMessage,
-    response_headers: sent.headers,
-    response_body:
-      sent.body && sent.body.length > 0 ? fromBufferLike(sent.body) : null,
-    response_timestamp: now(),
-  });
-  appEvents.emit("request:updated", updatedEvent);
+  // AIDEV-NOTE: The event can be deleted from the dashboard while its handlers
+  // run, so only log a failure to update it.
+  try {
+    const updatedEvent = updateRequestEvent({
+      id: event.id,
+      status: "complete",
+      response_status: sent.status,
+      response_status_message: sent.statusMessage,
+      response_headers: sent.headers,
+      response_body:
+        sent.body && sent.body.length > 0 ? fromBufferLike(sent.body) : null,
+      response_timestamp: now(),
+    });
+    appEvents.emit("request:updated", updatedEvent);
+  } catch (error) {
+    console.error("Failed to record response:", error);
+  }
+}
+
+/**
+ * What transports call: normalizes and processes a request without ever
+ * rejecting, since nothing above them would handle it. Answers 500 on failure;
+ * `responder` ignores that if a response has already been sent.
+ */
+export async function processRequestSafely(
+  normalize: () => NormalizedRequest,
+  responder: Responder,
+): Promise<void> {
+  try {
+    await processRequest(normalize(), responder);
+  } catch (error) {
+    console.error("Error processing request:", error);
+    try {
+      await responder.send({
+        kind: "http",
+        status: 500,
+        headers: [],
+        body: null,
+      });
+    } catch (sendError) {
+      console.error("Error sending the error response:", sendError);
+    }
+  }
 }
 
 function toResponseOutcome(

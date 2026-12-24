@@ -13,7 +13,7 @@ import {
   type ExtractTlsInfoOptions,
 } from "../tls-info";
 import {
-  processRequest,
+  processRequestSafely,
   EMPTY_SENT,
   type NormalizedRequest,
   type Responder,
@@ -26,7 +26,7 @@ function createHttp2Responder(stream: ServerHttp2Stream): Responder {
   return {
     send(outcome) {
       return new Promise((resolve) => {
-        if (stream.destroyed) {
+        if (stream.destroyed || stream.headersSent) {
           resolve(EMPTY_SENT);
           return;
         }
@@ -148,19 +148,9 @@ export function handleHttp2Stream(
   // so it is always safe to wait for it before processing.
   stream.on("end", () => {
     const body = Buffer.concat(chunks);
-    const normalized = normalizeHttp2Request(
-      stream,
-      headers,
-      flags,
-      body,
-      tlsOptions,
+    void processRequestSafely(
+      () => normalizeHttp2Request(stream, headers, flags, body, tlsOptions),
+      createHttp2Responder(stream),
     );
-
-    processRequest(normalized, createHttp2Responder(stream)).catch((err) => {
-      console.error("Error processing HTTP/2 request:", err);
-      if (!stream.destroyed) {
-        stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR);
-      }
-    });
   });
 }

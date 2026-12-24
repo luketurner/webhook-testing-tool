@@ -1,5 +1,5 @@
 import { getHandlerExecutionsByRequestId } from "@/handler-executions/model";
-import { createRequestEvent } from "@/request-events/model";
+import { createRequestEvent, deleteRequestEvent } from "@/request-events/model";
 import type { RequestEvent } from "@/request-events/schema";
 import { parseBase64 } from "@/util/base64";
 import { now } from "@/util/datetime";
@@ -2049,5 +2049,35 @@ describe("handleRequest()", () => {
         "request.headers: must be a list of [name, value] string pairs",
       );
     });
+  });
+
+  test("deleting the request while a handler runs keeps the response", async () => {
+    defineHandler(1, "*", "/", `await sleep(50); resp.status = 201;`);
+    defineHandler(2, "*", "/", `resp.body = "second";`);
+    const promise = handleRequest(request);
+    deleteRequestEvent(request.id);
+    const [err, resp] = await promise;
+    expect(err).toBeNull();
+    expect(resp.response_status).toBe(201);
+    expect(resp.response_body).toBe(parseBase64(btoa("second")));
+  });
+
+  test("an error message isn't marked with the handler's encoding", async () => {
+    defineHandler(
+      1,
+      "*",
+      "/",
+      `resp.headers = [["Content-Encoding", "gzip"], ["Content-Length", "5"], ["X-Kept", "1"]];
+      throw new Error("oops");`,
+    );
+    const [, resp] = await handleRequest(request);
+    expect(resp.response_status).toBe(500);
+    expect(resp.response_headers).toEqual([["X-Kept", "1"]]);
+  });
+
+  test("rejects if the handlers leave an invalid response", async () => {
+    defineHandler(1, "*", "/", `resp.status = "teapot";`);
+    const error = await handleRequest(request).catch((e) => e);
+    expect(error).toBeInstanceOf(Error);
   });
 });

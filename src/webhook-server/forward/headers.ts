@@ -66,6 +66,23 @@ function originalHost(event: RequestEvent): string | undefined {
   );
 }
 
+/** Whether a base64 body starts like data in the given Content-Encoding. */
+function isCompressedAs(
+  body: string | null | undefined,
+  encoding: string,
+): boolean {
+  const [first, second] = Buffer.from(body ?? "", "base64");
+  switch (encoding.toLowerCase()) {
+    case "gzip":
+      return first === 0x1f && second === 0x8b;
+    case "deflate":
+      // A zlib header: method 8, and a multiple of 31 (RFC 1950).
+      return (first & 0x0f) === 8 && ((first << 8) | second) % 31 === 0;
+    default:
+      return false;
+  }
+}
+
 /** The exact headers to send downstream, in order. */
 export function buildForwardedRequestHeaders(
   event: RequestEvent,
@@ -81,12 +98,15 @@ export function buildForwardedRequestHeaders(
 
   // AIDEV-NOTE: On HTTP/1.x, body-parser has already decompressed the body the
   // handler sees, but the original Content-Encoding header is still there.
-  // Passing it on would describe a body we aren't sending.
+  // Passing it on would describe a body we aren't sending, unless the handler
+  // replaced the body with one it compressed itself.
   const contentEncoding = findHeader(request.headers, "content-encoding");
   if (
     contentEncoding !== undefined &&
     !event.http2_info &&
-    contentEncoding === findHeader(event.request_headers, "content-encoding")
+    contentEncoding === findHeader(event.request_headers, "content-encoding") &&
+    (request.body === event.request_body ||
+      !isCompressedAs(request.body, contentEncoding))
   ) {
     dropped.add("content-encoding");
   }
@@ -122,11 +142,11 @@ export function buildForwardedRequestHeaders(
 /** The downstream response headers that can be passed on to the client. */
 export function filterForwardedResponseHeaders(
   headers: KVList<string>,
-  requestMethod: string,
+  isHead: boolean,
 ): KVList<string> {
   const dropped = hopByHopNames(headers);
   // Recalculated when the response is sent, because the handler may rewrite the
   // body. A HEAD response has no body to calculate it from, so keep it there.
-  if (requestMethod !== "HEAD") dropped.add("content-length");
+  if (!isHead) dropped.add("content-length");
   return withoutHeaders(headers, dropped);
 }
