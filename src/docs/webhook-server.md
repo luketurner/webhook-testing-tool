@@ -33,7 +33,7 @@ Every request becomes a **request event**, stored in SQLite and streamed to the 
 | `tls_info` | Negotiated TLS version and cipher, session reuse, SNI server name, ALPN protocol, and the server certificate the connection used. Populated for every request on the HTTPS port, HTTP/1.1 or HTTP/2; see [TLS](./tls.md). |
 | `http2_info` | Pseudo-headers, stream, and SETTINGS frames. See [HTTP/2](./http2.md). |
 | `parent_request_id` | For a request that a handler sent with `forward()`, the ID of the request it was handling. |
-| `status` | `running` while handlers execute, then `complete` or `error`. |
+| `status` | `running` while handlers execute, then `complete` or `error`. A received request is `error` when the response couldn't be built or sent; the response fields then show what was sent instead, normally an empty 500. |
 
 Bodies are stored as raw bytes and handed to the dashboard base64-encoded, so binary payloads survive intact. [Inspecting requests](./inspecting-requests.md) covers how to read them back.
 

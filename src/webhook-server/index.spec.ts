@@ -795,10 +795,46 @@ describe("Webhook Server Integration Tests", () => {
       expect((await response).status).toBe(201);
     });
 
+    const recorded = (path: string) =>
+      getAllRequestEvents().find((event) => event.request_url === path);
+
     test("answers 500 for a response that can't be sent", async () => {
       defineHandler("/invalid", `resp.status = "teapot";`);
       const response = await fetch(`${baseUrl}/invalid`);
       expect(response.status).toBe(500);
+      expect(recorded("/invalid")).toMatchObject({
+        status: "error",
+        response_status: 500,
+      });
+    });
+
+    test("sends none of a failed response's headers with the 500", async () => {
+      defineHandler(
+        "/bad-header",
+        `resp.headers = [["Content-Encoding", "gzip"], ["Set-Cookie", "a=1"], ["Date", "Thu, 01 Jan 1970 00:00:00 GMT"], ["X-Bad", "a\\nb"]];`,
+      );
+      const response = await fetch(`${baseUrl}/bad-header`);
+      expect(response.status).toBe(500);
+      expect(response.headers.get("content-encoding")).toBeNull();
+      expect(response.headers.get("set-cookie")).toBeNull();
+      expect(response.headers.get("date")).not.toBeNull();
+      expect(response.headers.get("date")).not.toContain("1970");
+      expect(await response.json()).toEqual({ status: 500 });
+      const event = recorded("/bad-header");
+      expect(event?.status).toBe("error");
+      expect(event?.response_headers?.map(([name]) => name)).not.toContain(
+        "content-encoding",
+      );
+    });
+
+    test("records a status above 599", async () => {
+      defineHandler("/status-700", `resp.status = 700;`);
+      const response = await fetch(`${baseUrl}/status-700`);
+      expect(response.status).toBe(700);
+      expect(recorded("/status-700")).toMatchObject({
+        status: "complete",
+        response_status: 700,
+      });
     });
   });
 });

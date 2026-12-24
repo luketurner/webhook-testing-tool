@@ -86,6 +86,16 @@ function recordExecution(record: () => unknown): void {
   }
 }
 
+// AIDEV-NOTE: For recording a failure, where whatever the handler left behind
+// may not convert to a string (BigInt, circular references).
+function stringOrNull(stringify: () => string): string | null {
+  try {
+    return stringify();
+  } catch {
+    return null;
+  }
+}
+
 async function performJWTVerification(
   req: HandlerRequest,
   handler: { jku?: string; jwks?: string },
@@ -298,13 +308,18 @@ export async function handleRequest(
             atob,
             ...HandlerErrors,
           });
+          // Serialized out here so that a value that can't be is the handler's
+          // error, not a failure to record.
+          const responseData = JSON.stringify(resp);
+          const localsData = JSON.stringify(locals);
+
           // Update to success status with captured data
           recordExecution(() =>
             updateHandlerExecution({
               id: executionId,
               status: "success",
-              response_data: JSON.stringify(resp),
-              locals_data: JSON.stringify(locals),
+              response_data: responseData,
+              locals_data: localsData,
               console_output:
                 consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
             }),
@@ -322,7 +337,7 @@ export async function handleRequest(
                 id: executionId,
                 status: "success",
                 response_data: null,
-                locals_data: JSON.stringify(locals),
+                locals_data: stringOrNull(() => JSON.stringify(locals)),
                 console_output:
                   consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
               }),
@@ -338,8 +353,8 @@ export async function handleRequest(
               updateHandlerExecution({
                 id: executionId,
                 status: "success",
-                response_data: JSON.stringify(resp),
-                locals_data: JSON.stringify(locals),
+                response_data: stringOrNull(() => JSON.stringify(resp)),
+                locals_data: stringOrNull(() => JSON.stringify(locals)),
                 console_output:
                   consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
               }),
@@ -357,9 +372,11 @@ export async function handleRequest(
               updateHandlerExecution({
                 id: executionId,
                 status: "error",
-                error_message: e instanceof Error ? e.message : String(e),
-                response_data: JSON.stringify(resp),
-                locals_data: JSON.stringify(locals),
+                error_message: stringOrNull(() =>
+                  String(e instanceof Error ? e.message : e),
+                ),
+                response_data: stringOrNull(() => JSON.stringify(resp)),
+                locals_data: stringOrNull(() => JSON.stringify(locals)),
                 console_output:
                   consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
               }),

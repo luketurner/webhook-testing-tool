@@ -2075,6 +2075,45 @@ describe("handleRequest()", () => {
     expect(resp.response_headers).toEqual([["X-Kept", "1"]]);
   });
 
+  test.each([
+    ["a BigInt body", `resp.body = { id: 10n };`, "BigInt"],
+    ["a BigInt local", `locals.a = 10n;`, "BigInt"],
+    ["circular locals", `locals.self = locals;`, "cyclic"],
+    [
+      "an unserializable response before a throw",
+      `resp.extra = 10n; locals.a = 10n; throw new Error("oops");`,
+      "oops",
+    ],
+    [
+      "a thrown value without a string form",
+      `throw Object.create(null);`,
+      null,
+    ],
+  ])("records an execution error for %s", async (_name, code, message) => {
+    defineHandler(1, "*", "/", `console.log("ran"); ${code}`);
+    const [, resp] = await handleRequest(request);
+    expect(resp.response_status).toBe(500);
+    const [execution] = getHandlerExecutionsByRequestId(request.id);
+    expect(execution.status).toBe("error");
+    expect(execution.console_output).toBe("[LOG] ran");
+    if (message) expect(execution.error_message).toContain(message);
+    else expect(execution.error_message).toBeNull();
+  });
+
+  test("records a handler error that leaves unserializable locals", async () => {
+    defineHandler(
+      1,
+      "*",
+      "/",
+      `locals.a = 10n; throw new NotFoundError("no");`,
+    );
+    const [, resp] = await handleRequest(request);
+    expect(resp.response_status).toBe(404);
+    const [execution] = getHandlerExecutionsByRequestId(request.id);
+    expect(execution.status).toBe("success");
+    expect(execution.locals_data).toBeNull();
+  });
+
   test("rejects if the handlers leave an invalid response", async () => {
     defineHandler(1, "*", "/", `resp.status = "teapot";`);
     const error = await handleRequest(request).catch((e) => e);

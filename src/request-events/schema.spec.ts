@@ -243,7 +243,7 @@ describe("request-events/schema", () => {
       });
 
       test("should reject invalid response status codes", () => {
-        const invalidStatuses = [99, 601, -1, "200"];
+        const invalidStatuses = [99, 1000, -1, "200"];
 
         invalidStatuses.forEach((status) => {
           const invalidEvent = {

@@ -380,8 +380,27 @@ describe("HTTP/2 failures while processing", () => {
     expect((await result).status).toBe(201);
   });
 
+  const recorded = (path: string) =>
+    getAllRequestEvents().find((event) => event.request_url === path);
+
   test("answers 500 for a response that can't be sent", async () => {
     defineHandler("/h2-invalid", `resp.status = "teapot";`);
     expect((await h2Request("/h2-invalid")).status).toBe(500);
+    expect(recorded("/h2-invalid")).toMatchObject({
+      status: "error",
+      response_status: 500,
+    });
+  });
+
+  test("sends none of a failed response's headers with the 500", async () => {
+    defineHandler(
+      "/h2-bad-header",
+      `resp.headers = [["Content-Encoding", "gzip"], ["Set-Cookie", "a=1"], ["bad header", "v"]];`,
+    );
+    const result = await h2Request("/h2-bad-header");
+    expect(result.status).toBe(500);
+    expect(result.headers["content-encoding"]).toBeUndefined();
+    expect(result.headers["set-cookie"]).toBeUndefined();
+    expect(recorded("/h2-bad-header")?.status).toBe("error");
   });
 });

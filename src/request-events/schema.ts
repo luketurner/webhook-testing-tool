@@ -24,7 +24,8 @@ export const requestEventSchema = z.object({
   request_query_params: z.preprocess(fromJSONString, kvListSchema(z.string())),
   request_body: z.preprocess(fromBufferLike, base64Schema).nullish(),
   request_timestamp: timestampSchema,
-  response_status: z.number().min(100).max(600).nullish(),
+  // HTTP/1.1 can send any three digits, from a handler or a forwarded server.
+  response_status: z.number().min(100).max(999).nullish(),
   response_status_message: z.string().min(1).nullish(),
   response_headers: z
     .preprocess(fromJSONString, kvListSchema(z.string()))

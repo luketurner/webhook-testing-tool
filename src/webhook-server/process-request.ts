@@ -1,5 +1,9 @@
 import "@/server-only";
-import type { RequestEvent, TLSInfo } from "@/request-events/schema";
+import type {
+  RequestEvent,
+  RequestEventStatus,
+  TLSInfo,
+} from "@/request-events/schema";
 import type { Http2Info } from "@/request-events/http2-info";
 import { createRequestEvent, updateRequestEvent } from "@/request-events/model";
 import { appEvents } from "@/db/events";
@@ -88,19 +92,25 @@ export async function processRequest(
   const createdEvent = createRequestEvent(event);
   appEvents.emit("request:created", createdEvent);
 
-  const [error, response] = await handleRequest(event, {
-    clientCertChain: normalized.clientCertChain ?? null,
-  });
-
-  const outcome = toResponseOutcome(error, response);
-  const sent = await responder.send(outcome);
+  let status: RequestEventStatus = "complete";
+  let sent: SentResponse;
+  try {
+    const [error, response] = await handleRequest(event, {
+      clientCertChain: normalized.clientCertChain ?? null,
+    });
+    sent = await responder.send(toResponseOutcome(error, response));
+  } catch (error) {
+    console.error("Error processing request:", error);
+    status = "error";
+    sent = await sendErrorResponse(responder);
+  }
 
   // AIDEV-NOTE: The event can be deleted from the dashboard while its handlers
   // run, so only log a failure to update it.
   try {
     const updatedEvent = updateRequestEvent({
       id: event.id,
-      status: "complete",
+      status,
       response_status: sent.status,
       response_status_message: sent.statusMessage,
       response_headers: sent.headers,
@@ -115,9 +125,26 @@ export async function processRequest(
 }
 
 /**
+ * Answers 500 after a failure, resolving with what was sent. `responder` ignores
+ * this if a response has already been sent.
+ */
+async function sendErrorResponse(responder: Responder): Promise<SentResponse> {
+  try {
+    return await responder.send({
+      kind: "http",
+      status: 500,
+      headers: [],
+      body: null,
+    });
+  } catch (error) {
+    console.error("Error sending the error response:", error);
+    return EMPTY_SENT;
+  }
+}
+
+/**
  * What transports call: normalizes and processes a request without ever
- * rejecting, since nothing above them would handle it. Answers 500 on failure;
- * `responder` ignores that if a response has already been sent.
+ * rejecting, since nothing above them would handle it.
  */
 export async function processRequestSafely(
   normalize: () => NormalizedRequest,
@@ -127,16 +154,7 @@ export async function processRequestSafely(
     await processRequest(normalize(), responder);
   } catch (error) {
     console.error("Error processing request:", error);
-    try {
-      await responder.send({
-        kind: "http",
-        status: 500,
-        headers: [],
-        body: null,
-      });
-    } catch (sendError) {
-      console.error("Error sending the error response:", sendError);
-    }
+    await sendErrorResponse(responder);
   }
 }
 

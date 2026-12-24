@@ -150,22 +150,29 @@ function createExpressResponder(
         }
 
         onSent = resolve;
-        res.status(outcome.status);
-        for (const [k, v] of groupHeaderValues(outcome.headers)) {
-          res.set(k, v);
+        try {
+          res.status(outcome.status);
+          for (const [k, v] of groupHeaderValues(outcome.headers)) {
+            res.set(k, v);
+          }
+          // res.send() would describe a proxied HEAD response's (empty) body:
+          // it replaces Content-Length, or adds "Content-Length: 0" and an ETag.
+          if (
+            req.method === "HEAD" &&
+            (res.get("content-length") || outcome.body?.length === 0)
+          ) {
+            res.end();
+            return;
+          }
+          res.send(
+            outcome.body === null ? { status: outcome.status } : outcome.body,
+          );
+        } catch (error) {
+          // Headers that were already set would go out with the error response.
+          for (const name of res.getHeaderNames()) res.removeHeader(name);
+          res.sendDate = true; // Removing a Date header turns this off.
+          throw error;
         }
-        // res.send() would describe a proxied HEAD response's (empty) body:
-        // it replaces Content-Length, or adds "Content-Length: 0" and an ETag.
-        if (
-          req.method === "HEAD" &&
-          (res.get("content-length") || outcome.body?.length === 0)
-        ) {
-          res.end();
-          return;
-        }
-        res.send(
-          outcome.body === null ? { status: outcome.status } : outcome.body,
-        );
       });
     },
   };
