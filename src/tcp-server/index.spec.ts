@@ -323,6 +323,7 @@ describe("TCP handlers", () => {
     expect(getAllTcpHandlerExecutions()[0].status).toBe("running");
 
     const [execution] = await finishedExecutions(1);
+    await client.waitForData("second\n");
     expect(execution.status).toBe("success");
     expect(execution.console_output).toBe("[LOG] a\n[LOG] b");
     expect(client.received()).toBe("first\nsecond\n");
@@ -357,6 +358,7 @@ describe("TCP handlers", () => {
     );
 
     const executions = await finishedExecutions(2);
+    await client.waitForData("end b\n");
     expect(client.received()).toBe("start a\nend a\nstart b\nend b\n");
     expect(executions.map((e) => e.order)).toEqual([0, 1]);
   });
