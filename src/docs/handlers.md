@@ -212,6 +212,7 @@ shared.count = count + 1; // overwrites changes made during the sleep
 - A value that can't be converted to JSON, such as a `BigInt` or a circular reference, isn't saved. That top-level key keeps its last saved value, and the handler's console output gets a `[WARN]` line. Other keys are saved as usual.
 - `instanceof` is unreliable for objects that another handler run created. Use `Array.isArray(shared.list)` instead of `shared.list instanceof Array`.
 - Objects are stored by reference, not copied. After `shared.last = resp`, later changes to `resp` also change `shared.last`.
+- Values from `req` and `ctx` are read-only, including when stored in `shared`. Store a copy, e.g. `shared.headers = JSON.parse(JSON.stringify(req.headers))`.
 
 ### Console Object (`console`)
 
