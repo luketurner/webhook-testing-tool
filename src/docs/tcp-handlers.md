@@ -12,6 +12,7 @@ TCP handlers are transpiled from TypeScript and executed in a sandboxed context 
 2. Send data back to the TCP client using the `send()` function.
 3. Access globally shared state in `shared`.
 4. Use a collection of utilities like `sleep`, `console`, `btoa`, and `atob`.
+5. Use the es-toolkit library as `_`.
 
 ### Single Handler Model
 
@@ -124,6 +125,22 @@ send("Delayed response\n");
 ```
 
 Handler code is automatically wrapped in an `async` function, so you can use top-level `await` in the handler body.
+
+### Utility functions (`_`)
+
+The [es-toolkit](https://es-toolkit.dev) library is available as `_`, with functions for working with arrays, objects, strings, and more. The code editor autocompletes them. See the [es-toolkit reference](https://es-toolkit.dev/reference/array/at.html) for the full list.
+
+```javascript
+// Split the input into words and send them back in title case
+send(_.words(data).map(_.capitalize).join(" ") + "\n");
+
+// Send data back in chunks of 10 characters
+for (const chunk of _.chunk([...data], 10)) {
+  send(chunk.join("") + "\n");
+}
+```
+
+This is the standard `es-toolkit`, not the lodash-compatible `es-toolkit/compat`, so some lodash functions are missing or behave differently. It's loaded the first time a handler uses `_` in each execution, which takes about 1 ms. You can still declare your own `_` variable, which replaces the library in that handler.
 
 ### Base64 Encoding/Decoding (`btoa`, `atob`)
 
