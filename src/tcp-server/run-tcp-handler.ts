@@ -4,7 +4,7 @@ import {
   acquireSharedState,
   unsavedKeysWarning,
   type SharedStateLease,
-} from "@/shared-state/live";
+} from "@/handler-runtime/shared-state/live";
 import type { TcpHandlerExecution } from "@/tcp-handler-executions/schema";
 import type { TcpHandler } from "@/tcp-handlers/schema";
 import { getErrorMessage } from "@/util/error-message";

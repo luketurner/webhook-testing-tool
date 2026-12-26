@@ -24,7 +24,7 @@ import {
   acquireSharedState,
   unsavedKeysWarning,
   type SharedStateLease,
-} from "@/shared-state/live";
+} from "@/handler-runtime/shared-state/live";
 import {
   verifyClientCertificate,
   type ClientCertVerificationResult,

@@ -8,7 +8,10 @@ import {
 import { getAllTcpHandlerExecutions } from "@/tcp-handler-executions/model";
 import { createTcpHandler, updateTcpHandler } from "@/tcp-handlers/model";
 import { createHandler } from "@/handlers/model";
-import { getSharedState, updateSharedState } from "@/shared-state/model";
+import {
+  getSharedState,
+  updateSharedState,
+} from "@/handler-runtime/shared-state/model";
 import { TEST_PORT as WEBHOOK_PORT } from "@/test-config";
 import { randomUUID } from "@/util/uuid";
 import { sleep } from "bun";

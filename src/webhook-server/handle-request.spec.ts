@@ -7,8 +7,11 @@ import { randomUUID } from "@/util/uuid";
 import { handleRequest } from "@/webhook-server/handle-request";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { createHandler } from "../handlers/model";
-import { getSharedState, updateSharedState } from "@/shared-state/model";
-import { acquireSharedState } from "@/shared-state/live";
+import {
+  getSharedState,
+  updateSharedState,
+} from "@/handler-runtime/shared-state/model";
+import { acquireSharedState } from "@/handler-runtime/shared-state/live";
 import { X509Certificate } from "crypto";
 import { getMtlsTestFixtures } from "./mtls-test-fixtures";
 
