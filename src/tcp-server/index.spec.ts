@@ -531,3 +531,26 @@ describe("TCP handlers", () => {
     await client.waitForData("hello from HTTP");
   });
 });
+
+test("TCP handlers can use es-toolkit as _", async () => {
+  createTcpHandler({
+    id: randomUUID(),
+    version_id: "1",
+    name: "Test handler",
+    code: "send(_.words(data).map(_.capitalize).join(' '));",
+    enabled: true,
+  });
+  const received = Promise.withResolvers<string>();
+  const socket = await Bun.connect({
+    hostname: "localhost",
+    port: TEST_PORT,
+    socket: {
+      data(_socket, data) {
+        received.resolve(data.toString());
+      },
+    },
+  });
+  socket.write("hello tcp_server");
+  expect(await received.promise).toBe("Hello Tcp Server");
+  socket.end();
+});

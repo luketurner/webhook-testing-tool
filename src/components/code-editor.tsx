@@ -1,4 +1,5 @@
 import Editor, { loader } from "@monaco-editor/react";
+import { loadEsToolkitTypes } from "@/handler-runtime/load-es-toolkit-types";
 
 // Note -- I'm getting errors when using the useMonaco hook, so using loader init instead.
 loader.init().then((monaco) => {
@@ -17,17 +18,13 @@ loader.init().then((monaco) => {
     declare interface HandlerResponse {
       body?: any;
       body_raw?: string;
-      headers: [string, string][];
+      headers: KVList<string>;
       status: number;
+      statusMessage?: string | null;
       socket?: string; // Raw data to write directly to socket, bypassing HTTP
     }
 
-    declare interface KVPair<T> {
-      key: string;
-      value: T;
-    }
-
-    declare type KVList<T> = Array<KVPair<T>>;
+    declare type KVList<T> = [string, T][];
 
     declare interface TLSCertificate {
       subject?: Record<string, string | string[]> | null;
@@ -113,8 +110,7 @@ loader.init().then((monaco) => {
     // JWT utility functions
     declare var jwt: {
       isJWTVerified: () => boolean;
-      getJWTPayload: () => Record<string, any> | null;
-      getJWTClaims: () => Record<string, any> | null;
+      getJWTError: () => string | null;
       getJWTAlgorithm: () => string | null;
       getJWTKeyId: () => string | null;
       requireJWTVerification: () => void;
@@ -133,8 +129,10 @@ loader.init().then((monaco) => {
     declare var locals: Record<string, any>;
     declare var ctx: Context;
 
+    // Shared state object (persisted across requests and handlers)
+    declare var shared: Record<string, any>;
+
     // Promise-related helpers
-    declare var Promise<T>: any; // placeholder
     declare var sleep: (ms: number) => Promise<void>;
 
     // Base64 encoding/decoding functions
@@ -223,11 +221,14 @@ export function CodeEditor({
   onChange,
   defaultValue,
   value,
-  defaultLanguage,
+  defaultLanguage = "typescript",
 }: CodeEditorProps) {
   return (
     <Editor
-      defaultLanguage={defaultLanguage ?? "typescript"}
+      defaultLanguage={defaultLanguage}
+      onMount={(_editor, monaco) => {
+        if (defaultLanguage === "typescript") loadEsToolkitTypes(monaco);
+      }}
       height="300px"
       value={value}
       defaultValue={defaultValue ?? ""}

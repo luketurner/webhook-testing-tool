@@ -1,6 +1,5 @@
 import "@/server-only";
-import { runInNewContext } from "vm";
-import { Transpiler } from "bun";
+import { runHandlerCode } from "@/handler-runtime/run-handler-code";
 import {
   acquireSharedState,
   unsavedKeysWarning,
@@ -41,10 +40,7 @@ export async function runTcpHandler(
 
   try {
     shared = acquireSharedState();
-    const code = new Transpiler({ loader: "ts" }).transformSync(handler.code);
-
-    // Wrap the code in an async function to support await
-    await runInNewContext(`(async () => { ${code} })()`, {
+    await runHandlerCode(handler.code, {
       data,
       send: (response: string) => {
         if (!send(new Uint8Array(Buffer.from(response)))) {
