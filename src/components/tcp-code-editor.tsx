@@ -1,11 +1,9 @@
 import Editor, { loader } from "@monaco-editor/react";
 import { loadEsToolkitTypes } from "@/handler-runtime/load-es-toolkit-types";
+import { useEditorTypes } from "./use-editor-types";
 
 // AIDEV-NOTE: TCP handler code editor with type declarations for the TCP execution context
-loader.init().then((monaco) => {
-  // Type declarations for TCP handler execution context
-  monaco.languages.typescript.typescriptDefaults.addExtraLib(
-    `
+const TCP_HANDLER_TYPES = `
     // Console object available in TCP handler code
     declare var console: {
       log: (...args: any[]) => void;
@@ -28,8 +26,9 @@ loader.init().then((monaco) => {
     // Base64 encoding/decoding functions
     declare function btoa(data: string): string;
     declare function atob(data: string): string;
-    `,
-  );
+    `;
+
+loader.init().then((monaco) => {
   monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
     ...monaco.languages.typescript.typescriptDefaults.getCompilerOptions(),
     target: monaco.languages.typescript.ScriptTarget.ES2020,
@@ -50,11 +49,18 @@ export function TcpCodeEditor({
   value,
   defaultLanguage = "typescript",
 }: TcpCodeEditorProps) {
+  const addTypes = useEditorTypes(
+    TCP_HANDLER_TYPES,
+    "file:///tcp-handler.d.ts",
+  );
+
   return (
     <Editor
       defaultLanguage={defaultLanguage}
       onMount={(_editor, monaco) => {
-        if (defaultLanguage === "typescript") loadEsToolkitTypes(monaco);
+        if (defaultLanguage !== "typescript") return;
+        addTypes(monaco);
+        loadEsToolkitTypes(monaco);
       }}
       height="300px"
       value={value}

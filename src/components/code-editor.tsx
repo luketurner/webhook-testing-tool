@@ -1,11 +1,10 @@
 import Editor, { loader } from "@monaco-editor/react";
 import { loadEsToolkitTypes } from "@/handler-runtime/load-es-toolkit-types";
+import { useEditorTypes } from "./use-editor-types";
 
 // Note -- I'm getting errors when using the useMonaco hook, so using loader init instead.
-loader.init().then((monaco) => {
-  // AIDEV-NOTE: These type declarations match what's available in the handler execution context
-  monaco.languages.typescript.typescriptDefaults.addExtraLib(
-    `
+// AIDEV-NOTE: These type declarations match what's available in the handler execution context
+const HTTP_HANDLER_TYPES = `
     declare interface HandlerRequest {
       url: string;
       method: string;
@@ -231,8 +230,9 @@ loader.init().then((monaco) => {
     declare class AbortSocketError extends Error {
       constructor(message?: string);
     }
-    `,
-  );
+    `;
+
+loader.init().then((monaco) => {
   monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
     ...monaco.languages.typescript.typescriptDefaults.getCompilerOptions(),
     target: monaco.languages.typescript.ScriptTarget.ES2020,
@@ -253,11 +253,18 @@ export function CodeEditor({
   value,
   defaultLanguage = "typescript",
 }: CodeEditorProps) {
+  const addTypes = useEditorTypes(
+    HTTP_HANDLER_TYPES,
+    "file:///http-handler.d.ts",
+  );
+
   return (
     <Editor
       defaultLanguage={defaultLanguage}
       onMount={(_editor, monaco) => {
-        if (defaultLanguage === "typescript") loadEsToolkitTypes(monaco);
+        if (defaultLanguage !== "typescript") return;
+        addTypes(monaco);
+        loadEsToolkitTypes(monaco);
       }}
       height="300px"
       value={value}
