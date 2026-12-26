@@ -13,6 +13,7 @@ Handlers are transpiled from Typescript and executed in a sandboxed context with
 3. Access request-local state in `locals` or globally shared state in `shared`.
 4. Access additional execution context from `ctx`.
 5. Use a collection of utilities like `sleep`, `forward`, `jwt`, and `console`.
+6. Use the es-toolkit library as `_`.
 
 ### Handler Chains
 
@@ -21,6 +22,8 @@ All handlers that match an incoming request are executed in order. You can use t
 - Authentication/authorization
 - Logging
 - Setting custom headers (e.g. CORS)
+
+Handlers for one request run one at a time: the next one starts only when the previous one has finished, including anything it awaits. Handlers for different requests can run at the same time.
 
 Aside from mutating the `resp` object, handlers can share internal state with each other via the `locals` object.
 
@@ -195,10 +198,32 @@ shared.requestCount++;
 
 // Store user data
 shared.users = shared.users || {};
-shared.users[userId] = { name: "John Doe", lastSeen: new Date() };
+shared.users[userId] = { name: "John Doe", lastSeen: Date.now() };
 
 console.log("Total requests:", shared.requestCount);
 ```
+
+#### How `shared` works
+
+Every handler running at the same time, HTTP or TCP, gets the same live object, so each one sees the others' changes right away. It is loaded from the database when a handler starts and no other is running.
+
+It is saved whenever a handler finishes, including when it throws, and once a second while any handler is running. If `wtt` is killed, you can lose about the last second of changes made by handlers that were still running. If writing to the database fails, the changes stay in memory and the save is retried every second until it succeeds.
+
+**Don't hold a value across an `await`.** Other handlers can only change `shared` while yours is waiting at an `await`. `shared.count++` is safe, but this can undo another handler's change:
+
+```javascript
+const count = shared.count;
+await sleep(100);
+shared.count = count + 1; // overwrites changes made during the sleep
+```
+
+**Store only plain JSON data**: strings, numbers, booleans, `null`, arrays, and plain objects.
+
+- Other types work until `shared` is reloaded, and then change. A `Date` becomes a string, a `Map` becomes `{}`, and functions disappear. Store `Date.now()` rather than `new Date()`.
+- A value that can't be converted to JSON, such as a `BigInt` or a circular reference, isn't saved. That top-level key keeps its last saved value, and the handler's console output gets a `[WARN]` line. Other keys are saved as usual.
+- `instanceof` is unreliable for objects that another handler run created. Use `Array.isArray(shared.list)` instead of `shared.list instanceof Array`. For the same reason, `_.isDate`, `_.isMap`, `_.isSet` and `_.isRegExp` return `false` for those values, and `_.cloneDeep` returns a broken copy of such a `Date`, `Map` or `Set`. Plain objects and arrays work normally with `_`.
+- Objects are stored by reference, not copied. After `shared.last = resp`, later changes to `resp` also change `shared.last`.
+- Values from `req` and `ctx` are read-only, including when stored in `shared`. Store a copy, e.g. `shared.headers = JSON.parse(JSON.stringify(req.headers))`.
 
 ### Console Object (`console`)
 
@@ -223,6 +248,39 @@ await sleep(100);
 ```
 
 Handler code is automatically wrapped in an `async` function, so you can use top-level `await` in the handler body.
+
+Always `await` promises you create. `wtt` doesn't wait for one you don't, so what it does later may not be recorded or saved, and if it rejects, the error appears only in the server log. The same applies to a `_.debounce` or `_.throttle` callback that runs after the handler has finished: its changes to `shared` are lost if no other handler is running at that moment. To run a waiting callback before the handler ends, call `flush()` on the debounced or throttled function.
+
+### Utility functions (`_`)
+
+The [es-toolkit](https://es-toolkit.dev) library is available as `_`, with functions for working with arrays, objects, strings, promises, and more. The code editor autocompletes them. See the [es-toolkit reference](https://es-toolkit.dev/reference/array/at.html) for the full list.
+
+```javascript
+// Group query parameters by name
+const params = _.groupBy(req.query, ([key]) => key);
+
+// Pick some fields from a JSON body
+const body = JSON.parse(atob(req.body));
+resp.body = _.pick(body, ["id", "email"]);
+
+// Compare values deeply
+if (!_.isEqual(body.tags, ["a", "b"])) {
+  throw new UnprocessableEntityError("Unexpected tags");
+}
+
+// Retry something that may fail, waiting 100 ms between attempts
+const result = await _.retry(async () => doSomething(), {
+  retries: 3,
+  delay: 100,
+});
+```
+
+Notes:
+
+- This is the standard `es-toolkit`, not the lodash-compatible `es-toolkit/compat`. Some lodash functions, such as `_.get` and `_.set`, aren't included, and some behave differently. For example, `_.delay(ms)` returns a promise.
+- `_.isError` and `_.isPromise`, like `instanceof Error` and `instanceof Promise`, return `false` for errors and promises that WTT creates, such as `BadRequestError` and the results of `sleep()` and `forward()`. To check for these errors, use `e instanceof BadRequestError` (or another specific error class), or `e instanceof HandlerError` for any of the HTTP errors.
+- The library is loaded the first time a handler uses `_` in each execution, which takes about 1 ms. Handlers that don't use `_` aren't affected.
+- You can still declare your own `_` variable, which replaces the library in that handler.
 
 ### Base64 Encoding/Decoding (`btoa`, `atob`)
 
@@ -316,7 +374,9 @@ Redirects are returned to the client, not followed, and `Location` isn't changed
 - `BadGatewayError` (502): the server can't be reached, its certificate isn't trusted, or the connection breaks.
 - `GatewayTimeoutError` (504): the response isn't complete within `timeout`.
 
-If you don't catch them, the client gets that status, with the reason in the body. A failure you only handle with `.then()`, without `await` or `.catch()`, is written to the server log.
+If you don't catch them, the client gets that status, with the reason in the body.
+
+As with other promises, `await` every `forward()`. `wtt` doesn't wait for one you don't: the request is still sent and recorded, but what your handler does with the response later may not be saved. A failure is then only visible on the Outbound entry, or in the server log if you handled the call with `.then()` without `.catch()`.
 
 ```javascript
 try {

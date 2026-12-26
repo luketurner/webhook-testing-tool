@@ -403,9 +403,14 @@ describe("HTTP/2 failures while processing", () => {
 
   test("answers 500 for a response that can't be sent", async () => {
     defineHandler("/h2-invalid", `resp.status = "teapot";`);
-    expect((await h2Request("/h2-invalid")).status).toBe(500);
+    const result = await h2Request("/h2-invalid");
+    expect(result.status).toBe(500);
+    expect(JSON.parse(result.body)).toEqual({
+      error:
+        "Error running responder script. See application logs for more details.",
+    });
     expect(recorded("/h2-invalid")).toMatchObject({
-      status: "error",
+      status: "complete",
       response_status: 500,
     });
   });

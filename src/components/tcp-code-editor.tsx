@@ -1,4 +1,5 @@
 import Editor, { loader } from "@monaco-editor/react";
+import { loadEsToolkitTypes } from "@/handler-runtime/load-es-toolkit-types";
 
 // AIDEV-NOTE: TCP handler code editor with type declarations for the TCP execution context
 loader.init().then((monaco) => {
@@ -22,7 +23,6 @@ loader.init().then((monaco) => {
     declare var shared: Record<string, any>;
 
     // Promise-related helpers
-    declare var Promise<T>: any; // placeholder
     declare var sleep: (ms: number) => Promise<void>;
 
     // Base64 encoding/decoding functions
@@ -48,11 +48,14 @@ export function TcpCodeEditor({
   onChange,
   defaultValue,
   value,
-  defaultLanguage,
+  defaultLanguage = "typescript",
 }: TcpCodeEditorProps) {
   return (
     <Editor
-      defaultLanguage={defaultLanguage ?? "typescript"}
+      defaultLanguage={defaultLanguage}
+      onMount={(_editor, monaco) => {
+        if (defaultLanguage === "typescript") loadEsToolkitTypes(monaco);
+      }}
       height="300px"
       value={value}
       defaultValue={defaultValue ?? ""}

@@ -808,6 +808,9 @@ describe("Webhook Server Integration Tests", () => {
   );
 
   describe("failures while processing", () => {
+    const SCRIPT_ERROR =
+      "Error running responder script. See application logs for more details.";
+
     const defineHandler = (path: string, code: string) =>
       createHandler({
         id: randomUUID(),
@@ -834,8 +837,9 @@ describe("Webhook Server Integration Tests", () => {
       defineHandler("/invalid", `resp.status = "teapot";`);
       const response = await fetch(`${baseUrl}/invalid`);
       expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: SCRIPT_ERROR });
       expect(recorded("/invalid")).toMatchObject({
-        status: "error",
+        status: "complete",
         response_status: 500,
       });
     });

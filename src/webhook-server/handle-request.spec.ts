@@ -5,7 +5,7 @@ import { parseBase64 } from "@/util/base64";
 import { now } from "@/util/datetime";
 import { randomUUID } from "@/util/uuid";
 import { handleRequest } from "@/webhook-server/handle-request";
-import { BadGatewayError } from "./errors";
+import { AbortSocketError, BadGatewayError } from "./errors";
 import {
   afterAll,
   beforeAll,
@@ -15,6 +15,11 @@ import {
   test,
 } from "bun:test";
 import { createHandler } from "../handlers/model";
+import {
+  getSharedState,
+  updateSharedState,
+} from "@/handler-runtime/shared-state/model";
+import { acquireSharedState } from "@/handler-runtime/shared-state/live";
 import { X509Certificate } from "crypto";
 import { getMtlsTestFixtures } from "./mtls-test-fixtures";
 
@@ -110,6 +115,124 @@ describe("handleRequest()", () => {
       response_status: 200,
       response_body: parseBase64("YmFy"), // "bar" in base64
       response_status_message: null,
+    });
+  });
+
+  describe("es-toolkit (_)", () => {
+    const bodyOf = (resp: Partial<RequestEvent>) =>
+      JSON.parse(Buffer.from(resp.response_body!, "base64").toString());
+
+    test("handlers can use _", async () => {
+      defineHandler(
+        1,
+        "GET",
+        "/",
+        "resp.body = _.groupBy(req.query, ([key]) => key);",
+      );
+      request.request_query_params = [
+        ["a", "1"],
+        ["b", "2"],
+        ["a", "3"],
+      ];
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeNull();
+      expect(bodyOf(resp)).toEqual({
+        a: [
+          ["a", "1"],
+          ["a", "3"],
+        ],
+        b: [["b", "2"]],
+      });
+    });
+
+    test("await _.delay() is awaited", async () => {
+      defineHandler(1, "GET", "/", "await _.delay(10); resp.status = 201;");
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeNull();
+      expect(resp.response_status).toBe(201);
+    });
+
+    test("a handler can declare its own _", async () => {
+      defineHandler(1, "GET", "/", "const _ = [1, 2]; resp.body = _;");
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeNull();
+      expect(bodyOf(resp)).toEqual([1, 2]);
+    });
+
+    test("changing _ in one handler doesn't affect the next one", async () => {
+      defineHandler(1, "*", "/", "_.chunk = () => 'changed';");
+      defineHandler(2, "GET", "/", "resp.body = _.chunk([1, 2], 1);");
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeNull();
+      expect(bodyOf(resp)).toEqual([[1], [2]]);
+    });
+
+    test("_ works on plain values that another handler run put in shared", async () => {
+      defineHandler(1, "GET", "/store", "shared.value = { a: [1, { b: 2 }] };");
+      defineHandler(
+        2,
+        "GET",
+        "/read",
+        `
+          const copy = _.cloneDeep(shared.value);
+          copy.a[1].b = 3;
+          resp.body = {
+            plain: _.isPlainObject(shared.value),
+            equal: _.isEqual(shared.value, { a: [1, { b: 2 }] }),
+            merged: _.merge(copy, { a: [4] }),
+          };
+        `,
+      );
+      // Holding a lease keeps the live object, so /read gets the values that
+      // /store created rather than ones reloaded from the database
+      const lease = acquireSharedState();
+      try {
+        await handleRequest({ ...request, request_url: "/store" });
+        const [err, resp] = await handleRequest({
+          ...request,
+          request_url: "/read",
+        });
+        expect(err).toBeNull();
+        expect(bodyOf(resp)).toEqual({
+          plain: true,
+          equal: true,
+          merged: { a: [4, { b: 3 }] },
+        });
+      } finally {
+        lease.release();
+      }
+    });
+
+    test.each([
+      ["is lost if nothing else is running", false],
+      ["is saved if another handler is running", true],
+    ])(
+      "a change to shared from a late _.debounce callback %s",
+      async (_name, otherRunning) => {
+        defineHandler(
+          1,
+          "GET",
+          "/",
+          "_.debounce(() => { shared.late = true }, 20)(); shared.now = true;",
+        );
+        const other = otherRunning ? acquireSharedState() : undefined;
+        await handleRequest(request);
+        await Bun.sleep(50);
+        other?.release();
+        expect(getSharedState().data).toEqual(
+          otherRunning ? { now: true, late: true } : { now: true },
+        );
+      },
+    );
+
+    test("calling a function that doesn't exist is an execution error", async () => {
+      defineHandler(1, "GET", "/", "_.notAFunction();");
+      const [err, resp] = await handleRequest(request);
+      expect(err).not.toBeNull();
+      expect(resp.response_status).toBe(500);
+      const [execution] = getHandlerExecutionsByRequestId(request.id);
+      expect(execution.status).toBe("error");
+      expect(execution.error_message).toContain("_.notAFunction");
     });
   });
 
@@ -1593,6 +1716,77 @@ describe("handleRequest()", () => {
       const [err, resp] = await handleRequest(request);
       expect(err).toBeNull();
     });
+
+    test("it should run chained handlers one at a time", async () => {
+      defineHandler(
+        1,
+        "GET",
+        "/",
+        `locals.log = ["1 start"]; await sleep(20); locals.log.push("1 end");`,
+      );
+      defineHandler(
+        2,
+        "GET",
+        "/",
+        `locals.log.push("2 start"); await sleep(1); locals.log.push("2 end"); resp.body = locals.log.join();`,
+      );
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeNull();
+      expect(atob(resp.response_body!)).toBe("1 start,1 end,2 start,2 end");
+    });
+  });
+
+  describe("overlapping requests", () => {
+    test("it should keep each other's shared changes", async () => {
+      updateSharedState({ count: 0 });
+      defineHandler(
+        1,
+        "GET",
+        "/",
+        `shared.count++; await sleep(20); shared.count++;`,
+      );
+      await Promise.all([1, 2, 3].map(() => handleRequest(request)));
+      expect(getSharedState().data).toEqual({ count: 6 });
+    });
+
+    test("it should save shared after each handler in the chain", async () => {
+      defineHandler(1, "GET", "/", `shared.first = true;`);
+      defineHandler(2, "GET", "/", `await sleep(50);`);
+      const running = handleRequest(request);
+      await Bun.sleep(25);
+      expect(getSharedState().data).toEqual({ first: true });
+      await running;
+    });
+
+    test("it should warn about shared values that can't be saved", async () => {
+      defineHandler(1, "GET", "/", `shared.big = 1n; shared.ok = true;`);
+      const [err] = await handleRequest(request);
+      expect(err).toBeNull();
+      const [execution] = getHandlerExecutionsByRequestId(request.id);
+      expect(execution.status).toBe("success");
+      expect(execution.console_output).toBe(
+        "[WARN] Can't be stored as JSON, so not saved: shared.big",
+      );
+      expect(getSharedState().data).toEqual({ ok: true });
+    });
+
+    test("it should respond 500 and release shared if the response is invalid", async () => {
+      defineHandler(1, "GET", "/", `shared.ran = true; resp.status = "bad";`);
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeTruthy();
+      expect(resp.response_status).toBe(500);
+      expect(JSON.parse(atob(resp.response_body!))).toEqual({
+        error:
+          "Error running responder script. See application logs for more details.",
+      });
+      expect(getSharedState().data).toEqual({ ran: true });
+
+      // With no lease left, the next one loads from the database again
+      updateSharedState({ reloaded: true });
+      const lease = acquireSharedState();
+      expect(lease.data).toEqual({ reloaded: true });
+      lease.release();
+    });
   });
 
   describe("body_raw functionality", () => {
@@ -2034,6 +2228,25 @@ describe("handleRequest()", () => {
       },
     );
 
+    // `_` is loaded in the handler's VM context, unlike forward()
+    test("works with values that pass through es-toolkit", async () => {
+      defineHandler(
+        1,
+        "*",
+        "/",
+        `const response = await forward(${url}, _.cloneDeep({
+          ...req,
+          headers: _.flatten([req.headers, [["x-forwarded-by", "wtt"]]]),
+        }));
+        Object.assign(resp, _.pick(response, ["status", "headers", "body_raw"]));
+        shared.names = Object.keys(_.groupBy(response.headers, ([name]) => name));`,
+      );
+      const [err, resp] = await handleRequest(request);
+      expect(err).toBeNull();
+      expect(jsonBody(resp).forwardedBy).toBe("wtt");
+      expect(getSharedState().data.names).toContain("x-downstream");
+    });
+
     test("invalid arguments are shown on the handler execution", async () => {
       defineHandler(
         1,
@@ -2114,9 +2327,11 @@ describe("handleRequest()", () => {
     expect(execution.locals_data).toBeNull();
   });
 
-  test("rejects if the handlers leave an invalid response", async () => {
+  test("an invalid response doesn't cancel a socket abort", async () => {
     defineHandler(1, "*", "/", `resp.status = "teapot";`);
-    const error = await handleRequest(request).catch((e) => e);
-    expect(error).toBeInstanceOf(Error);
+    defineHandler(2, "*", "/", `throw new AbortSocketError("abort");`);
+    const [error, resp] = await handleRequest(request);
+    expect(error).toBeInstanceOf(AbortSocketError);
+    expect(resp.response_status).toBe(500);
   });
 });

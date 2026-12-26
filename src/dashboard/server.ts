@@ -2,6 +2,7 @@ import "@/server-only";
 
 import { dbController } from "@/db/controller";
 import { handlerController } from "@/handlers/controller";
+import { handlerRuntimeController } from "@/handler-runtime/controller";
 import { requestEventController } from "@/request-events/controller";
 import { handlerExecutionController } from "@/handler-executions/controller";
 import { authController } from "@/auth/controller";
@@ -88,6 +89,7 @@ export const startDashboardServer = () =>
       ...buildController(requestEventController),
       ...buildController(handlerController),
       ...buildController(handlerExecutionController),
+      ...buildController(handlerRuntimeController),
       ...buildController(dbController),
       ...buildController(tcpConnectionController),
       ...buildController(tcpHandlerController),
