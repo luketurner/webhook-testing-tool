@@ -369,9 +369,21 @@ await forward("https://localhost:8443", req, { insecure: true, timeout: 5000 });
 
 `X-Forwarded-Host` and `X-Forwarded-Proto` are added to describe the original request, unless it already has them. Keycloak uses them to build its public URLs when it runs with `KC_PROXY_HEADERS=xforwarded`.
 
+Either header can list several values, one for each proxy on the way, so adding another doesn't replace the client's. To replace one, filter the old value out first:
+
+```javascript
+await forward("http://keycloak:8080", {
+  ...req,
+  headers: [
+    ...req.headers.filter(([name]) => name.toLowerCase() !== "x-forwarded-host"),
+    ["x-forwarded-host", "sso.example.com"],
+  ],
+});
+```
+
 Headers that only apply to one connection, such as `Connection` and `Transfer-Encoding`, are removed in both directions, and `Content-Length` is recalculated. The client's `Connection` header can't remove headers that your handler adds or changes. When a `HEAD` request is forwarded as `HEAD`, the response keeps the server's `Content-Length`, and none is added if the server didn't send one. Headers in [`WTT_EXCLUDE_HEADERS`](./configuration.md) aren't forwarded, because handlers never see them.
 
-If a header that can only have one value, such as `Authorization` or `Host`, is in the list twice, only the last one is sent. So `[...req.headers, ["authorization", "Bearer new"]]` replaces the client's value.
+If a header that can only have one value, such as `Authorization`, `Host` or `Origin`, is in the list twice, only the last one is sent. So `[...req.headers, ["authorization", "Bearer new"]]` replaces the client's value.
 
 #### Redirects and errors
 

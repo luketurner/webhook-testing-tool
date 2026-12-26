@@ -31,4 +31,14 @@ describe("groupHeaderValues()", () => {
       ["Access-Control-Allow-Origin", "https://a.example"],
     ]);
   });
+
+  // A handler appends one to replace the client's
+  test("keeps the last Origin", () => {
+    expect(
+      groupHeaderValues([
+        ["origin", "https://client.example"],
+        ["Origin", "https://new.example"],
+      ]),
+    ).toEqual([["origin", "https://new.example"]]);
+  });
 });

@@ -30,6 +30,7 @@ const SINGLE_VALUE_HEADERS: ReadonlySet<string> = new Set([
   "last-modified",
   "location",
   "max-forwards",
+  "origin",
   "proxy-authorization",
   "range",
   "referer",

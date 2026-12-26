@@ -284,6 +284,24 @@ describe("forward()", () => {
       expect(headerValues(headers, "x-forwarded-proto")).toEqual(["https"]);
     });
 
+    test("a handler replaces X-Forwarded-Host by filtering the old one out", async () => {
+      const { event, req } = inbound({
+        request_headers: [["x-forwarded-host", "first.example"]],
+      });
+      await createForward(event, req)(baseUrl, {
+        ...req,
+        headers: [
+          ...req.headers.filter(
+            ([name]) => name.toLowerCase() !== "x-forwarded-host",
+          ),
+          ["x-forwarded-host", "sso.example.com"],
+        ],
+      });
+      expect(headerValues(received[0].headers, "x-forwarded-host")).toEqual([
+        "sso.example.com",
+      ]);
+    });
+
     test("preserveHost sends the client's Host", async () => {
       const { event, req } = inbound();
       await createForward(event, req)(baseUrl, req, { preserveHost: true });
