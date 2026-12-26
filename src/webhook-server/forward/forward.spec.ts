@@ -114,6 +114,14 @@ describe("forward()", () => {
       ]);
     });
 
+    test("a url equal to req.url counts as unchanged without stripPrefix", async () => {
+      const { event, req } = inbound({ request_url: "/auth/health" }, "/auth");
+      const custom = { ...req, url: "/health" };
+      await createForward(event, req)(baseUrl, custom);
+      await createForward(event, req)(baseUrl, custom, { stripPrefix: true });
+      expect(received.map((r) => r.url)).toEqual(["/auth/health", "/health"]);
+    });
+
     test("stripPrefix forwards the path without the mount prefix", async () => {
       const { event, req } = inbound({}, "/auth");
       await createForward(event, req)(baseUrl, req, { stripPrefix: true });

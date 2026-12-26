@@ -331,6 +331,12 @@ Object.assign(resp, forwardResponse);
 
 A `*` handler on `/auth` sees `/auth/realms/x` as `/realms/x` in `req.url`, but `forward` sends the full original path unless you set `url` to something else. To send `/realms/x`, use the `stripPrefix` option.
 
+`forward` can't tell a `url` you didn't change from one you set to the same value. So in that handler, `{ ...req, url: "/health" }` sends `/health` for a request to `/auth/login`, but `/auth/health` for a request to `/auth/health`. When you set `url` yourself, pass `stripPrefix` so that it's always sent as written:
+
+```javascript
+await forward("http://keycloak:8080", { ...req, url: "/health" }, { stripPrefix: true });
+```
+
 #### Changing the response
 
 `forward` returns `{ status, statusMessage, headers, body_raw }`. `body_raw` is base64, so binary data is safe. After assigning it to `resp`, change `resp.body_raw` rather than `resp.body`, because `body_raw` takes precedence:
