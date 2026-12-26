@@ -74,7 +74,12 @@ export const requestEventController = {
   },
   "/api/requests/send": {
     POST: async (req) => {
-      const request = requestSchema.parse(await req.json()) as HandlerRequest;
+      const parsed = requestSchema.safeParse(await req.json());
+      if (!parsed.success) {
+        const message = parsed.error.issues.map((i) => i.message).join("; ");
+        return Response.json({ status: "error", message }, { status: 400 });
+      }
+      const request = parsed.data as HandlerRequest;
       if (request.external) {
         const { event, response } = await captureOutboundRequest(request);
         if (!response) {

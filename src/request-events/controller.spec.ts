@@ -227,6 +227,32 @@ describe("request-events/controller", () => {
       expect(stored.response_status).toBe(202);
     });
 
+    // "//evil.test/x" must never be read as a path on the host "evil.test"
+    test.each(["//evil.test/x", "//realms/x"])(
+      "rejects a resend of %s with a clear error (400)",
+      async (url) => {
+        const mockReq = {
+          json: async () => ({
+            method: "GET",
+            url,
+            external: false,
+            headers: [],
+            query: [],
+            body: null,
+          }),
+        } as any;
+
+        const response =
+          await requestEventController["/api/requests/send"].POST(mockReq);
+        expect(response.status).toBe(400);
+        expect(await response.json()).toEqual({
+          status: "error",
+          message:
+            'wtt can\'t send a path that starts with //. Use "Copy as…" to send it with cURL.',
+        });
+      },
+    );
+
     test("captures a failed external send as an error event (502)", async () => {
       const mockReq = {
         json: async () => ({

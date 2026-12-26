@@ -13,12 +13,19 @@ const requestFieldsSchema = z.object({
   body: z.any(), // TODO
 });
 
+// Recorded paths can start with "//", but fetch() would drop the extra slashes.
+const DOUBLE_SLASH_MESSAGE =
+  'wtt can\'t send a path that starts with //. Use "Copy as…" to send it with cURL.';
+
 /** A request that someone wants `wtt` to send. */
 export const requestSchema = requestFieldsSchema
   // internal (external === false) must be an absolute path
   .refine((value) => value.external || isAbsolutePath(value.url), {
     path: ["url"],
-    message: "Enter an absolute path starting with /",
+    error: ({ input }) =>
+      (input as { url: string }).url.startsWith("//")
+        ? DOUBLE_SLASH_MESSAGE
+        : "Enter an absolute path starting with /",
   })
   // external (external === true) must be a fully-qualified http(s) url
   .refine((value) => !value.external || isAbsoluteHttpUrl(value.url), {
