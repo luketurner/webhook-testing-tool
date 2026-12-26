@@ -410,7 +410,7 @@ Redirects are returned to the client, not followed, and `Location` isn't changed
 - `BadGatewayError` (502): the server can't be reached, its certificate isn't trusted, or the connection breaks.
 - `GatewayTimeoutError` (504): the response isn't complete within `timeout`.
 
-If you don't catch them, the client gets that status, with the reason in the body.
+If you don't catch them, the client gets that status, with the reason in the body. The reason includes the server's address, so catch the error to hide it.
 
 As with other promises, `await` every `forward()`. `wtt` doesn't wait for one you don't: the request is still sent and recorded, but what your handler does with the response later may not be saved. A failure is then only visible on the Outbound entry, or in the server log if you handled the call with `.then()` without `.catch()`.
 

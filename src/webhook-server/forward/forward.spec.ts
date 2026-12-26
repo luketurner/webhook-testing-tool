@@ -626,6 +626,40 @@ describe("forward()", () => {
     });
 
     test.each([
+      ["keeps the connection open", false],
+      ["closes the connection", true],
+    ])(
+      "throws BadGatewayError at once for a 101 when the server %s",
+      async (_name, close) => {
+        const upgrading = net.createServer((socket) => {
+          socket.on("error", () => {});
+          socket.on("data", () => {
+            socket.write(
+              "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
+            );
+            if (close) socket.end();
+          });
+        });
+        await listen(upgrading);
+        try {
+          const { event, req } = inbound();
+          // Waiting for this would exceed the test's own time limit.
+          const error = await failure(
+            createForward(event, req)(
+              `http://127.0.0.1:${portOf(upgrading)}`,
+              req,
+              { timeout: 60_000 },
+            ),
+          );
+          expect(error).toBeInstanceOf(BadGatewayError);
+          expect(onlyChildStatus(event)).toBe("error");
+        } finally {
+          upgrading.close();
+        }
+      },
+    );
+
+    test.each([
       ["no response", () => {}],
       [
         "an unfinished response",

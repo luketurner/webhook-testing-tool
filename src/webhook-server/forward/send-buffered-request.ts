@@ -84,6 +84,11 @@ export function sendBufferedRequest({
     }
 
     req.on("error", (error) => fail(error.message));
+    // A 101 arrives here instead of as a "response".
+    req.on("upgrade", (_res, socket) => {
+      socket.destroy();
+      fail("the server switched protocols, which isn't supported");
+    });
     req.on("response", (res) => {
       const chunks: Buffer[] = [];
       res.on("data", (chunk: Buffer) => chunks.push(chunk));
