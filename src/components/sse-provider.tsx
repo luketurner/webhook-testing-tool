@@ -43,6 +43,10 @@ export function SSEProvider({ children }) {
         event.type === "tcp_connection:deleted"
       ) {
         queryClient.invalidateQueries({ queryKey: ["tcp-connections"] });
+        // An open connection page also shows the handler executions
+        queryClient.invalidateQueries({
+          queryKey: ["tcp-handler-executions"],
+        });
       } else if (event.type === "email:created") {
         // Refresh the lists only. An email that is open can be large and
         // doesn't change when another one arrives.

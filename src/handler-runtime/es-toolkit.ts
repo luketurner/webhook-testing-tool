@@ -41,7 +41,8 @@ const hostGlobals = {
 
 /**
  * `_.debounce` and `_.throttle` discard what their callback returns, so a
- * rejected promise from an async callback would also stop the server.
+ * rejected promise from an async callback would go unhandled. Handle it here,
+ * like an error thrown in a timer callback.
  *
  * This is Javascript that runs in the handler's context, after the library. The
  * library's exports can't be redefined, so it returns a copy of them.

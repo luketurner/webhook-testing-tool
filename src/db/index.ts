@@ -4,7 +4,7 @@ import { DB_FILE } from "../config";
 import { clearHandlerExecutions } from "@/handler-executions/model";
 import { clearRequestEvents } from "@/request-events/model";
 import { clearHandlers } from "@/handlers/model";
-import { updateSharedState } from "@/shared-state/model";
+import { updateSharedState } from "@/handler-runtime/shared-state/model";
 import { clearTcpConnections } from "@/tcp-connections/model";
 import { clearEmails } from "@/emails/model";
 import { clearTcpHandlers } from "@/tcp-handlers/model";

@@ -49,6 +49,11 @@ import { resolveSmtpCredentials } from "./smtp-server/tls-credentials";
 import { acmeManager } from "@/acme-manager";
 import { assertGeneratedSelfSignedCert } from "./util/generate-cert";
 import { loadMtlsCa } from "./webhook-server/mtls-ca";
+import { logUnhandledRejections } from "./util/unhandled-rejections";
+
+// Handler code can leave a promise un-awaited. Without this, one that rejects
+// would stop the whole process.
+logUnhandledRejections();
 
 for (const name of ["WTT_WEBHOOK_H2_PORT", "WTT_PUBLIC_WEBHOOK_H2_PORT"]) {
   if (process.env[name]) {

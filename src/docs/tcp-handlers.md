@@ -18,6 +18,17 @@ TCP handlers are transpiled from TypeScript and executed in a sandboxed context 
 
 Unlike HTTP handlers which can be chained, **only one TCP handler can be active at a time**. This handler will execute for every incoming TCP packet received by the server.
 
+### Execution Order
+
+Handlers run **one at a time per connection**, in the order the data arrived. If more data arrives while a handler is running, it is recorded right away but waits its turn, so replies are always sent in order. Handlers for different connections run in parallel.
+
+- Each piece of data uses the handler that was active when it arrived, even if you edit or disable the handler while the data is waiting.
+- There is no timeout. A handler that never finishes blocks all later data on its connection, but not other connections.
+
+### Errors
+
+If a handler throws, before or after an `await`, the execution is saved as `error` with the error message and the console output so far, and the client gets `error\n`. Anything the handler already sent stays sent, and its changes to `shared` are kept. The connection stays open, and the next piece of data runs the handler again.
+
 ### When to Use TCP Handlers
 
 TCP handlers are useful for:
@@ -71,9 +82,11 @@ send(data);
 
 **Note:** Unlike HTTP, TCP is a streaming protocol. Each `send()` call writes directly to the socket without any protocol headers or framing.
 
+A client can finish sending and still receive replies, even delayed ones. If the connection is completely closed, the handler keeps running, but `send()` does nothing except add a `[WARN]` line to the console output. A client that disconnects without an error looks the same as one that only finished sending, so the first `send()` after that may still be recorded as sent.
+
 ### Shared State (`shared`)
 
-Persist data across all TCP connections and handler executions. Data survives server restarts.
+Persist data across all TCP connections and handler executions. HTTP handlers use the same object. Data survives server restarts.
 
 ```javascript
 // Initialize counter if not exists
@@ -100,6 +113,27 @@ if (shared.history.length > 100) {
 console.log("Total connections:", shared.tcpCounter);
 ```
 
+#### How `shared` works
+
+Every handler running at the same time, HTTP or TCP, gets the same live object, so each one sees the others' changes right away. It is loaded from the database when a handler starts and no other is running.
+
+It is saved whenever a handler finishes, including when it throws, and once a second while any handler is running. If `wtt` is killed, you can lose about the last second of changes made by handlers that were still running. If writing to the database fails, the changes stay in memory and the save is retried every second until it succeeds.
+
+**Don't hold a value across an `await`.** Other handlers can only change `shared` while yours is waiting at an `await`. `shared.count++` is safe, but this can undo another handler's change:
+
+```javascript
+const count = shared.count;
+await sleep(100);
+shared.count = count + 1; // overwrites changes made during the sleep
+```
+
+**Store only plain JSON data**: strings, numbers, booleans, `null`, arrays, and plain objects.
+
+- Other types work until `shared` is reloaded, and then change. A `Date` becomes a string, a `Map` becomes `{}`, and functions disappear. Store `Date.now()` rather than `new Date()`.
+- A value that can't be converted to JSON, such as a `BigInt` or a circular reference, isn't saved. That top-level key keeps its last saved value, and the handler's console output gets a `[WARN]` line. Other keys are saved as usual.
+- `instanceof` is unreliable for objects that another handler run created. Use `Array.isArray(shared.list)` instead of `shared.list instanceof Array`. For the same reason, `_.isDate`, `_.isMap`, `_.isSet` and `_.isRegExp` return `false` for those values, and `_.cloneDeep` returns a broken copy of such a `Date`, `Map` or `Set`. Plain objects and arrays work normally with `_`.
+- Objects are stored by reference, not copied. After `shared.last = result`, later changes to `result` also change `shared.last`.
+
 ### Console Object (`console`)
 
 Capture debug information and logs.
@@ -125,6 +159,8 @@ send("Delayed response\n");
 ```
 
 Handler code is automatically wrapped in an `async` function, so you can use top-level `await` in the handler body.
+
+Always `await` promises you create. `wtt` doesn't wait for one you don't, so what it does later may not be recorded or saved, and if it rejects, the error appears only in the server log. The same applies to a `_.debounce` or `_.throttle` callback that runs after the handler has finished: its changes to `shared` are lost if no other handler is running at that moment. To run a waiting callback before the handler ends, call `flush()` on the debounced or throttled function.
 
 ### Utility functions (`_`)
 
@@ -190,7 +226,6 @@ switch (command) {
   case "STATUS":
     send(JSON.stringify({
       status: "ok",
-      uptime: process.uptime(),
       timestamp: Date.now()
     }) + "\n");
     break;
@@ -344,7 +379,7 @@ switch (shared.conversationState) {
 | Headers | Supported | Not applicable |
 | Status codes | Supported | Not applicable |
 | Routing | Path and method matching | All data goes to one handler |
-| Error handling | HTTP error classes | Manual error responses |
+| Error handling | HTTP error classes | Client gets `error\n`, or send your own reply |
 
 ## Testing TCP Handlers
 
@@ -410,7 +445,7 @@ client.on('end', () => {
 
 ## Best Practices
 
-1. **Always handle errors**: Wrap parsing and processing in try-catch blocks to prevent handler crashes.
+1. **Always handle errors**: Wrap parsing and processing in try-catch blocks if you want to send your own error reply instead of `error\n`.
 
 2. **Use newline delimiters**: Many TCP clients expect newline-terminated messages. Consider adding `\n` to your responses.
 
