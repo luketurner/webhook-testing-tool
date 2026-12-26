@@ -424,7 +424,7 @@ try {
 }
 ```
 
-If a handler throws after assigning a forwarded response to `resp`, the error replaces its body, and headers that describe that body (such as `Content-Type`, `Content-Encoding` and `ETag`) are removed. `Content-Encoding` and `Content-Length` are removed from every error response, even if you copied only the headers. **Other headers are still sent, including the server's `Set-Cookie`.** To send none of them, set `resp.headers = []` before throwing, or check the response before assigning it to `resp`.
+If a handler throws after assigning a forwarded response to `resp`, the error replaces its body, and headers that describe that body (such as `Content-Type`, `Content-Encoding` and `ETag`) are removed. So are its caching headers (`Cache-Control`, `Expires`, `Age`, `Pragma`, `CDN-Cache-Control` and `Surrogate-Control`), so that the error isn't cached as the server's response would be. `Vary` is kept. If you didn't set `resp.body_raw`, caching headers you set are kept. `Content-Encoding` and `Content-Length` are removed from every error response, even if you copied only the headers. **Other headers are still sent, including the server's `Set-Cookie`.** To send none of them, set `resp.headers = []` before throwing, or check the response before assigning it to `resp`.
 
 An invalid argument, such as an object for `headers`, is an ordinary error: the client gets a 500, and the message is shown on the handler execution.
 

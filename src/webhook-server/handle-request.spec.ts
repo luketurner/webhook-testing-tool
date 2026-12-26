@@ -2213,6 +2213,13 @@ describe("handleRequest()", () => {
             ["Content-Encoding", "gzip"],
             ["ETag", '"abc"'],
             ["Retry-After", "5"],
+            ["Vary", "Origin"],
+            ["Cache-Control", "public, max-age=999"],
+            ["Expires", "Thu, 01 Jan 2099 00:00:00 GMT"],
+            ["Age", "5"],
+            ["Pragma", "cache"],
+            ["CDN-Cache-Control", "max-age=999"],
+            ["Surrogate-Control", "max-age=999"],
           );
           ${failure}`,
         );
@@ -2225,6 +2232,17 @@ describe("handleRequest()", () => {
         expect(names).not.toContain("content-type");
         expect(names).not.toContain("content-encoding");
         expect(names).not.toContain("etag");
+        expect(names).toContain("vary");
+        for (const name of [
+          "cache-control",
+          "expires",
+          "age",
+          "pragma",
+          "cdn-cache-control",
+          "surrogate-control",
+        ]) {
+          expect(names).not.toContain(name);
+        }
       },
     );
 
@@ -2286,6 +2304,23 @@ describe("handleRequest()", () => {
     const [, resp] = await handleRequest(request);
     expect(resp.response_status).toBe(500);
     expect(resp.response_headers).toEqual([["X-Kept", "1"]]);
+  });
+
+  test("an error keeps the handler's own caching headers", async () => {
+    defineHandler(
+      1,
+      "*",
+      "/",
+      `resp.headers = [["Cache-Control", "max-age=60"], ["Expires", "0"], ["Pragma", "no-cache"]];
+      throw new Error("oops");`,
+    );
+    const [, resp] = await handleRequest(request);
+    expect(resp.response_status).toBe(500);
+    expect(resp.response_headers).toEqual([
+      ["Cache-Control", "max-age=60"],
+      ["Expires", "0"],
+      ["Pragma", "no-cache"],
+    ]);
   });
 
   test.each([

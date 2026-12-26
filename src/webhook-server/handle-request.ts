@@ -38,8 +38,12 @@ type NextFunction = (error?: Error) => void;
 const SCRIPT_ERROR_MESSAGE =
   "Error running responder script. See application logs for more details.";
 
-const BODY_HEADERS: ReadonlySet<string> = new Set([
+// Headers that describe a forwarded body, or say how to cache it
+const FORWARDED_BODY_HEADERS: ReadonlySet<string> = new Set([
   "accept-ranges",
+  "age",
+  "cache-control",
+  "cdn-cache-control",
   "content-disposition",
   "content-digest",
   "content-encoding",
@@ -51,8 +55,11 @@ const BODY_HEADERS: ReadonlySet<string> = new Set([
   "content-type",
   "digest",
   "etag",
+  "expires",
   "last-modified",
+  "pragma",
   "repr-digest",
+  "surrogate-control",
 ]);
 
 // Without these the error message couldn't be decoded.
@@ -72,7 +79,8 @@ function setErrorResponse(
 
   // AIDEV-NOTE: `body_raw` takes precedence over `body`, so a response assigned
   // from forward() would otherwise be sent with the error status.
-  const dropped = resp.body_raw === undefined ? ENCODING_HEADERS : BODY_HEADERS;
+  const dropped =
+    resp.body_raw === undefined ? ENCODING_HEADERS : FORWARDED_BODY_HEADERS;
   delete resp.body_raw;
   if (Array.isArray(resp.headers)) {
     resp.headers = resp.headers.filter(
