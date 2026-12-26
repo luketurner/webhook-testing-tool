@@ -23,6 +23,8 @@ All handlers that match an incoming request are executed in order. You can use t
 - Logging
 - Setting custom headers (e.g. CORS)
 
+Handlers for one request run one at a time: the next one starts only when the previous one has finished, including anything it awaits. Handlers for different requests can run at the same time.
+
 Aside from mutating the `resp` object, handlers can share internal state with each other via the `locals` object.
 
 ## Available Global Objects
@@ -186,10 +188,32 @@ shared.requestCount++;
 
 // Store user data
 shared.users = shared.users || {};
-shared.users[userId] = { name: "John Doe", lastSeen: new Date() };
+shared.users[userId] = { name: "John Doe", lastSeen: Date.now() };
 
 console.log("Total requests:", shared.requestCount);
 ```
+
+#### How `shared` works
+
+Every handler running at the same time, HTTP or TCP, gets the same live object, so each one sees the others' changes right away. It is loaded from the database when a handler starts and no other is running.
+
+It is saved whenever a handler finishes, including when it throws, and once a second while any handler is running. If `wtt` is killed, you can lose about the last second of changes made by handlers that were still running. If writing to the database fails, the changes stay in memory and the save is retried every second until it succeeds.
+
+**Don't hold a value across an `await`.** Other handlers can only change `shared` while yours is waiting at an `await`. `shared.count++` is safe, but this can undo another handler's change:
+
+```javascript
+const count = shared.count;
+await sleep(100);
+shared.count = count + 1; // overwrites changes made during the sleep
+```
+
+**Store only plain JSON data**: strings, numbers, booleans, `null`, arrays, and plain objects.
+
+- Other types work until `shared` is reloaded, and then change. A `Date` becomes a string, a `Map` becomes `{}`, and functions disappear. Store `Date.now()` rather than `new Date()`.
+- A value that can't be converted to JSON, such as a `BigInt` or a circular reference, isn't saved. That top-level key keeps its last saved value, and the handler's console output gets a `[WARN]` line. Other keys are saved as usual.
+- `instanceof` is unreliable for objects that another handler run created. Use `Array.isArray(shared.list)` instead of `shared.list instanceof Array`. For the same reason, `_.isDate`, `_.isMap`, `_.isSet` and `_.isRegExp` return `false` for those values, and `_.cloneDeep` returns a broken copy of such a `Date`, `Map` or `Set`. Plain objects and arrays work normally with `_`.
+- Objects are stored by reference, not copied. After `shared.last = resp`, later changes to `resp` also change `shared.last`.
+- Values from `req` and `ctx` are read-only, including when stored in `shared`. Store a copy, e.g. `shared.headers = JSON.parse(JSON.stringify(req.headers))`.
 
 ### Console Object (`console`)
 
@@ -214,6 +238,8 @@ await sleep(100);
 ```
 
 Handler code is automatically wrapped in an `async` function, so you can use top-level `await` in the handler body.
+
+Always `await` promises you create. `wtt` doesn't wait for one you don't, so what it does later may not be recorded or saved, and if it rejects, the error appears only in the server log. The same applies to a `_.debounce` or `_.throttle` callback that runs after the handler has finished: its changes to `shared` are lost if no other handler is running at that moment. To run a waiting callback before the handler ends, call `flush()` on the debounced or throttled function.
 
 ### Utility functions (`_`)
 

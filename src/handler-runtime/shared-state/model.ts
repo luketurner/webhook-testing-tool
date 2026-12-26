@@ -24,8 +24,9 @@ export function getSharedState(): SharedState {
   }
 }
 
-export function updateSharedState(data: SharedStateData): void {
-  const jsonData = JSON.stringify(data);
+/** Replaces the stored state. Accepts the data, or JSON that is ready to store. */
+export function updateSharedState(data: SharedStateData | string): void {
+  const jsonData = typeof data === "string" ? data : JSON.stringify(data);
   const updatedAt = Date.now();
 
   db.run(

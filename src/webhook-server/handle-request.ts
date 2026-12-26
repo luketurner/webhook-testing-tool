@@ -20,7 +20,11 @@ import {
 import { HandlerErrors, isHandlerError, isAbortSocketError } from "./errors";
 import { parseAuthorizationHeader, isJWTAuth } from "@/util/authorization";
 import { verifyJWT, type JWTVerificationResult } from "@/util/jwt-verification";
-import { getSharedState, updateSharedState } from "@/shared-state/model";
+import {
+  acquireSharedState,
+  unsavedKeysWarning,
+  type SharedStateLease,
+} from "@/handler-runtime/shared-state/live";
 import {
   verifyClientCertificate,
   type ClientCertVerificationResult,
@@ -29,6 +33,9 @@ import { isBlank } from "@/util/pem";
 import { runHandlerCode } from "@/handler-runtime/run-handler-code";
 
 type NextFunction = (error?: Error) => void;
+
+const SCRIPT_ERROR_MESSAGE =
+  "Error running responder script. See application logs for more details.";
 
 async function performJWTVerification(
   req: HandlerRequest,
@@ -93,13 +100,25 @@ export async function handleRequest(
   requestEvent: RequestEvent,
   connection: HandleRequestConnection = {},
 ): Promise<[Error | null, Partial<RequestEvent>]> {
+  // Every handler running right now, for any request or TCP connection, gets the
+  // same shared object
+  const shared = acquireSharedState();
+  try {
+    return await runHandlers(requestEvent, connection, shared);
+  } finally {
+    shared.release();
+  }
+}
+
+async function runHandlers(
+  requestEvent: RequestEvent,
+  connection: HandleRequestConnection,
+  shared: SharedStateLease,
+): Promise<[Error | null, Partial<RequestEvent>]> {
   const handlers = getAllHandlers();
   const router = Router();
   const locals: Record<string, unknown> = {};
   let executionOrder = 0;
-
-  // Load shared state for all handlers
-  const shared = getSharedState();
 
   for (const handler of handlers) {
     router[handler.method === "*" ? "use" : handler.method.toLowerCase()](
@@ -219,20 +238,27 @@ export async function handleRequest(
             return new Promise((resolve) => setTimeout(resolve, ms));
           };
 
-          await runHandlerCode(handler.code, {
-            req: deepFreeze(req),
-            resp,
-            locals,
-            ctx: deepFreeze(ctx),
-            console: captureConsole,
-            jwt: jwtUtils,
-            clientCert: clientCertUtils,
-            shared: shared.data,
-            sleep,
-            btoa,
-            atob,
-            ...HandlerErrors,
-          });
+          try {
+            await runHandlerCode(handler.code, {
+              req: deepFreeze(req),
+              resp,
+              locals,
+              ctx: deepFreeze(ctx),
+              console: captureConsole,
+              jwt: jwtUtils,
+              clientCert: clientCertUtils,
+              shared: shared.data,
+              sleep,
+              btoa,
+              atob,
+              ...HandlerErrors,
+            });
+          } finally {
+            const unsavedKeys = shared.save();
+            if (unsavedKeys.length > 0) {
+              consoleOutput.push(unsavedKeysWarning(unsavedKeys));
+            }
+          }
           // Update to success status with captured data
           updateHandlerExecution({
             id: executionId,
@@ -280,8 +306,7 @@ export async function handleRequest(
           } else {
             resp.status = 500;
             resp.body = {
-              error:
-                "Error running responder script. See application logs for more details.",
+              error: SCRIPT_ERROR_MESSAGE,
             };
 
             // Update to error status with error message and captured data
@@ -314,17 +339,30 @@ export async function handleRequest(
       (err?: Error) => {
         if (err) error = err;
 
-        // Save the shared state after all handlers have executed
-        updateSharedState(shared.data);
+        // AIDEV-NOTE: A throw from this callback would leave the promise
+        // unsettled, so the request would hang and `shared` would never be released
+        try {
+          // AIDEV-NOTE: If resp.socket is set, include it in the response with a special marker
+          // This allows the webhook server to write raw data directly to the socket
+          const responseEvent = handlerResponseToRequestEvent(response);
+          if (response.socket !== undefined) {
+            (responseEvent as any)._socketRawData = response.socket;
+          }
 
-        // AIDEV-NOTE: If resp.socket is set, include it in the response with a special marker
-        // This allows the webhook server to write raw data directly to the socket
-        const responseEvent = handlerResponseToRequestEvent(response);
-        if (response.socket !== undefined) {
-          (responseEvent as any)._socketRawData = response.socket;
+          resolve([error, responseEvent]);
+        } catch (e) {
+          console.error("Invalid handler response", e);
+          resolve([
+            // Keep an earlier error, so that a socket abort still happens
+            error ?? (e as Error),
+            handlerResponseToRequestEvent({
+              headers: [],
+              status: 500,
+              statusMessage: null,
+              body: { error: SCRIPT_ERROR_MESSAGE },
+            }),
+          ]);
         }
-
-        resolve([error, responseEvent]);
       },
     );
   });
