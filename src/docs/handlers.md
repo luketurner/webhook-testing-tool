@@ -310,6 +310,8 @@ Object.assign(resp, await forward("http://keycloak:8080"));
 
 To make it cover every path and method, set the handler's method to `*` and its path to `/`, or to a prefix such as `/auth`.
 
+A guard handler on one path, such as `/admin`, doesn't protect the backend from a broader forwarding handler. Handlers match the path as it was sent, so `//admin` and `/%61dmin` skip the guard but are still forwarded, and the backend may read them as `/admin`. Check access in the forwarding handler itself, or in a `*` handler on `/` that runs before it and throws. Either way, allow only the paths you expect rather than blocking `/admin`.
+
 Each call is recorded as an **Outbound** request that shows exactly what was sent and what came back. It's linked to the original request in the dashboard, in both directions. See [Inspecting requests](./inspecting-requests.md).
 
 #### Changing the request
@@ -351,6 +353,22 @@ resp.body_raw = btoa(JSON.stringify(data));
 ```
 
 Compressed responses are passed on as they are. If you want to edit the body, remove `accept-encoding` from the request headers so that the server doesn't compress it. `atob` and `btoa` work on bytes, so take care when editing text that isn't ASCII.
+
+Over HTTP/1.1, `wtt` turns a 200 into an empty 304 if the client's `If-None-Match` matches the `ETag`, or its `If-Modified-Since` is no older than `Last-Modified`, even when those came from the server. The server can also answer 304 itself. If you edit the body, the client could then keep its old copy, so remove these headers:
+
+```javascript
+const without = (headers, names) =>
+  headers.filter(([name]) => !names.includes(name.toLowerCase()));
+
+Object.assign(resp, await forward("http://localhost:8080", {
+  ...req,
+  headers: without(req.headers, ["if-none-match", "if-modified-since", "accept-encoding"]),
+}));
+resp.headers = without(resp.headers, ["etag", "last-modified"]);
+resp.body_raw = btoa(atob(resp.body_raw).replaceAll("http://", "https://"));
+```
+
+`wtt` then sets an `ETag` for the edited body, so a client that already has that body can still get a 304.
 
 #### Options
 

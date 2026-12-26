@@ -887,4 +887,50 @@ describe("Webhook Server Integration Tests", () => {
       });
     });
   });
+
+  // Mirrors the caching example in src/docs/handlers.md
+  test("the documented body-editing proxy answers revalidation in full", async () => {
+    const downstream = Bun.serve({
+      port: 0,
+      fetch: () =>
+        new Response("http://x", {
+          headers: {
+            etag: '"abc"',
+            "last-modified": "Wed, 01 Jan 2025 00:00:00 GMT",
+          },
+        }),
+    });
+    createHandler({
+      id: randomUUID(),
+      version_id: "1",
+      name: "Caching example",
+      method: "*",
+      path: "/revalidate",
+      order: 0,
+      code: `
+        const without = (headers, names) =>
+          headers.filter(([name]) => !names.includes(name.toLowerCase()));
+
+        Object.assign(resp, await forward("http://localhost:${downstream.port}", {
+          ...req,
+          headers: without(req.headers, ["if-none-match", "if-modified-since", "accept-encoding"]),
+        }));
+        resp.headers = without(resp.headers, ["etag", "last-modified"]);
+        resp.body_raw = btoa(atob(resp.body_raw).replaceAll("http://", "https://"));
+      `,
+    });
+
+    try {
+      for (const headers of [
+        { "if-none-match": '"abc"' },
+        { "if-modified-since": "Wed, 01 Jan 2025 00:00:00 GMT" },
+      ]) {
+        const response = await fetch(`${baseUrl}/revalidate`, { headers });
+        expect(response.status).toBe(200);
+        expect(await response.text()).toBe("https://x");
+      }
+    } finally {
+      downstream.stop(true);
+    }
+  });
 });
