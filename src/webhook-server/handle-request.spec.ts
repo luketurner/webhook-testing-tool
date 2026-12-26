@@ -159,6 +159,64 @@ describe("handleRequest()", () => {
       expect(bodyOf(resp)).toEqual([[1], [2]]);
     });
 
+    test("_ works on plain values that another handler run put in shared", async () => {
+      defineHandler(1, "GET", "/store", "shared.value = { a: [1, { b: 2 }] };");
+      defineHandler(
+        2,
+        "GET",
+        "/read",
+        `
+          const copy = _.cloneDeep(shared.value);
+          copy.a[1].b = 3;
+          resp.body = {
+            plain: _.isPlainObject(shared.value),
+            equal: _.isEqual(shared.value, { a: [1, { b: 2 }] }),
+            merged: _.merge(copy, { a: [4] }),
+          };
+        `,
+      );
+      // Holding a lease keeps the live object, so /read gets the values that
+      // /store created rather than ones reloaded from the database
+      const lease = acquireSharedState();
+      try {
+        await handleRequest({ ...request, request_url: "/store" });
+        const [err, resp] = await handleRequest({
+          ...request,
+          request_url: "/read",
+        });
+        expect(err).toBeNull();
+        expect(bodyOf(resp)).toEqual({
+          plain: true,
+          equal: true,
+          merged: { a: [4, { b: 3 }] },
+        });
+      } finally {
+        lease.release();
+      }
+    });
+
+    test.each([
+      ["is lost if nothing else is running", false],
+      ["is saved if another handler is running", true],
+    ])(
+      "a change to shared from a late _.debounce callback %s",
+      async (_name, otherRunning) => {
+        defineHandler(
+          1,
+          "GET",
+          "/",
+          "_.debounce(() => { shared.late = true }, 20)(); shared.now = true;",
+        );
+        const other = otherRunning ? acquireSharedState() : undefined;
+        await handleRequest(request);
+        await Bun.sleep(50);
+        other?.release();
+        expect(getSharedState().data).toEqual(
+          otherRunning ? { now: true, late: true } : { now: true },
+        );
+      },
+    );
+
     test("calling a function that doesn't exist is an execution error", async () => {
       defineHandler(1, "GET", "/", "_.notAFunction();");
       const [err, resp] = await handleRequest(request);

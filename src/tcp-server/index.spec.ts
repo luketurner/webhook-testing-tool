@@ -533,6 +533,33 @@ describe("TCP handlers", () => {
     await fetch(`http://localhost:${WEBHOOK_PORT}/set-shared`);
     await client.waitForData("hello from HTTP");
   });
+
+  test("TCP and HTTP handlers can use _ on shared after an await", async () => {
+    defineHandler(`
+      shared.seen = _.union(shared.seen ?? [], ["tcp started"]);
+      while (!shared.seen.includes("http")) await _.delay(5);
+      shared.seen = _.union(shared.seen, ["tcp"]);
+      send(shared.seen.join());
+    `);
+    createHandler({
+      id: randomUUID(),
+      version_id: "1",
+      name: "HTTP handler",
+      method: "GET",
+      path: "/add-shared",
+      code: `await _.delay(5); shared.seen = _.union(shared.seen, ["http"]);`,
+      order: 1,
+    });
+    const client = await openClient();
+    client.socket.write("hi");
+    await waitFor(() => getAllTcpHandlerExecutions().length === 1);
+    await fetch(`http://localhost:${WEBHOOK_PORT}/add-shared`);
+    await client.waitForData("tcp started,http,tcp");
+    await finishedExecutions(1);
+    expect(getSharedState().data).toEqual({
+      seen: ["tcp started", "http", "tcp"],
+    });
+  });
 });
 
 test("TCP handlers can use es-toolkit as _", async () => {

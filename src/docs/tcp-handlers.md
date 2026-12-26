@@ -131,7 +131,7 @@ shared.count = count + 1; // overwrites changes made during the sleep
 
 - Other types work until `shared` is reloaded, and then change. A `Date` becomes a string, a `Map` becomes `{}`, and functions disappear. Store `Date.now()` rather than `new Date()`.
 - A value that can't be converted to JSON, such as a `BigInt` or a circular reference, isn't saved. That top-level key keeps its last saved value, and the handler's console output gets a `[WARN]` line. Other keys are saved as usual.
-- `instanceof` is unreliable for objects that another handler run created. Use `Array.isArray(shared.list)` instead of `shared.list instanceof Array`.
+- `instanceof` is unreliable for objects that another handler run created. Use `Array.isArray(shared.list)` instead of `shared.list instanceof Array`. For the same reason, `_.isDate`, `_.isMap`, `_.isSet` and `_.isRegExp` return `false` for those values, and `_.cloneDeep` returns a broken copy of such a `Date`, `Map` or `Set`. Plain objects and arrays work normally with `_`.
 - Objects are stored by reference, not copied. After `shared.last = result`, later changes to `result` also change `shared.last`.
 
 ### Console Object (`console`)
@@ -160,7 +160,7 @@ send("Delayed response\n");
 
 Handler code is automatically wrapped in an `async` function, so you can use top-level `await` in the handler body.
 
-Always `await` promises you create. `wtt` doesn't wait for one you don't, so what it does later may not be recorded, and if it rejects, the error appears only in the server log.
+Always `await` promises you create. `wtt` doesn't wait for one you don't, so what it does later may not be recorded or saved, and if it rejects, the error appears only in the server log. The same applies to a `_.debounce` or `_.throttle` callback that runs after the handler has finished: its changes to `shared` are lost if no other handler is running at that moment. To run a waiting callback before the handler ends, call `flush()` on the debounced or throttled function.
 
 ### Utility functions (`_`)
 
