@@ -775,9 +775,14 @@ describe("Webhook Server Integration Tests", () => {
     });
   });
 
-  test.each(["//realms/x", "//", "///a"])(
-    "records and handles the whole of a path starting with %s",
-    async (path) => {
+  test.each([
+    ["//realms/x", "//realms/x"],
+    ["//", "//"],
+    ["///a", "///a"],
+    ["http://h/a/../b", "/b"],
+  ])(
+    "records and handles the path of the target %s as %s",
+    async (target, path) => {
       createHandler({
         id: randomUUID(),
         version_id: "1",
@@ -791,7 +796,7 @@ describe("Webhook Server Integration Tests", () => {
       const raw = await new Promise<string>((resolve, reject) => {
         const socket = net.connect(TEST_PORT, "localhost", () => {
           socket.write(
-            `GET ${path}?q=1 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`,
+            `GET ${target}?q=1 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`,
           );
         });
         let data = "";

@@ -427,3 +427,52 @@ describe("HTTP/2 failures while processing", () => {
     expect(recorded("/h2-bad-header")?.status).toBe("error");
   });
 });
+
+describe("HTTP/2 targets with another scheme", () => {
+  // Every one of these would be "/admin/users" if it were read as an http URL.
+  test.each([
+    "foo://h/x\\..\\admin/users",
+    "foo://h/x/%2e%2e\\admin/users",
+    "foo:x\\..\\admin\\users",
+  ])("a guard sees the path that is forwarded: %s", async (target) => {
+    const received: string[] = [];
+    const backend = Bun.serve({
+      port: 0,
+      fetch: (req) => {
+        received.push(new URL(req.url).pathname);
+        return new Response("secret");
+      },
+    });
+    const handlers = [
+      ["/admin", `throw new UnauthorizedError("no");`],
+      [
+        "/",
+        `Object.assign(resp, await forward("http://localhost:${backend.port}"));`,
+      ],
+    ];
+    handlers.forEach(([path, code], order) =>
+      createHandler({
+        id: randomUUID(),
+        version_id: "1",
+        name: path,
+        method: "*",
+        path,
+        code,
+        order,
+      }),
+    );
+    try {
+      // nghttp2 only allows such a :path if :scheme isn't http or https
+      const result = await h2Request(target, {
+        headers: { ":scheme": "foo" },
+      });
+      expect(result.status).toBe(401);
+      expect(received).toEqual([]);
+      expect(getAllRequestEvents()).toMatchObject([
+        { request_url: "/admin/users" },
+      ]);
+    } finally {
+      backend.stop(true);
+    }
+  });
+});
