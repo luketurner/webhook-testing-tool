@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.14.1 (2026-12-28)
+
+- Fixed TCP handlers that throw an error stopping the whole server. The client now gets `error\n`, the error and console output are recorded on the execution, and the connection stays open. See [tcp-handlers.md](./src/docs/tcp-handlers.md) for details. ([#44](https://github.com/luketurner/webhook-testing-tool/pull/44), [`4e32b57`](https://github.com/luketurner/webhook-testing-tool/commit/4e32b572ee66b95c7fccd5e6373cce056574dfa1))
+- Fixed anything a TCP handler does after an `await` not being recorded. WTT now waits for the handler to finish before saving its status, console output, sent data, and changes to `shared`. If more data arrives on the same connection in the meantime, it waits its turn, so replies always go out in order. ([#44](https://github.com/luketurner/webhook-testing-tool/pull/44), [`4e32b57`](https://github.com/luketurner/webhook-testing-tool/commit/4e32b572ee66b95c7fccd5e6373cce056574dfa1))
+- Fixed TCP clients that finish sending and then wait for a reply (like `nc -N`) being disconnected before a slow handler could answer. ([#44](https://github.com/luketurner/webhook-testing-tool/pull/44), [`4e32b57`](https://github.com/luketurner/webhook-testing-tool/commit/4e32b572ee66b95c7fccd5e6373cce056574dfa1))
+- Fixed handlers that run at the same time overwriting each other's changes to `shared`. All running HTTP and TCP handlers now use the same live object. Values that can't be stored as JSON are skipped with a warning in the handler's console output. ([#44](https://github.com/luketurner/webhook-testing-tool/pull/44), [`4e32b57`](https://github.com/luketurner/webhook-testing-tool/commit/4e32b572ee66b95c7fccd5e6373cce056574dfa1))
+- Fixed HTTP handlers stopping the server when they set an invalid value on `resp` (the client now gets a 500 response), and HTTP or TCP handlers stopping it when a promise they didn't `await` fails (the error is now logged). ([#44](https://github.com/luketurner/webhook-testing-tool/pull/44), [`4e32b57`](https://github.com/luketurner/webhook-testing-tool/commit/4e32b572ee66b95c7fccd5e6373cce056574dfa1))
+- The TCP connection page now updates its list of handler executions live. ([#44](https://github.com/luketurner/webhook-testing-tool/pull/44), [`4e32b57`](https://github.com/luketurner/webhook-testing-tool/commit/4e32b572ee66b95c7fccd5e6373cce056574dfa1))
+
+---
+
 ## 2.14.0 (2026-12-26)
 
 - Added the [es-toolkit](https://es-toolkit.dev) library to HTTP and TCP handlers as `_`, with autocomplete in the code editor. Use it for things like `_.groupBy`, `_.pick`, `_.isEqual`, and `_.retry`. Handlers that declare their own `_` keep working as before. See [handlers.md](./src/docs/handlers.md) for details. ([#43](https://github.com/luketurner/webhook-testing-tool/pull/43), [`515b245`](https://github.com/luketurner/webhook-testing-tool/commit/515b245502bbef584c9a4ff4f0d4aa09966c2a40))
