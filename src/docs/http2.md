@@ -29,7 +29,7 @@ curl -sk --http2 -X POST https://localhost:3443/h2-demo \
 
 `-k` skips verification of the self-signed certificate and `--http2` asks for HTTP/2. The trailing output should read `[HTTP/2]`. Run the same command with `--http1.1` instead and the same port answers over HTTP/1.1.
 
-In the dashboard the request carries an `H2` badge in the list and an `HTTP/2.0` badge on the detail page.
+In the dashboard the request carries an `HTTP/2` tag in the list and shows `HTTP/2.0` as its protocol on the detail page.
 
 ## What gets recorded
 

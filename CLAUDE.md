@@ -22,12 +22,13 @@ The webhook server uses Express because it allows you to write code after the re
 
 ### Frontend conventions
 
-- Use components from shadcn/ui framework whenever possible. (https://ui.shadcn.com/docs/components)
-- New components can be installed with `bunx`, e.g. to install the `button` component, you'd run `bunx --bun shadcn@latest add button`.
-- If there is no existing shadcn/ui component, create reusable components in `src/components` wherever possible.
-- Use Tailwind classes for all styles.
-- Do not edit files in `src/components/ui`, those are managed by the shadcn code generator.
-- Do not edit `src/util/ui.ts`, that is required by the shadcn code generator.
+- The UI is built on Mantine 9 (`@mantine/core`, `@mantine/hooks`, `@mantine/notifications`), wrapped by the design system in `src/design-system/`.
+- Only `src/design-system/` may import Mantine or the other presentation libraries (Monaco, react-syntax-highlighter, react-dnd, @tanstack/react-virtual, lucide-react). `src/design-system/framework-imports.spec.ts` enforces this. Everything else imports from `@/design-system`.
+- Pages and feature components compose design-system components (`Page`, `Section`, `KeyValueList`, `DataTable`, `ResourceList`, `Dialog`, `Menu`, `Form` fields, ...). Don't add bespoke `className`/`style` outside the design system; if a page needs something new, add a design-system component (one component per file, exported from `src/design-system/index.ts`).
+- Design tokens (colors, spacing, radius, type) live only in `src/design-system/tokens.ts` and `src/design-system/styles.css`.
+- Icon-only controls use `IconButton`, which requires a `label` (its accessible name and tooltip). Clickable things are buttons or links, never bare spans.
+- Show feedback with `toast` from `@/design-system`.
+- Follow `.claude/skills/ui-design/SKILL.md`: color and badges (`StateTag`) only for non-default state, no cards around sections, literal copy.
 - **Use the Link or NavLink components from react-router for client-side navigation.**
 
 ### Client-Server Architecture

@@ -54,7 +54,7 @@
 
 ## Documentation
 
-These pages are also available as an in-app manual, from the **Documentation** menu in the dashboard sidebar.
+These pages are also available as an in-app manual, from the **Documentation** menu in the dashboard header.
 
 Receiving traffic:
 

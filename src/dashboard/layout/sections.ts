@@ -1,0 +1,27 @@
+export type SectionId =
+  "requests" | "handlers" | "tcp-connections" | "tcp-handler" | "emails";
+
+export interface SectionDefinition {
+  id: SectionId;
+  label: string;
+  /** Sections with a route navigate; the others switch the list pane. */
+  route?: string;
+}
+
+export const SECTIONS: SectionDefinition[] = [
+  { id: "requests", label: "Requests" },
+  { id: "handlers", label: "Handlers" },
+  { id: "tcp-connections", label: "TCP Connections" },
+  { id: "tcp-handler", label: "TCP Handler", route: "/tcp-handler" },
+  { id: "emails", label: "Emails" },
+];
+
+/** The section that owns a route; null keeps whatever list is showing. */
+export function sectionForPath(path: string): SectionId | null {
+  if (path.startsWith("/handlers")) return "handlers";
+  if (path.startsWith("/tcp-connections")) return "tcp-connections";
+  if (path === "/tcp-handler") return "tcp-handler";
+  if (path.startsWith("/emails")) return "emails";
+  if (path.startsWith("/requests") || path === "/") return "requests";
+  return null;
+}
