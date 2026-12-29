@@ -192,6 +192,44 @@ describe("request-events/controller", () => {
     });
   });
 
+  describe("PATCH /api/requests/:id", () => {
+    const patch = (id: string, body: unknown) =>
+      requestEventController["/api/requests/:id"].PATCH(
+        Object.assign(
+          new Request(`http://localhost/api/requests/${id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          }),
+          { params: { id } },
+        ),
+      );
+
+    test("archives a request", async () => {
+      const created = createRequestEvent(testRequestEvent);
+      const response = await patch(created.id, { archived_timestamp: now() });
+      expect(response.status).toBe(200);
+      expect((await response.json()).archived_timestamp).toBeNumber();
+      expect(getRequestEvent(created.id).archived_timestamp).toBeNumber();
+    });
+
+    test("unarchives a request when archived_timestamp is null", async () => {
+      const created = createRequestEvent({
+        ...testRequestEvent,
+        archived_timestamp: now(),
+      });
+      const response = await patch(created.id, { archived_timestamp: null });
+      expect(response.status).toBe(200);
+      expect((await response.json()).archived_timestamp).toBeNull();
+      expect(getRequestEvent(created.id).archived_timestamp).toBeNull();
+    });
+
+    test("returns 404 for an unknown id", async () => {
+      const response = await patch(randomUUID(), { archived_timestamp: now() });
+      expect(response.status).toBe(404);
+    });
+  });
+
   describe("POST /api/requests/send", () => {
     const server = Bun.serve({
       port: 0,

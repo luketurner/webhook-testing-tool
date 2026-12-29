@@ -70,7 +70,7 @@ If there is no certificate, `STARTTLS` is not offered. Turning on SMTP alone doe
 
 ## In the dashboard
 
-The **Emails** section of the sidebar lists messages as they arrive, and searches by subject, sender, and recipient. Emails can be archived to hide them without deleting them; **Show Archived** brings them back into view.
+The **Emails** list shows messages as they arrive, and searches by subject, sender, and recipient. Emails can be archived to hide them without deleting them, with the **Archive** button on an email's page (it reads **Unarchive** on an archived email); **Show archived** brings them back into view.
 
 Opening an email shows two cards. **Message** has what the email says about itself. **SMTP Envelope** has what the sending server said when it delivered it: the real sender and recipients, its address and `HELO` name, and whether the connection was encrypted. The two often differ, for example for mailing lists and `Bcc`. A message delivered to several recipients at once is stored as one email.
 

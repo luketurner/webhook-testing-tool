@@ -1,12 +1,37 @@
+import {
+  Button,
+  Columns,
+  CopyButton,
+  EmptyState,
+  Inline,
+  KeyValueList,
+  LinkList,
+  MethodPath,
+  Mono,
+  Text,
+  Page,
+  Plus,
+  Section,
+  StatusCode,
+} from "@/design-system";
 import { useResourceList, useServerUrls } from "@/dashboard/hooks";
-import { useInfiniteRequests } from "@/request-events/use-infinite-requests";
-import { DataSection } from "@/components/data-section";
-import { EmptyState } from "@/components/empty-state";
-import { Button } from "@/components/ui/button";
-import { Link } from "react-router";
-import { Plus } from "lucide-react";
 import type { Handler } from "@/handlers/schema";
-import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import { useInfiniteRequests } from "@/request-events/use-infinite-requests";
+
+function Endpoint({ value }: { value: string | null | undefined }) {
+  if (!value)
+    return (
+      <Text as="span" muted>
+        Not enabled
+      </Text>
+    );
+  return (
+    <Inline gap="sm" wrap={false}>
+      <Mono>{value}</Mono>
+      <CopyButton value={value} successMessage="Copied" />
+    </Inline>
+  );
+}
 
 export const HomePage = () => {
   const { data: requestsData } = useInfiniteRequests({
@@ -21,140 +46,88 @@ export const HomePage = () => {
     handlers?.filter((h) => h.code && h.code.trim() !== "") || [];
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-2">Webhook Testing Tool</h1>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <DataSection title="Recent Requests">
-          {recentRequests.length === 0 ? (
-            <div className="space-y-4">
-              <EmptyState message="No requests yet" />
-              <Link to="/requests/new">
-                <Button className="w-full">
-                  <Plus className="mr-2 h-4 w-4" />
-                  Send First Request
-                </Button>
-              </Link>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {recentRequests.map((request) => (
-                <Link
-                  key={request.id}
-                  to={`/requests/${request.id}`}
-                  className="block p-3 rounded-lg hover:bg-accent transition-colors"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium">
-                      {request.request_method} {request.request_url}
-                    </span>
-                    <span
-                      className={`text-xs ${
-                        request.status === "complete"
-                          ? "text-green-600"
-                          : request.status === "error"
-                            ? "text-red-600"
-                            : "text-yellow-600"
-                      }`}
-                    >
-                      {request.status}
-                    </span>
-                  </div>
-                </Link>
-              ))}
-              <Link
-                to="/requests"
-                className="block text-center py-2 text-sm text-muted-foreground hover:text-foreground"
-              >
-                View all requests →
-              </Link>
-            </div>
-          )}
-        </DataSection>
-
-        <DataSection title="Active Handlers">
-          {activeHandlers.length === 0 ? (
-            <div className="space-y-4">
-              <EmptyState message="No active handlers" />
-              <Link to="/handlers/new">
-                <Button className="w-full">
-                  <Plus className="mr-2 h-4 w-4" />
-                  Create First Handler
-                </Button>
-              </Link>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {activeHandlers.map((handler) => (
-                <Link
-                  key={handler.id}
-                  to={`/handlers/${handler.id}`}
-                  className="block p-3 rounded-lg hover:bg-accent transition-colors"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium">{handler.name}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {handler.method} {handler.path}
-                    </span>
-                  </div>
-                </Link>
-              ))}
-              <Link
-                to="/handlers"
-                className="block text-center py-2 text-sm text-muted-foreground hover:text-foreground"
-              >
-                View all handlers →
-              </Link>
-            </div>
-          )}
-        </DataSection>
-      </div>
-
-      <div className="mt-8 p-6 bg-muted rounded-lg">
-        <h2 className="text-lg font-semibold mb-2">Quick Start</h2>
-        <div className="text-sm text-muted-foreground mb-4 max-w-lg">
-          <Table>
-            <TableBody>
-              <TableRow>
-                <TableCell>Webhook (HTTP)</TableCell>
-                <TableCell>{httpUrl}</TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell>
-                  {h2Enabled
-                    ? "Webhook (HTTPS, HTTP/1.1 + HTTP/2)"
-                    : "Webhook (HTTPS)"}
-                </TableCell>
-                <TableCell>{httpsUrl || "N/A"}</TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell>TCP</TableCell>
-                <TableCell>{tcpHost}</TableCell>
-              </TableRow>
-              {smtpHost && (
-                <TableRow>
-                  <TableCell>Email (SMTP)</TableCell>
-                  <TableCell>{smtpHost}</TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </div>
-        <div className="flex gap-2">
-          <Link to="/requests/new">
-            <Button variant="outline" size="sm">
-              Send Test Request
-            </Button>
-          </Link>
-          <Link to="/handlers/new">
-            <Button variant="outline" size="sm">
-              Create Handler
-            </Button>
-          </Link>
-        </div>
-      </div>
-    </div>
+    <Page
+      title="Overview"
+      actions={
+        <>
+          <Button to="/requests/new">Send test request</Button>
+          <Button variant="primary" icon={Plus} to="/handlers/new">
+            Create handler
+          </Button>
+        </>
+      }
+    >
+      <Section title="Endpoints" level={2}>
+        <KeyValueList
+          items={[
+            { label: "Webhook (HTTP)", value: <Endpoint value={httpUrl} /> },
+            {
+              label: h2Enabled
+                ? "Webhook (HTTPS, HTTP/1.1 + HTTP/2)"
+                : "Webhook (HTTPS)",
+              value: <Endpoint value={httpsUrl} />,
+            },
+            { label: "TCP", value: <Endpoint value={tcpHost} /> },
+            smtpHost && {
+              label: "Email (SMTP)",
+              value: <Endpoint value={smtpHost} />,
+            },
+          ]}
+        />
+      </Section>
+      <Section level={2}>
+        <Columns>
+          <Section title="Recent requests">
+            {recentRequests.length === 0 ? (
+              <EmptyState
+                title="No requests yet."
+                action={
+                  <Button size="xs" to="/requests/new">
+                    Send a test request
+                  </Button>
+                }
+              />
+            ) : (
+              <LinkList
+                items={recentRequests.map((request) => ({
+                  key: request.id,
+                  to: `/requests/${request.id}`,
+                  primary: (
+                    <MethodPath
+                      method={request.request_method}
+                      path={request.request_url}
+                    />
+                  ),
+                  trailing: <StatusCode code={request.response_status} />,
+                }))}
+              />
+            )}
+          </Section>
+          <Section title="Active handlers">
+            {activeHandlers.length === 0 ? (
+              <EmptyState
+                title="No handlers yet."
+                action={
+                  <Button size="xs" to="/handlers/new">
+                    Create a handler
+                  </Button>
+                }
+              />
+            ) : (
+              <LinkList
+                items={activeHandlers.map((handler) => ({
+                  key: handler.id,
+                  to: `/handlers/${handler.id}`,
+                  primary: handler.name || "Unnamed handler",
+                  trailing: (
+                    <MethodPath method={handler.method} path={handler.path} />
+                  ),
+                }))}
+              />
+            )}
+          </Section>
+        </Columns>
+      </Section>
+    </Page>
   );
 };

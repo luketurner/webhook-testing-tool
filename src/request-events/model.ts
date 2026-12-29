@@ -53,7 +53,10 @@ export function getRequestEvent(id: RequestId): RequestEvent {
 }
 
 export function requestEventExists(id: RequestId): boolean {
-  return !!db.query(`select 1 from "${tableName}" where id = $id;`).get({ id });
+  return (
+    db.query(`select 1 from "${tableName}" where id = $id;`).get({ id }) !==
+    null
+  );
 }
 
 export function getRequestEventMeta(id: RequestId): RequestEventMeta {

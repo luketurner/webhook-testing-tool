@@ -1,4 +1,4 @@
-import type { Monaco } from "@monaco-editor/react";
+import type { Monaco } from "@/design-system";
 import { apiFetch } from "@/util/api-client";
 
 const PACKAGE_URI = "file:///node_modules/es-toolkit";

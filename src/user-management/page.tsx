@@ -1,22 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { useSession } from "@/auth/session-provider";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router";
+  ErrorMessage,
+  KeyValueList,
+  Page,
+  PageSkeleton,
+  Section,
+} from "@/design-system";
+import { AuthorizedApplications } from "./authorized-applications";
 import { UpdateEmailForm } from "./update-email-form";
 import { UpdatePasswordForm } from "./update-password-form";
-import { AuthorizedApplications } from "./authorized-applications";
-
-// T017: User Management Page Component
-// Displays user profile with email and account creation date
-// Handles session expiration per FR-020, FR-021
 
 interface UserProfile {
   success: boolean;
@@ -32,27 +26,22 @@ async function fetchUserProfile(): Promise<UserProfile> {
   const response = await fetch("/api/user/profile", {
     credentials: "include",
   });
-
   if (!response.ok) {
     // AIDEV-NOTE: Session expiration handling (FR-020, FR-021)
-    // When session expires, the API returns 401 or 500 with "Authentication required" error
-    // The SessionProvider at the app level will automatically redirect to login
-    // when session becomes invalid. This error will trigger a refetch of session state,
-    // causing the SessionProvider to show the LoginForm fallback.
+    // When the session expires the API returns 401 or 500 with an
+    // "Authentication required" error. The error triggers a session refetch
+    // (below), and the SessionProvider then shows the LoginForm fallback.
     const error = await response
       .json()
       .catch(() => ({ error: "Unknown error" }));
     throw new Error(error.error || `HTTP ${response.status}`);
   }
-
   return response.json();
 }
 
 export function UserManagementPage() {
-  const { session, refetch: refetchSession } = useSession();
-  const navigate = useNavigate();
+  const { refetch: refetchSession } = useSession();
   const [currentEmail, setCurrentEmail] = useState("");
-
   const {
     data: profile,
     isLoading,
@@ -61,74 +50,33 @@ export function UserManagementPage() {
     queryKey: ["user-profile"],
     queryFn: fetchUserProfile,
     retry: false,
-    staleTime: 1 * 60 * 1000, // 1 minute
+    staleTime: 60 * 1000,
   });
 
-  // Update currentEmail when profile loads
   useEffect(() => {
-    if (profile?.user.email) {
-      setCurrentEmail(profile.user.email);
-    }
+    if (profile?.user.email) setCurrentEmail(profile.user.email);
   }, [profile]);
 
-  // FR-020, FR-021: Handle session expiration
+  // FR-020, FR-021: a failed load may mean the session expired
   useEffect(() => {
-    if (error) {
-      // Trigger session refetch which will show login form if session expired
-      refetchSession();
-    }
+    if (error) refetchSession();
   }, [error, refetchSession]);
 
-  if (isLoading) {
+  if (isLoading) return <PageSkeleton />;
+
+  if (error || !profile) {
     return (
-      <div className="p-6 space-y-6 max-w-6xl">
-        <div className="mb-4">
-          <h1 className="text-3xl font-bold mb-2">User Management</h1>
-          <p className="text-muted-foreground">
-            Manage your account settings and credentials
-          </p>
-        </div>
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-6 w-32" />
-            <Skeleton className="h-4 w-48 mt-2" />
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-          </CardContent>
-        </Card>
-      </div>
+      <Page title="User management" narrow>
+        <ErrorMessage
+          error={`Failed to load your profile: ${
+            error instanceof Error ? error.message : "Unknown error"
+          }`}
+        />
+      </Page>
     );
   }
 
-  if (error) {
-    return (
-      <div className="p-6 space-y-6 max-w-6xl">
-        <div className="mb-4">
-          <h1 className="text-3xl font-bold mb-2">User Management</h1>
-          <p className="text-muted-foreground">
-            Manage your account settings and credentials
-          </p>
-        </div>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-red-600">Error</CardTitle>
-            <CardDescription>
-              Failed to load user profile. Please try again.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              {error instanceof Error ? error.message : "Unknown error"}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
-  const formattedDate = profile?.user.createdAt
+  const createdAt = profile.user.createdAt
     ? new Date(profile.user.createdAt).toLocaleDateString("en-US", {
         year: "numeric",
         month: "long",
@@ -137,88 +85,37 @@ export function UserManagementPage() {
     : "Unknown";
 
   return (
-    <div className="p-6 space-y-6 max-w-6xl">
-      <div className="mb-4">
-        <h1 className="text-3xl font-bold mb-2">User Management</h1>
-        <p className="text-muted-foreground">
-          Manage your account settings and credentials
-        </p>
-      </div>
-
-      {/* T020: Profile Display UI */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Profile Information</CardTitle>
-          <CardDescription>
-            View your account details and registration date
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Name</label>
-            <div className="p-3 bg-muted rounded-md" data-testid="user-name">
-              {profile?.user.name}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Email Address</label>
-            <div className="p-3 bg-muted rounded-md" data-testid="user-email">
-              {profile?.user.email}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Account Created</label>
-            <div
-              className="p-3 bg-muted rounded-md"
-              data-testid="user-created-at"
-            >
-              {formattedDate}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* T032: Email Update Form */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Update Email Address</CardTitle>
-          <CardDescription>Change your account email address</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {profile && (
-            <UpdateEmailForm
-              currentEmail={currentEmail}
-              onEmailUpdated={(newEmail) => {
-                setCurrentEmail(newEmail);
-                // Optionally refetch profile to update display
-              }}
-            />
-          )}
-        </CardContent>
-      </Card>
-
-      {/* T045: Password Reset Form */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Change Password</CardTitle>
-          <CardDescription>Update your account password</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {profile && (
-            <UpdatePasswordForm
-              onPasswordUpdated={() => {
-                // Password updated successfully
-                // Session remains valid (no forced logout per requirements)
-              }}
-            />
-          )}
-        </CardContent>
-      </Card>
-
-      {/* OAuth authorized applications (MCP clients) */}
-      <AuthorizedApplications />
-    </div>
+    <Page title="User management" narrow>
+      <Section title="Profile" level={2}>
+        <KeyValueList
+          items={[
+            {
+              label: "Name",
+              value: <span data-testid="user-name">{profile.user.name}</span>,
+            },
+            {
+              label: "Email",
+              value: <span data-testid="user-email">{profile.user.email}</span>,
+            },
+            {
+              label: "Account created",
+              value: <span data-testid="user-created-at">{createdAt}</span>,
+            },
+          ]}
+        />
+      </Section>
+      <Section title="Change email" level={2}>
+        <UpdateEmailForm
+          currentEmail={currentEmail || profile.user.email}
+          onEmailUpdated={setCurrentEmail}
+        />
+      </Section>
+      <Section title="Change password" level={2}>
+        <UpdatePasswordForm onPasswordUpdated={() => {}} />
+      </Section>
+      <Section title="Authorized applications" level={2}>
+        <AuthorizedApplications />
+      </Section>
+    </Page>
   );
 }

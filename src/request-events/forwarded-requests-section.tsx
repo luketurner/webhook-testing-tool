@@ -1,7 +1,11 @@
-import { Link } from "react-router";
-import { DataSection } from "@/components/data-section";
-import { HttpMethodBadge } from "@/components/http-method-badge";
-import { StatusBadge } from "@/components/status-badge";
+import {
+  Inline,
+  LinkList,
+  MethodPath,
+  Section,
+  StateTag,
+  StatusCode,
+} from "@/design-system";
 import type { RequestEventMeta } from "./schema";
 import { useForwardedRequests } from "./use-forwarded-requests";
 
@@ -11,35 +15,32 @@ export function ForwardedRequestsSection({ requestId }: { requestId: string }) {
   if (!forwarded?.length) return null;
 
   return (
-    <DataSection title="Forwarded requests">
-      <div className="space-y-2">
-        {forwarded.map((request) => (
-          <ForwardedRequestItem key={request.id} request={request} />
-        ))}
-      </div>
-    </DataSection>
+    <Section title="Forwarded requests" level={2}>
+      <LinkList
+        items={forwarded.map((request) => ({
+          key: request.id,
+          to: `/requests/${request.id}`,
+          primary: (
+            <MethodPath
+              method={request.request_method}
+              path={request.request_url}
+            />
+          ),
+          trailing: <ForwardedRequestOutcome request={request} />,
+        }))}
+      />
+    </Section>
   );
 }
 
-function ForwardedRequestItem({ request }: { request: RequestEventMeta }) {
+function ForwardedRequestOutcome({ request }: { request: RequestEventMeta }) {
   return (
-    <Link
-      to={`/requests/${request.id}`}
-      className="flex items-center gap-2 w-full p-2 hover:bg-muted rounded"
-    >
-      <HttpMethodBadge method={request.request_method} />
-      <span className="font-medium font-mono truncate">
-        {request.request_url}
-      </span>
-      <StatusBadge status={request.status} />
-      {request.response_status && (
-        <span className="text-sm">{request.response_status}</span>
-      )}
+    <Inline gap="xs">
+      {request.status === "error" && <StateTag state="error" />}
+      <StatusCode code={request.response_status} />
       {request.response_timestamp && (
-        <span className="text-xs text-muted-foreground ml-auto">
-          {request.response_timestamp - request.request_timestamp}ms
-        </span>
+        <span>{request.response_timestamp - request.request_timestamp}ms</span>
       )}
-    </Link>
+    </Inline>
   );
 }

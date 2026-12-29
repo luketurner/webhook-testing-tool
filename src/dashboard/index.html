@@ -4,6 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Webhook Testing Tool</title>
+    <!-- Sets the color scheme before first paint. Tested by color-scheme-script.spec.ts. -->
+    <script>
+      (function () {
+        try {
+          var s = window.localStorage.getItem("mantine-color-scheme-value");
+          if (s !== "light" && s !== "dark") {
+            s = window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+          }
+          document.documentElement.setAttribute("data-mantine-color-scheme", s);
+        } catch (e) {}
+      })();
+    </script>
     <script type="module" src="./client.tsx" async></script>
   </head>
   <body>

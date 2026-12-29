@@ -4,7 +4,7 @@
 
 ## Finding requests
 
-The sidebar lists captured requests newest-first and loads them in pages as you
+The Requests list shows captured requests newest-first and loads them in pages as you
 scroll, so a database with thousands of events stays responsive. The search box
 filters across the method, URL, status, and response code of every stored
 request — not just the ones currently loaded — and new requests appear at the
@@ -40,7 +40,7 @@ Every timestamp in the dashboard opens a popover showing the same instant as an 
 
 ## Authorization headers
 
-An `Authorization` header expands in place into a parsed view. `wtt` recognizes:
+An `Authorization` header has an **Inspect authorization** button beside its value that opens a parsed view. `wtt` recognizes:
 
 - **Basic** — decoded username and password.
 - **Digest** — realm, nonce, response, algorithm, qop, and the rest.
@@ -50,7 +50,7 @@ An `Authorization` header expands in place into a parsed view. `wtt` recognizes:
 
 ## Signatures
 
-Webhook providers sign their payloads, and a signature that fails to verify is a miserable thing to debug blind. `wtt` recognizes the common signature headers — `x-hub-signature` and `x-hub-signature-256` (GitHub), `x-gitea-signature`, `x-gitlab-signature`, and the generic `x-signature` — and expands them like an `Authorization` header.
+Webhook providers sign their payloads, and a signature that fails to verify is a miserable thing to debug blind. `wtt` recognizes the common signature headers — `x-hub-signature` and `x-hub-signature-256` (GitHub), `x-gitea-signature`, `x-gitlab-signature`, and the generic `x-signature` — and offers **Inspect signature** for them the same way.
 
 Paste the shared secret and `wtt` recomputes the HMAC over the exact bytes it received and compares it against the header, in constant time. SHA-1, SHA-256, and SHA-512 are supported. Because it signs the recorded body rather than a re-serialized copy, a mismatch means the signature really is wrong.
 
@@ -78,4 +78,4 @@ Anyone holding that link can view the request and its response without logging i
 
 ## Archiving
 
-Archiving hides a request without deleting it. Archived requests stay out of the sidebar until you ask for them, and remain readable through the API and through the [MCP server](./mcp.md), whose `list-http-requests` tool takes an `include_archived` flag.
+Archiving hides a request without deleting it. To archive a request, open it and choose **Archive request** from its actions menu; on an archived request the same item reads **Unarchive request**. **Archive All** in the list's actions menu archives every request at once. Archived requests stay out of the list until you ask for them, and remain readable through the API and through the [MCP server](./mcp.md), whose `list-http-requests` tool takes an `include_archived` flag.

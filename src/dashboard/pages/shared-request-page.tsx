@@ -1,16 +1,12 @@
-import { RequestEventDisplay } from "@/components/request-event-display";
-import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Badge } from "@/components/ui/badge";
-import type { RequestEvent } from "@/request-events/schema";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
+import { PageSkeleton, PublicPage, StateTag } from "@/design-system";
+import { RequestDetail } from "@/request-events/request-detail";
+import type { RequestEvent } from "@/request-events/schema";
 
 const fetchSharedRequest = async (sharedId: string): Promise<RequestEvent> => {
   const response = await fetch(`/api/shared/${sharedId}`);
-  if (!response.ok) {
-    throw new Error("Request not found");
-  }
+  if (!response.ok) throw new Error("Request not found");
   return response.json();
 };
 
@@ -27,31 +23,26 @@ export const SharedRequestPage = () => {
   });
 
   if (isLoading) {
-    return <Skeleton className="h-screen w-full" />;
-  }
-
-  if (error || !request) {
     return (
-      <div className="p-4">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-center text-muted-foreground">
-              Request not found or no longer shared
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <PublicPage wide>
+        <PageSkeleton />
+      </PublicPage>
     );
   }
-
+  if (error || !request) {
+    return (
+      <PublicPage
+        title="Request not available"
+        description="This request doesn't exist or is no longer shared."
+      />
+    );
+  }
   return (
-    <RequestEventDisplay
-      request={request}
-      titleActions={
-        <Badge variant="secondary" className="ml-auto">
-          Shared View
-        </Badge>
-      }
-    />
+    <PublicPage wide>
+      <RequestDetail
+        request={request}
+        actions={<StateTag state="shared" label="Shared view" />}
+      />
+    </PublicPage>
   );
 };
