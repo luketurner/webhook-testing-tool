@@ -4,6 +4,7 @@ import type { RequestEvent } from "@/request-events/schema";
 import type { KVList } from "@/util/kv-list";
 import { keepLastSingleValues } from "../header-values";
 import type { ForwardOptions, ForwardRequest } from "./arguments";
+import { isTooLargeError, MAX_DECOMPRESSED_SIZE } from "./decompress";
 
 // RFC 9110 section 7.6.1: these describe a single connection, so a proxy must
 // not pass them on.
@@ -74,10 +75,6 @@ function originalHost(event: RequestEvent): string | undefined {
   );
 }
 
-// Far above any body WTT accepts, but small enough that a decompression bomb
-// can't exhaust memory.
-const MAX_DECOMPRESSED_SIZE = 10 * 1024 * 1024;
-
 /** Whether a base64 body really is data in the given Content-Encoding. */
 function isCompressedAs(
   body: string | null | undefined,
@@ -92,7 +89,7 @@ function isCompressedAs(
     return true;
   } catch (e) {
     // Only data that decompresses can outgrow the limit.
-    return (e as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE";
+    return isTooLargeError(e);
   }
 }
 

@@ -9,7 +9,13 @@ import {
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
-import { deflateSync, gzipSync } from "node:zlib";
+import {
+  brotliCompressSync,
+  deflateRawSync,
+  deflateSync,
+  gzipSync,
+  zstdCompressSync,
+} from "node:zlib";
 import {
   createRequestEvent,
   deleteRequestEvent,
@@ -25,6 +31,7 @@ import { randomUUID } from "@/util/uuid";
 import { BadGatewayError, GatewayTimeoutError } from "../errors";
 import { getMtlsTestFixtures } from "../mtls-test-fixtures";
 import { requestEventToHandlerRequest, type HandlerRequest } from "../schema";
+import { MAX_DECOMPRESSED_SIZE } from "./decompress";
 import { createForward } from "./forward";
 import { MAX_RESPONSE_BODY_SIZE } from "./send-buffered-request";
 
@@ -871,5 +878,57 @@ describe("forward()", () => {
     });
     expect(stored.request_headers).toContainEqual(["x-rewritten", "yes"]);
     expect(stored.response_headers).toContainEqual(["x-from", "downstream"]);
+  });
+
+  describe("the logged response body", () => {
+    const text = "hello ".repeat(100);
+
+    async function forwardResponse(encoding: string, body: Buffer) {
+      respond = (_req, res) => {
+        res.setHeader("content-encoding", encoding);
+        res.end(body);
+      };
+      const { event, req } = inbound();
+      const response = await createForward(event, req)(baseUrl);
+      // The handler gets the response as sent, whatever is logged.
+      expect(response.body_raw).toBe(b64(body));
+      expect(headerValues(response.headers, "content-encoding")).toEqual([
+        encoding,
+      ]);
+      const [child] = getForwardedRequestEventsMeta(event.id);
+      const stored = getRequestEvent(child.id);
+      expect(stored.response_headers).toContainEqual([
+        "content-encoding",
+        encoding,
+      ]);
+      return stored.response_body;
+    }
+
+    test.each<[string, Buffer]>([
+      ["gzip", gzipSync(text)],
+      ["X-GZIP", gzipSync(text)],
+      ["deflate", deflateSync(text)],
+      ["deflate", deflateRawSync(text)],
+      ["br", brotliCompressSync(text)],
+      ["zstd", zstdCompressSync(text)],
+      ["identity", Buffer.from(text)],
+      ["gzip, br", brotliCompressSync(gzipSync(text))],
+    ])("is decoded: %s", async (encoding, body) => {
+      expect(await forwardResponse(encoding, body)).toBe(b64(text));
+    });
+
+    test.each<[string, string, Buffer]>([
+      ["an unknown encoding", "compress", Buffer.from(text)],
+      ["one unknown encoding of two", "compress, gzip", gzipSync(text)],
+      ["corrupt data", "gzip", Buffer.from(text)],
+      ["a truncated body", "br", brotliCompressSync(text).subarray(0, -3)],
+      [
+        "too much decoded data",
+        "gzip",
+        gzipSync(Buffer.alloc(MAX_DECOMPRESSED_SIZE + 1)),
+      ],
+    ])("is stored as sent for %s", async (_name, encoding, body) => {
+      expect(await forwardResponse(encoding, body)).toBe(b64(body));
+    });
   });
 });

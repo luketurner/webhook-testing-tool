@@ -16,6 +16,7 @@ import {
   parseForwardOptions,
   parseForwardRequest,
 } from "./arguments";
+import { decodeResponseBody } from "./decompress";
 import {
   buildForwardedRequestHeaders,
   filterForwardedResponseHeaders,
@@ -141,13 +142,15 @@ async function sendRecordedRequest(
     recordOutcome({ status: "error" });
     throw error;
   }
+  // AIDEV-NOTE: Only the log gets the decoded body, as for other outbound
+  // events, where fetch() decodes. The handler still gets the bytes as sent.
+  const loggedBody = decodeResponseBody(response.body, response.headers);
   recordOutcome({
     status: "complete",
     response_status: response.status,
     response_status_message: response.statusMessage,
     response_headers: response.headers,
-    response_body:
-      response.body.length > 0 ? fromBufferLike(response.body) : null,
+    response_body: loggedBody.length > 0 ? fromBufferLike(loggedBody) : null,
   });
   return response;
 }

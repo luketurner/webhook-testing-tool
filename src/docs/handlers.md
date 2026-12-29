@@ -352,7 +352,7 @@ data.patched = true;
 resp.body_raw = btoa(JSON.stringify(data));
 ```
 
-Compressed responses are passed on as they are. If you want to edit the body, remove `accept-encoding` from the request headers so that the server doesn't compress it. `atob` and `btoa` work on bytes, so take care when editing text that isn't ASCII.
+Compressed responses are passed on as they are. The request log shows the response body of the forwarded request decoded (`gzip`, `deflate`, `br` and `zstd`, up to 10 MB), while the client gets it as the server sent it. If you want to edit the body, remove `accept-encoding` from the request headers so that the server doesn't compress it. `atob` and `btoa` work on bytes, so take care when editing text that isn't ASCII.
 
 Over HTTP/1.1, `wtt` turns a 200 into an empty 304 if the client's `If-None-Match` matches the `ETag`, or its `If-Modified-Since` is no older than `Last-Modified`, even when those came from the server. The server can also answer 304 itself. If you edit the body, the client could then keep its old copy, so remove these headers:
 
