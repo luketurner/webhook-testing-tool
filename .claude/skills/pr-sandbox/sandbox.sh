@@ -11,6 +11,7 @@
 # stdout. The signed link and admin password in that output are secrets: post
 # them only in the private project thread, never on GitHub.
 set -euo pipefail
+shopt -s inherit_errexit
 
 REPO=luketurner/webhook-testing-tool
 API=https://api.agent37.com/v1
@@ -39,7 +40,8 @@ api() { # api METHOD PATH [JSON]
 # instance's persistent disk.
 exec_sh() {
   local body out code
-  body=$(jq -n --arg c "$2" --argjson t "${3:-120}" '{command: $c, timeout: $t}')
+  # exec runs commands with sh; pipe the script to bash so bash features work.
+  body=$(jq -n --arg c "echo $(printf '%s' "$2" | base64 -w0) | base64 -d | bash" --argjson t "${3:-120}" '{command: $c, timeout: $t}')
   out=$(curl -sS --fail-with-body -X POST "$SANDBOX/instances/$1/exec" \
     -H "X-Agent37-Key: $AGENT37_API_KEY" -H "Content-Type: application/json" \
     --max-time 900 -d "$body")
@@ -76,7 +78,7 @@ mint_link() { # mint_link ID -> signed-url JSON
     "$(jq -n --argjson p $DASHBOARD_PORT --argjson t $LINK_TTL '{port: $p, ttl_seconds: $t}')")
   api PATCH "/instances/$1" \
     "$(jq -n --arg pr "$pr" --arg sha "${deployed_sha:-}" --arg exp "$(jq -r .expires_at <<<"$link")" \
-      '{metadata: {purpose: "pr-sandbox", repo: "luketurner/webhook-testing-tool", pr: $pr, link_expires_at: $exp} + (if $sha == "" then {} else {sha: $sha} end)}')" >/dev/null
+      '{metadata: ({purpose: "pr-sandbox", repo: "luketurner/webhook-testing-tool", pr: $pr, link_expires_at: $exp} + (if $sha == "" then {} else {sha: $sha} end))}')" >/dev/null
   echo "$link"
 }
 
@@ -92,7 +94,20 @@ export PATH="\$HOME/.bun/bin:\$PATH"
 cd wtt
 git fetch -q origin "+refs/pull/$pr/head:refs/remotes/origin/pr-$pr"
 git checkout -q -f --detach "origin/pr-$pr"
+# Install the newest Bun on the major.minor line the repo pins in
+# .tool-versions (e.g. "bun 1.5"); the image has no Bun.
+line=\$(awk '\$1 == "bun" {print \$2}' .tool-versions)
+case "\$(bun --version 2>/dev/null || true)" in
+  "\$line" | "\$line".*) ;;
+  *)
+    want=\$(npm view "bun@~\$line" version --json 2>/dev/null |
+      node -pe 'const v = JSON.parse(require("fs").readFileSync(0, "utf8")); [].concat(v).at(-1)')
+    curl -fsSL https://bun.sh/install | bash -s "bun-v\$want" >/dev/null 2>&1
+    ;;
+esac
 bun install --frozen-lockfile >/dev/null 2>&1 || bun install >/dev/null
+# Branches that still use Tailwind need the compiled CSS the dashboard imports.
+if grep -q '"build:tailwind"' package.json; then bun run build:tailwind >/dev/null 2>&1; fi
 mkdir -p "\$HOME/.wtt" "\$HOME/wtt-data" "\$HOME/.agent37/hooks"
 if [ ! -f "\$HOME/.wtt/env" ]; then
   umask 077
@@ -140,18 +155,19 @@ case "$cmd" in
     id=$(jq -r .id <<<"$inst")
     wait_running "$id"
     # The base image's env may not carry the id; pin it for the env file.
-    deployed_sha=$(exec_sh "$id" "export AGENT37_INSTANCE_ID=$id; $(deploy_script)" 600 | tail -n 1)
+    deployed_sha=$(exec_sh "$id" "export AGENT37_INSTANCE_ID=$id; $(deploy_script)" 600 | grep -E '^[0-9a-f]{40}$' | tail -n 1)
     exec_sh "$id" '"$HOME/.wtt/start.sh"' 30 >/dev/null
     ok=false
     for _ in $(seq 1 30); do
-      if exec_sh "$id" "curl -fsS -o /dev/null http://localhost:$DASHBOARD_PORT/" 15 >/dev/null 2>&1; then
+      # Subshell: exec_sh exits on failure, and a probe may fail while the app boots.
+      if (exec_sh "$id" "curl -fsS -o /dev/null http://localhost:$DASHBOARD_PORT/" 15) >/dev/null 2>&1; then
         ok=true
         break
       fi
       sleep 3
     done
     $ok || {
-      exec_sh "$id" 'tail -n 40 "$HOME/wtt.log"' >&2 || true
+      (exec_sh "$id" 'tail -n 40 "$HOME/wtt.log"' >&2) || true
       die "the app on $id did not answer on port $DASHBOARD_PORT"
     }
     # Mint a link on create, or when the current one expires within a day.
@@ -164,7 +180,7 @@ case "$cmd" in
         "$(jq -n --argjson m "$(jq -c .metadata <<<"$inst")" --arg sha "$deployed_sha" '{metadata: ($m + {sha: $sha})}')" >/dev/null
     fi
     password=null
-    $created && password=$(exec_sh "$id" '. "$HOME/.wtt/env"; echo "$WTT_ADMIN_PASSWORD"' | jq -R .)
+    $created && password=$(exec_sh "$id" '. "$HOME/.wtt/env"; echo "$WTT_ADMIN_PASSWORD"' | head -n 1 | jq -R .)
     jq -n --arg id "$id" --arg sha "$deployed_sha" --argjson created "$created" \
       --argjson link "$link" --argjson password "$password" --arg exp "$exp" '{
         instance: $id, created: $created, sha: $sha,

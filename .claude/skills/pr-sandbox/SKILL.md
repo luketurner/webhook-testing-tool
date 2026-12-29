@@ -40,9 +40,9 @@ Run from the repository root:
 
 Each prints one JSON object. Don't echo the signed URL or password into a file in the repo, a commit, a PR or `/mnt/project-files`.
 
-`up` finds the instance by its metadata (`purpose: pr-sandbox`, `pr: <n>`), creating `wtt-pr-<n>` (2 vCPU, 4 GB, sleeps after 15 idle minutes, wakes on the next request, auto-deleted after 14 days asleep) if there is none. It checks out `refs/pull/<n>/head` in `/home/node/wtt`, runs `bun install`, and restarts `bun src/server.ts` in production mode with the dashboard on port 3001. Secrets (`BETTER_AUTH_SECRET`, `WTT_ADMIN_PASSWORD`) are generated on the instance on first deploy and kept in `/home/node/.wtt/env`; the data in `/home/node/wtt-data` survives refreshes. A boot hook restarts the app when the instance boots fresh. `up` prints a new signed link when it creates the instance or when the current link expires within a day, and prints the admin password only on create.
+`up` finds the instance by its metadata (`purpose: pr-sandbox`, `pr: <n>`), creating `wtt-pr-<n>` (2 vCPU, 4 GB, sleeps after 15 idle minutes, wakes on the next request, auto-deleted after 14 days asleep) if there is none. It checks out `refs/pull/<n>/head` in `/home/node/wtt`, installs the Bun line pinned in `.tool-versions` if needed, runs `bun install` (and `build:tailwind` where the branch has it), and restarts `bun src/server.ts` in production mode with the dashboard on port 3001. Secrets (`BETTER_AUTH_SECRET`, `WTT_ADMIN_PASSWORD`) are generated on the instance on first deploy and kept in `/home/node/.wtt/env`; the data in `/home/node/wtt-data` survives refreshes. A boot hook restarts the app when the instance boots fresh. `up` prints a new signed link when it creates the instance or when the current link expires within a day, and prints the admin password only on create.
 
-Logs: `/home/node/wtt.log` on the instance. Only the dashboard is reachable, through the signed link; the webhook, TCP and SMTP ports aren't exposed.
+Logs: `/home/node/wtt.log` on the instance. A fresh create takes about 30 seconds, a refresh about 10. Only the dashboard is reachable, through the signed link; the webhook, TCP and SMTP ports aren't exposed.
 
 ## What to post
 
