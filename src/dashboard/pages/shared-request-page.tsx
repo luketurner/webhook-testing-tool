@@ -1,16 +1,12 @@
-import { RequestEventDisplay } from "@/components/request-event-display";
-import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Badge } from "@/components/ui/badge";
-import type { RequestEvent } from "@/request-events/schema";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
+import { PublicPage, Skeleton, Tag } from "@/design-system";
+import { RequestEventView } from "@/components/request/request-event-view";
+import type { RequestEvent } from "@/request-events/schema";
 
 const fetchSharedRequest = async (sharedId: string): Promise<RequestEvent> => {
   const response = await fetch(`/api/shared/${sharedId}`);
-  if (!response.ok) {
-    throw new Error("Request not found");
-  }
+  if (!response.ok) throw new Error("Request not found");
   return response.json();
 };
 
@@ -27,31 +23,25 @@ export const SharedRequestPage = () => {
   });
 
   if (isLoading) {
-    return <Skeleton className="h-screen w-full" />;
+    return (
+      <PublicPage wide>
+        <Skeleton lines={6} height={24} />
+      </PublicPage>
+    );
   }
 
   if (error || !request) {
     return (
-      <div className="p-4">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-center text-muted-foreground">
-              Request not found or no longer shared
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <PublicPage
+        title="Request not available"
+        description="Request not found or no longer shared"
+      />
     );
   }
 
   return (
-    <RequestEventDisplay
-      request={request}
-      titleActions={
-        <Badge variant="secondary" className="ml-auto">
-          Shared View
-        </Badge>
-      }
-    />
+    <PublicPage wide>
+      <RequestEventView request={request} tags={<Tag>Shared view</Tag>} />
+    </PublicPage>
   );
 };

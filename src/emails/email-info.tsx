@@ -1,76 +1,81 @@
-import type { ReactNode } from "react";
-import { DataSection } from "@/components/data-section";
-import { DateDisplay } from "@/components/date-display";
+import {
+  Columns,
+  KeyValueList,
+  Section,
+  Text,
+  Timestamp,
+} from "@/design-system";
 import { formatByteSize } from "@/util/byte-size";
 import type { EmailDetail } from "./schema";
 
-function InfoRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-start justify-between gap-4">
-      <span className="shrink-0 text-sm text-muted-foreground">{label}</span>
-      <span className="min-w-0 text-right text-sm wrap-anywhere">
-        {children}
-      </span>
-    </div>
-  );
-}
-
-const NONE = <em className="text-muted-foreground">none</em>;
+const NONE = <Text tone="muted">none</Text>;
 
 /** What the message says about itself, next to what the SMTP client said. */
 export function EmailInfo({ email }: { email: EmailDetail }) {
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <DataSection title="Message">
-        <div className="space-y-3">
-          <InfoRow label="From">{email.header_from ?? NONE}</InfoRow>
-          <InfoRow label="To">{email.header_to ?? NONE}</InfoRow>
-          <InfoRow label="Date">
-            {email.header_date == null ? (
-              NONE
-            ) : (
-              <DateDisplay timestamp={email.header_date} />
-            )}
-          </InfoRow>
-          <InfoRow label="Message ID">{email.message_id ?? NONE}</InfoRow>
-          <InfoRow label="Size">{formatByteSize(email.size)}</InfoRow>
-        </div>
-      </DataSection>
-
-      <DataSection title="SMTP Envelope">
-        <div className="space-y-3">
-          <InfoRow label="MAIL FROM">
-            <span className="font-mono">{`<${email.mail_from}>`}</span>
-          </InfoRow>
-          <InfoRow label="RCPT TO">
-            {email.rcpt_to.map((address) => (
-              <div key={address} className="font-mono">{`<${address}>`}</div>
-            ))}
-          </InfoRow>
-          <InfoRow label="Client">
-            <span className="font-mono">
-              {email.client_ip}:{email.client_port}
-            </span>
-          </InfoRow>
-          <InfoRow label="HELO name">
-            {email.helo_name ? (
-              <span className="font-mono">{email.helo_name}</span>
-            ) : (
-              NONE
-            )}
-          </InfoRow>
-          <InfoRow label="TLS">
-            {email.tls
-              ? ["STARTTLS", email.tls_protocol, email.tls_cipher]
-                  .filter(Boolean)
-                  .join(", ")
-              : "Not encrypted"}
-          </InfoRow>
-          <InfoRow label="Received">
-            <DateDisplay timestamp={email.received_timestamp} />
-          </InfoRow>
-        </div>
-      </DataSection>
-    </div>
+    <Columns>
+      <Section title="Message">
+        <KeyValueList
+          items={[
+            { label: "From", value: email.header_from ?? NONE },
+            { label: "To", value: email.header_to ?? NONE },
+            {
+              label: "Date",
+              value:
+                email.header_date == null ? (
+                  NONE
+                ) : (
+                  <Timestamp value={email.header_date} />
+                ),
+            },
+            {
+              label: "Message ID",
+              value: email.message_id ?? NONE,
+              mono: true,
+            },
+            { label: "Size", value: formatByteSize(email.size) },
+          ]}
+        />
+      </Section>
+      <Section title="SMTP envelope">
+        <KeyValueList
+          items={[
+            { label: "MAIL FROM", value: `<${email.mail_from}>`, mono: true },
+            {
+              label: "RCPT TO",
+              value: email.rcpt_to.map((address) => (
+                <Text key={address} mono block>{`<${address}>`}</Text>
+              )),
+              mono: true,
+            },
+            {
+              label: "Client",
+              value: `${email.client_ip}:${email.client_port}`,
+              mono: true,
+            },
+            {
+              label: "HELO name",
+              value: email.helo_name ? (
+                <Text mono>{email.helo_name}</Text>
+              ) : (
+                NONE
+              ),
+            },
+            {
+              label: "TLS",
+              value: email.tls
+                ? ["STARTTLS", email.tls_protocol, email.tls_cipher]
+                    .filter(Boolean)
+                    .join(", ")
+                : "Not encrypted",
+            },
+            {
+              label: "Received",
+              value: <Timestamp value={email.received_timestamp} />,
+            },
+          ]}
+        />
+      </Section>
+    </Columns>
   );
 }

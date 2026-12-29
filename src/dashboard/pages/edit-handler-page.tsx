@@ -1,51 +1,51 @@
-import { useCallback } from "react";
 import { useParams } from "react-router";
-import { Link } from "react-router";
-import { useResource, useResourceUpdater } from "../hooks";
-import { HandlerForm } from "@/components/handler-form";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Button } from "@/components/ui/button";
+import {
+  Button,
+  EmptyState,
+  MethodTag,
+  Page,
+  Skeleton,
+  Text,
+} from "@/design-system";
+import { HandlerForm } from "@/components/handlers/handler-form";
 import type { Handler } from "@/handlers/schema";
+import { useResource, useResourceUpdater } from "../hooks";
 
 export const EditHandlerPage = () => {
-  let { id } = useParams();
-
+  const { id } = useParams();
   const { data: handler, isLoading } = useResource<Handler>("handlers", id!);
-
   const { mutate } = useResourceUpdater("handlers", id!);
 
-  const handleSaveChanges = useCallback(
-    (resource: Handler) => {
-      mutate(resource);
-    },
-    [handler, mutate],
-  );
+  if (isLoading) return <Skeleton lines={6} height={24} />;
+  if (!handler) return <EmptyState title="Handler not found" />;
+
+  const testUrl = `/requests/new?method=${handler.method === "*" ? "GET" : handler.method}&path=${encodeURIComponent(handler.path)}`;
 
   return (
-    <>
-      {isLoading ? (
-        <Skeleton className="h-16 w-full" />
-      ) : (
-        <HandlerForm
-          key={id}
-          initialValues={{
-            ...handler,
-            jku: handler.jku === null ? "" : handler.jku,
-            jwks: handler.jwks === null ? "" : handler.jwks,
-            mtls_ca: handler.mtls_ca ?? "",
-          }}
-          onChange={handleSaveChanges}
-          additionalButtons={
-            <Button asChild variant="outline">
-              <Link
-                to={`/requests/new?method=${handler.method === "*" ? "GET" : handler.method}&path=${encodeURIComponent(handler.path)}`}
-              >
-                Test handler
-              </Link>
-            </Button>
-          }
-        />
-      )}
-    </>
+    <Page
+      title={
+        <>
+          <MethodTag method={handler.method} />
+          <Text mono>{handler.path}</Text>
+        </>
+      }
+      meta={<Text tone="muted">{handler.name || "Unnamed handler"}</Text>}
+    >
+      <HandlerForm
+        key={id}
+        initialValues={{
+          ...handler,
+          jku: handler.jku ?? "",
+          jwks: handler.jwks ?? "",
+          mtls_ca: handler.mtls_ca ?? "",
+        }}
+        onChange={(resource) => mutate(resource)}
+        additionalButtons={
+          <Button icon="send-message" to={testUrl}>
+            Test handler
+          </Button>
+        }
+      />
+    </Page>
   );
 };

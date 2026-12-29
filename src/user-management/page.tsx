@@ -1,13 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "@/auth/session-provider";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+  ErrorMessage,
+  KeyValueList,
+  Page,
+  Section,
+  Skeleton,
+} from "@/design-system";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { UpdateEmailForm } from "./update-email-form";
@@ -81,50 +80,20 @@ export function UserManagementPage() {
 
   if (isLoading) {
     return (
-      <div className="p-6 space-y-6 max-w-6xl">
-        <div className="mb-4">
-          <h1 className="text-3xl font-bold mb-2">User Management</h1>
-          <p className="text-muted-foreground">
-            Manage your account settings and credentials
-          </p>
-        </div>
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-6 w-32" />
-            <Skeleton className="h-4 w-48 mt-2" />
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-          </CardContent>
-        </Card>
-      </div>
+      <Page title="User management">
+        <Skeleton lines={4} height={24} />
+      </Page>
     );
   }
 
   if (error) {
     return (
-      <div className="p-6 space-y-6 max-w-6xl">
-        <div className="mb-4">
-          <h1 className="text-3xl font-bold mb-2">User Management</h1>
-          <p className="text-muted-foreground">
-            Manage your account settings and credentials
-          </p>
-        </div>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-red-600">Error</CardTitle>
-            <CardDescription>
-              Failed to load user profile. Please try again.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              {error instanceof Error ? error.message : "Unknown error"}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+      <Page title="User management">
+        <ErrorMessage
+          title="Failed to load user profile. Please try again."
+          error={error}
+        />
+      </Page>
     );
   }
 
@@ -137,88 +106,46 @@ export function UserManagementPage() {
     : "Unknown";
 
   return (
-    <div className="p-6 space-y-6 max-w-6xl">
-      <div className="mb-4">
-        <h1 className="text-3xl font-bold mb-2">User Management</h1>
-        <p className="text-muted-foreground">
-          Manage your account settings and credentials
-        </p>
-      </div>
-
-      {/* T020: Profile Display UI */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Profile Information</CardTitle>
-          <CardDescription>
-            View your account details and registration date
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Name</label>
-            <div className="p-3 bg-muted rounded-md" data-testid="user-name">
-              {profile?.user.name}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Email Address</label>
-            <div className="p-3 bg-muted rounded-md" data-testid="user-email">
-              {profile?.user.email}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Account Created</label>
-            <div
-              className="p-3 bg-muted rounded-md"
-              data-testid="user-created-at"
-            >
-              {formattedDate}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* T032: Email Update Form */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Update Email Address</CardTitle>
-          <CardDescription>Change your account email address</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {profile && (
-            <UpdateEmailForm
-              currentEmail={currentEmail}
-              onEmailUpdated={(newEmail) => {
-                setCurrentEmail(newEmail);
-                // Optionally refetch profile to update display
-              }}
-            />
-          )}
-        </CardContent>
-      </Card>
-
-      {/* T045: Password Reset Form */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Change Password</CardTitle>
-          <CardDescription>Update your account password</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {profile && (
-            <UpdatePasswordForm
-              onPasswordUpdated={() => {
-                // Password updated successfully
-                // Session remains valid (no forced logout per requirements)
-              }}
-            />
-          )}
-        </CardContent>
-      </Card>
-
-      {/* OAuth authorized applications (MCP clients) */}
+    <Page title="User management">
+      <Section title="Profile">
+        <KeyValueList
+          items={[
+            {
+              label: "Name",
+              value: profile?.user.name,
+              "data-testid": "user-name",
+            },
+            {
+              label: "Email address",
+              value: profile?.user.email,
+              "data-testid": "user-email",
+            },
+            {
+              label: "Account created",
+              value: formattedDate,
+              "data-testid": "user-created-at",
+            },
+          ]}
+        />
+      </Section>
+      <Section title="Update email address">
+        {profile && (
+          <UpdateEmailForm
+            currentEmail={currentEmail}
+            onEmailUpdated={setCurrentEmail}
+          />
+        )}
+      </Section>
+      <Section title="Change password">
+        {profile && (
+          <UpdatePasswordForm
+            onPasswordUpdated={() => {
+              // The session stays valid after a password change.
+            }}
+          />
+        )}
+      </Section>
       <AuthorizedApplications />
-    </div>
+    </Page>
   );
 }

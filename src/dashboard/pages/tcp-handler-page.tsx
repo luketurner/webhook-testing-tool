@@ -1,68 +1,51 @@
-import { useCallback, useMemo } from "react";
-import { randomUUID } from "@/util/uuid";
+import { useCallback, useMemo, useState } from "react";
+import { Button, ConfirmDialog, Page, Skeleton } from "@/design-system";
+import {
+  TcpHandlerForm,
+  type TcpHandlerFormValues,
+} from "@/components/tcp/tcp-handler-form";
 import type { TcpHandler } from "@/tcp-handlers/schema";
-import { TcpHandlerForm } from "@/components/tcp-handler-form";
+import { randomUUID } from "@/util/uuid";
 import {
-  useResourceList,
   useResourceCreator,
-  useResourceUpdater,
   useResourceDeleter,
+  useResourceList,
+  useResourceUpdater,
 } from "../hooks";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Button } from "@/components/ui/button";
-import { Trash2 } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 
-// AIDEV-NOTE: This page manages the single TCP handler (only one can exist at a time)
+// There is at most one TCP handler.
 export const TcpHandlerPage = () => {
   const { data: handlers, isLoading } =
     useResourceList<TcpHandler>("tcp-handlers");
+  const existing = handlers?.[0];
   const { mutate: createHandler } = useResourceCreator("tcp-handlers");
   const { mutate: updateHandler } = useResourceUpdater(
     "tcp-handlers",
-    handlers?.[0]?.id || "",
+    existing?.id || "",
   );
   const { mutate: deleteHandler } = useResourceDeleter(
     "tcp-handlers",
-    handlers?.[0]?.id || "",
+    existing?.id || "",
   );
-
-  const existingHandler = handlers?.[0];
   const id = useMemo(() => randomUUID(), []);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const handleSave = useCallback(
-    (resource: TcpHandler) => {
-      if (existingHandler) {
-        updateHandler(resource);
-      } else {
-        createHandler(resource);
-      }
+    (resource: TcpHandlerFormValues) => {
+      if (existing) updateHandler(resource);
+      else createHandler(resource);
     },
-    [existingHandler, createHandler, updateHandler],
+    [existing, createHandler, updateHandler],
   );
 
-  const handleDelete = () => {
-    deleteHandler();
-  };
-
-  if (isLoading) {
-    return <Skeleton className="h-16 w-full" />;
-  }
+  if (isLoading) return <Skeleton lines={6} height={24} />;
 
   return (
-    <>
+    <Page title="TCP handler">
       <TcpHandlerForm
-        key={existingHandler?.id || id}
+        key={existing?.id || id}
         initialValues={
-          existingHandler || {
+          existing || {
             id,
             version_id: "1",
             name: "TCP Handler",
@@ -72,35 +55,29 @@ export const TcpHandlerPage = () => {
         }
         onChange={handleSave}
         additionalButtons={
-          existingHandler && (
-            <Dialog>
-              <DialogTrigger asChild>
-                <Button variant="destructive">
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Delete
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>Delete TCP handler?</DialogTitle>
-                  <DialogDescription>
-                    This will permanently delete the TCP handler. This action
-                    cannot be undone.
-                  </DialogDescription>
-                </DialogHeader>
-                <DialogFooter>
-                  <Button variant="outline" onClick={() => {}}>
-                    Cancel
-                  </Button>
-                  <Button variant="destructive" onClick={handleDelete}>
-                    Delete
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+          existing && (
+            <Button
+              variant="danger"
+              icon="trash"
+              onClick={() => setConfirmOpen(true)}
+            >
+              Delete
+            </Button>
           )
         }
       />
-    </>
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title="Delete TCP handler?"
+        body="This will permanently delete the TCP handler. This action cannot be undone."
+        confirmLabel="Delete"
+        danger
+        onConfirm={() => {
+          deleteHandler();
+          setConfirmOpen(false);
+        }}
+      />
+    </Page>
   );
 };

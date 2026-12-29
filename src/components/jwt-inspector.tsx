@@ -1,20 +1,20 @@
-import * as React from "react";
+import { useEffect, useId, useState } from "react";
 import {
+  Button,
+  Callout,
+  CodeBlock,
   Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+  Field,
+  KeyValueList,
+  Section,
+  Stack,
+  Tabs,
+  Text,
+  TextArea,
+  TextField,
+} from "@/design-system";
 import { tryParseJWTHeader, type ParsedAuthJWT } from "@/util/authorization";
 import { verifyJWT, type JWTVerificationResult } from "@/util/jwt-verification";
-import { Check, X, AlertCircle } from "lucide-react";
 
 interface JWTInspectorProps {
   open: boolean;
@@ -22,59 +22,57 @@ interface JWTInspectorProps {
   initialJWT?: string;
 }
 
+function parseJwt(value: string): ParsedAuthJWT | null {
+  if (!value.trim()) return null;
+  // Try as a bare token first, then as a full "Bearer ..." header value
+  return (
+    tryParseJWTHeader(`Bearer ${value.trim()}`) ??
+    tryParseJWTHeader(value.trim())
+  );
+}
+
+function formatJson(value: unknown): string {
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return "Invalid JSON";
+  }
+}
+
 export function JWTInspector({
   open,
   onOpenChange,
   initialJWT,
 }: JWTInspectorProps) {
-  const [jwtInput, setJwtInput] = React.useState(initialJWT || "");
-  const [parsedJWT, setParsedJWT] = React.useState<ParsedAuthJWT | null>(null);
-  const [verificationResult, setVerificationResult] =
-    React.useState<JWTVerificationResult | null>(null);
-  const [verificationConfig, setVerificationConfig] = React.useState({
-    jku: "",
-    jwks: "",
-  });
-  const [isVerifying, setIsVerifying] = React.useState(false);
+  const ids = { token: useId(), jku: useId(), jwks: useId() };
+  const [input, setInput] = useState(initialJWT || "");
+  const [parsed, setParsed] = useState<ParsedAuthJWT | null>(null);
+  const [result, setResult] = useState<JWTVerificationResult | null>(null);
+  const [config, setConfig] = useState({ jku: "", jwks: "" });
+  const [isVerifying, setIsVerifying] = useState(false);
 
-  // Handle initial JWT when dialog opens
-  React.useEffect(() => {
-    if (open && initialJWT) {
-      handleJWTChange(initialJWT);
-    }
-  }, [open, initialJWT]);
-
-  const handleJWTChange = (value: string) => {
-    setJwtInput(value);
-    setVerificationResult(null);
-
-    if (!value.trim()) {
-      setParsedJWT(null);
-      return;
-    }
-
-    // Try to parse as Bearer token first, then as raw JWT
-    let parsed = tryParseJWTHeader(`Bearer ${value.trim()}`);
-    if (!parsed) {
-      // Maybe it already has Bearer prefix
-      parsed = tryParseJWTHeader(value.trim());
-    }
-
-    setParsedJWT(parsed);
+  const handleInput = (value: string) => {
+    setInput(value);
+    setResult(null);
+    setParsed(parseJwt(value));
   };
 
-  const handleVerify = async () => {
-    if (!parsedJWT || !parsedJWT.isValid) return;
+  useEffect(() => {
+    if (open && initialJWT) handleInput(initialJWT);
+  }, [open, initialJWT]);
 
+  const handleVerify = async () => {
+    if (!parsed?.isValid) return;
     setIsVerifying(true);
     try {
-      const result = await verifyJWT(parsedJWT, {
-        jku: verificationConfig.jku || undefined,
-        jwks: verificationConfig.jwks || undefined,
-      });
-      setVerificationResult(result);
+      setResult(
+        await verifyJWT(parsed, {
+          jku: config.jku || undefined,
+          jwks: config.jwks || undefined,
+        }),
+      );
     } catch (error) {
-      setVerificationResult({
+      setResult({
         isValid: false,
         error:
           error instanceof Error ? error.message : "Unknown error occurred",
@@ -84,175 +82,142 @@ export function JWTInspector({
     }
   };
 
-  const formatJSON = (obj: any) => {
-    try {
-      return JSON.stringify(obj, null, 2);
-    } catch {
-      return "Invalid JSON";
-    }
-  };
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
-        <DialogHeader>
-          <DialogTitle>JWT Inspector</DialogTitle>
-          <DialogDescription>
-            Paste a JWT to decode and optionally verify it against a JWKS or JKU
-          </DialogDescription>
-        </DialogHeader>
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="JWT Inspector"
+      description="Paste a JWT to decode and optionally verify it against a JWKS or JKU"
+      size="large"
+    >
+      <Field label="JWT" htmlFor={ids.token}>
+        <TextArea
+          id={ids.token}
+          mono
+          rows={4}
+          placeholder="Paste your JWT here (with or without 'Bearer ' prefix)"
+          value={input}
+          onChange={(e) => handleInput(e.target.value)}
+        />
+      </Field>
 
-        <div className="flex-1 overflow-y-auto space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="jwt-input">JWT Token</Label>
-            <Textarea
-              id="jwt-input"
-              placeholder="Paste your JWT here (with or without 'Bearer ' prefix)"
-              value={jwtInput}
-              onChange={(e) => handleJWTChange(e.target.value)}
-              className="font-mono text-sm"
-              rows={4}
-            />
-          </div>
+      {parsed && !parsed.isValid && (
+        <Callout intent="danger" icon="error">
+          Invalid JWT format: {parsed.error?.message || "Unknown error"}
+        </Callout>
+      )}
 
-          {parsedJWT && (
-            <>
-              <div className="space-y-4">
-                {parsedJWT.isValid ? (
-                  <Alert>
-                    <Check className="h-4 w-4" />
-                    <AlertDescription>JWT successfully parsed</AlertDescription>
-                  </Alert>
-                ) : (
-                  <Alert variant="destructive">
-                    <X className="h-4 w-4" />
-                    <AlertDescription>
-                      Invalid JWT format:{" "}
-                      {parsedJWT.error?.message || "Unknown error"}
-                    </AlertDescription>
-                  </Alert>
-                )}
+      {parsed?.isValid && (
+        <>
+          <Tabs
+            label="JWT parts"
+            items={[
+              {
+                value: "header",
+                label: "Header",
+                content: (
+                  <Stack gap={1}>
+                    <CodeBlock
+                      value={formatJson(parsed.headers)}
+                      language="json"
+                    />
+                    <Text tone="muted" mono size="sm" breakAll>
+                      Raw: {parsed.rawHeaders}
+                    </Text>
+                  </Stack>
+                ),
+              },
+              {
+                value: "payload",
+                label: "Payload",
+                content: (
+                  <Stack gap={1}>
+                    <CodeBlock
+                      value={formatJson(parsed.payload)}
+                      language="json"
+                    />
+                    <Text tone="muted" mono size="sm" breakAll>
+                      Raw: {parsed.rawPayload}
+                    </Text>
+                  </Stack>
+                ),
+              },
+              {
+                value: "signature",
+                label: "Signature",
+                content: <CodeBlock value={parsed.rawSignature} wrap />,
+              },
+            ]}
+          />
 
-                {parsedJWT.isValid && (
-                  <Tabs defaultValue="header" className="w-full">
-                    <TabsList className="grid w-full grid-cols-3">
-                      <TabsTrigger value="header">Header</TabsTrigger>
-                      <TabsTrigger value="payload">Payload</TabsTrigger>
-                      <TabsTrigger value="signature">Signature</TabsTrigger>
-                    </TabsList>
-                    <TabsContent value="header" className="space-y-2">
-                      <pre className="bg-muted p-4 rounded-md overflow-x-auto text-sm">
-                        {formatJSON(parsedJWT.headers)}
-                      </pre>
-                      <div className="text-sm text-muted-foreground">
-                        <strong>Raw:</strong> {parsedJWT.rawHeaders}
-                      </div>
-                    </TabsContent>
-                    <TabsContent value="payload" className="space-y-2">
-                      <pre className="bg-muted p-4 rounded-md overflow-x-auto text-sm">
-                        {formatJSON(parsedJWT.payload)}
-                      </pre>
-                      <div className="text-sm text-muted-foreground">
-                        <strong>Raw:</strong> {parsedJWT.rawPayload}
-                      </div>
-                    </TabsContent>
-                    <TabsContent value="signature" className="space-y-2">
-                      <div className="font-mono text-sm bg-muted p-4 rounded-md break-all">
-                        {parsedJWT.rawSignature}
-                      </div>
-                    </TabsContent>
-                  </Tabs>
-                )}
+          <Section title="Verification">
+            <Field label="JKU (JSON Web Key Set URL)" htmlFor={ids.jku}>
+              <TextField
+                id={ids.jku}
+                mono
+                placeholder="https://example.com/.well-known/jwks.json"
+                value={config.jku}
+                onChange={(e) => setConfig({ ...config, jku: e.target.value })}
+              />
+            </Field>
+            <Field label="JWKS (JSON Web Key Set)" htmlFor={ids.jwks}>
+              <TextArea
+                id={ids.jwks}
+                mono
+                rows={5}
+                placeholder='{"keys": [...]}'
+                value={config.jwks}
+                onChange={(e) => setConfig({ ...config, jwks: e.target.value })}
+              />
+            </Field>
+            <Stack gap={2}>
+              <div>
+                <Button
+                  variant="primary"
+                  loading={isVerifying}
+                  disabled={!config.jku && !config.jwks}
+                  onClick={handleVerify}
+                >
+                  Verify JWT
+                </Button>
               </div>
-
-              {parsedJWT.isValid && (
-                <div className="space-y-4 border-t pt-4">
-                  <h3 className="text-sm font-medium">Verification</h3>
-
-                  <div className="space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="jku">JKU (JSON Web Key Set URL)</Label>
-                      <Input
-                        id="jku"
-                        placeholder="https://example.com/.well-known/jwks.json"
-                        value={verificationConfig.jku}
-                        onChange={(e) =>
-                          setVerificationConfig((prev) => ({
-                            ...prev,
-                            jku: e.target.value,
-                          }))
-                        }
-                      />
-                    </div>
-
-                    <div className="text-center text-sm text-muted-foreground">
-                      OR
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label htmlFor="jwks">JWKS (JSON Web Key Set)</Label>
-                      <Textarea
-                        id="jwks"
-                        placeholder='{"keys": [...]}'
-                        value={verificationConfig.jwks}
-                        onChange={(e) =>
-                          setVerificationConfig((prev) => ({
-                            ...prev,
-                            jwks: e.target.value,
-                          }))
-                        }
-                        className="font-mono text-sm"
-                        rows={6}
-                      />
-                    </div>
-
-                    <Button
-                      onClick={handleVerify}
-                      disabled={
-                        isVerifying ||
-                        (!verificationConfig.jku && !verificationConfig.jwks)
-                      }
-                      className="w-full"
-                    >
-                      {isVerifying ? "Verifying..." : "Verify JWT"}
-                    </Button>
-
-                    {verificationResult && (
-                      <Alert
-                        variant={
-                          verificationResult.isValid ? "default" : "destructive"
-                        }
-                      >
-                        <AlertCircle className="h-4 w-4" />
-                        <AlertDescription>
-                          {verificationResult.isValid ? (
-                            <>
-                              <strong>Signature verified successfully</strong>
-                              {verificationResult.algorithm && (
-                                <div>
-                                  Algorithm: {verificationResult.algorithm}
-                                </div>
-                              )}
-                              {verificationResult.keyId && (
-                                <div>Key ID: {verificationResult.keyId}</div>
-                              )}
-                            </>
-                          ) : (
-                            <>
-                              <strong>Verification failed</strong>
-                              <div>{verificationResult.error}</div>
-                            </>
-                          )}
-                        </AlertDescription>
-                      </Alert>
-                    )}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </DialogContent>
+              {result &&
+                (result.isValid ? (
+                  <Callout
+                    intent="success"
+                    icon="endorsed"
+                    title="Signature verified"
+                  >
+                    <KeyValueList
+                      items={[
+                        ...(result.algorithm
+                          ? [{ label: "Algorithm", value: result.algorithm }]
+                          : []),
+                        ...(result.keyId
+                          ? [
+                              {
+                                label: "Key ID",
+                                value: result.keyId,
+                                mono: true,
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  </Callout>
+                ) : (
+                  <Callout
+                    intent="danger"
+                    icon="error"
+                    title="Verification failed"
+                  >
+                    {result.error}
+                  </Callout>
+                ))}
+            </Stack>
+          </Section>
+        </>
+      )}
     </Dialog>
   );
 }

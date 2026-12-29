@@ -1,5 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Skeleton } from "@/components/ui/skeleton";
+import {
+  CodeBlock,
+  ErrorMessage,
+  Skeleton,
+  Stack,
+  Text,
+} from "@/design-system";
 import { formatByteSize } from "@/util/byte-size";
 import type { EmailId } from "./schema";
 
@@ -23,24 +29,22 @@ export function RawEmail({ id }: { id: EmailId }) {
 
   if (error) {
     return (
-      <p className="text-sm text-red-600">
-        Failed to load the message source: {error.message}
-      </p>
+      <ErrorMessage
+        error={`Failed to load the message source: ${error.message}`}
+      />
     );
   }
-  if (!data) return <Skeleton className="h-40 w-full" />;
+  if (!data) return <Skeleton lines={8} />;
 
   return (
-    <div className="space-y-2">
+    <Stack gap={2}>
       {data.size > MAX_DISPLAY_BYTES && (
-        <p className="text-sm text-muted-foreground">
+        <Text tone="muted">
           Showing the first {formatByteSize(MAX_DISPLAY_BYTES)} of{" "}
           {formatByteSize(data.size)}. Download the .eml file for the rest.
-        </p>
+        </Text>
       )}
-      <pre className="overflow-x-auto rounded bg-muted p-2 text-sm">
-        <code>{data.source}</code>
-      </pre>
-    </div>
+      <CodeBlock value={data.source} />
+    </Stack>
   );
 }
