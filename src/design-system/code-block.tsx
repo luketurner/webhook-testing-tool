@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 import SyntaxHighlighter from "react-syntax-highlighter";
-import { github } from "react-syntax-highlighter/dist/esm/styles/hljs";
+import {
+  atomOneDark,
+  github,
+} from "react-syntax-highlighter/dist/esm/styles/hljs";
+import { useColorScheme } from "./use-color-scheme";
 
 interface CodeBlockProps {
   value: string;
@@ -25,6 +29,7 @@ export function CodeBlock({
   terminal,
   maxHeight,
 }: CodeBlockProps) {
+  const { resolved } = useColorScheme();
   return (
     <div
       className="wtt-code"
@@ -35,7 +40,7 @@ export function CodeBlock({
       {language ? (
         <SyntaxHighlighter
           language={language}
-          style={github}
+          style={resolved === "dark" || terminal ? atomOneDark : github}
           customStyle={{ background: "transparent", padding: 12, margin: 0 }}
           PreTag="pre"
         >

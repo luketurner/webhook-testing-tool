@@ -2,6 +2,7 @@ import Editor, { loader, type Monaco } from "@monaco-editor/react";
 import type { ReactNode } from "react";
 import { Field } from "./field";
 import { useBoundField, type BoundFieldProps } from "./form";
+import { useColorScheme } from "./use-color-scheme";
 
 /** Runs `configure` once Monaco has loaded (for extra type libraries). */
 export function configureMonaco(configure: (monaco: Monaco) => void) {
@@ -28,6 +29,7 @@ export function CodeEditor({
   ...bound
 }: CodeEditorProps) {
   const field = useBoundField(bound);
+  const { resolved } = useColorScheme();
   const editor = (
     <div className="wtt-editor">
       <Editor
@@ -36,7 +38,7 @@ export function CodeEditor({
         value={field.value ?? ""}
         onChange={(next) => field.onChange(next ?? "")}
         onMount={(_editor, monaco) => onMount?.(monaco)}
-        theme="vs"
+        theme={resolved === "dark" ? "vs-dark" : "vs"}
         options={{
           minimap: { enabled: false },
           fontSize: 13,

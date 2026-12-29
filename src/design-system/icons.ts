@@ -14,6 +14,8 @@ export {
   Link as LinkIcon,
   Link2Off,
   Maximize2,
+  Monitor,
+  Moon,
   MoreHorizontal,
   MoreVertical,
   PanelLeftClose,
@@ -21,6 +23,7 @@ export {
   Plus,
   RotateCcw,
   Search,
+  Sun,
   Trash2,
   X,
 } from "lucide-react";

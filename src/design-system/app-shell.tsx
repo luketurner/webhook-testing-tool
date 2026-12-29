@@ -13,7 +13,7 @@ export interface NavItem {
 
 interface AppShellProps {
   nav: NavItem[];
-  /** Tools, Documentation and User menus, right-aligned in the header. */
+  /** Tools, Documentation, User and color scheme menus, right-aligned in the header. */
   utilities?: ReactNode;
   children: ReactNode;
 }

@@ -51,6 +51,9 @@ export function Button({
 }: ButtonProps) {
   const common = {
     ...variants[variant],
+    // Mantine picks filled-button text color once, not per color scheme, so
+    // the accent's text color comes from a token that switches with it.
+    c: variant === "primary" && !disabled ? "var(--wtt-on-accent)" : undefined,
     size,
     loading,
     disabled,

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AppShell, SplitView } from "@/design-system";
+import { AppShell, ColorSchemeMenu, SplitView } from "@/design-system";
 import { DocumentationMenu } from "./documentation-menu";
 import { ManualDrawer } from "./manual-drawer";
 import { SectionList } from "./section-list";
@@ -23,6 +23,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
           <ToolsMenu />
           <DocumentationMenu />
           <UserMenu />
+          <ColorSchemeMenu />
         </>
       }
     >
