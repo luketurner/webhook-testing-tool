@@ -1,0 +1,59 @@
+/* Console theme tokens. Keep in sync with tokens.ts. */
+@theme {
+  --color-app: #1c2127;
+  --color-panel: #252a31;
+  --color-hover: #2f343c;
+  --color-rule: #383e47;
+  --color-fg: #f6f7f9;
+  --color-muted: #abb3bf;
+  --color-faint: #738091;
+  --color-accent: #4c90f0;
+  --color-accent-strong: #2d72d2;
+  --color-warning: #fbb360;
+  --color-danger: #fa999c;
+  --font-mono:
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --radius-ds: 2px;
+}
+
+html,
+body {
+  background: var(--color-app);
+  color: var(--color-fg);
+  font-size: 13px;
+  height: 100%;
+}
+
+#root {
+  height: 100%;
+}
+
+/* Blueprint's monospace stack differs from ours; request data uses one font. */
+.bp6-dark code,
+.bp6-dark pre {
+  font-family: var(--font-mono);
+}
+
+.bp6-dark .bp6-html-table td,
+.bp6-dark .bp6-html-table th {
+  vertical-align: top;
+}
+
+.bp6-dark .bp6-html-table.bp6-compact td,
+.bp6-dark .bp6-html-table.bp6-compact th {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.bp6-dark .bp6-tab-panel {
+  margin-top: 12px;
+}
+
+@media (prefers-reduced-motion) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
