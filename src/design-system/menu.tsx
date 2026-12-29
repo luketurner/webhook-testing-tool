@@ -1,7 +1,7 @@
 import { Menu as MantineMenu } from "@mantine/core";
 import { Fragment, type ReactElement } from "react";
 import { useNavigate } from "react-router";
-import type { Icon } from "./icons";
+import { Check, type Icon } from "./icons";
 
 export type MenuEntry =
   | {
@@ -12,6 +12,8 @@ export type MenuEntry =
       to?: string;
       danger?: boolean;
       disabled?: boolean;
+      /** Shows a check mark (and aria-current) on the chosen one of a set of options. */
+      checked?: boolean;
       /** Submenu. */
       items?: MenuEntry[];
     }
@@ -79,6 +81,12 @@ function MenuEntries({ items }: { items: MenuEntry[] }) {
               leftSection={leftSection}
               color={item.danger ? "red" : undefined}
               disabled={item.disabled}
+              // Mantine fixes the role to menuitem, so mark the chosen option
+              // with aria-current rather than menuitemradio/aria-checked.
+              aria-current={item.checked || undefined}
+              rightSection={
+                item.checked ? <Check size={16} aria-hidden /> : undefined
+              }
               onClick={() => (item.to ? navigate(item.to) : item.onSelect?.())}
             >
               {item.label}

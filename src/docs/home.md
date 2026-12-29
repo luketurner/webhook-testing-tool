@@ -43,6 +43,7 @@ Source code and installation instructions live [on GitHub](https://github.com/lu
 - **Timestamp inspector.** Read any timestamp in several formats and any timezone.
 - **Authorization inspector.** Parse Basic, Digest, Bearer, JWT, and HMAC credentials.
 - **JWTs.** Decode and verify tokens against a JWKS or a JKU, in the dashboard or inside a handler.
+- **Dark mode.** The dashboard follows your browser's light or dark setting. The color scheme button at the right of the header switches between Light, Dark, and System, and remembers your choice in this browser.
 - **HMAC.** Verify webhook signatures from GitHub, Gitea, GitLab, and others against the bytes actually received.
 - **Copy as…** Re-express a captured request as cURL, `fetch`, or raw HTTP.
 - **Sharing.** Publish a request at an unauthenticated URL.

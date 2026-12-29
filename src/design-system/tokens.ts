@@ -38,7 +38,8 @@ export const layout = {
 export const theme = createTheme({
   colors: { accent },
   primaryColor: "accent",
-  primaryShade: 7,
+  // Lighter teal on dark surfaces keeps buttons and links readable.
+  primaryShade: { light: 7, dark: 5 },
   white: "#ffffff",
   black: "#1f2328",
   fontFamily: SANS_STACK,

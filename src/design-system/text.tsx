@@ -29,11 +29,11 @@ export function Text({
 }: TextProps) {
   const color =
     tone === "danger"
-      ? "red.8"
+      ? "var(--wtt-danger-text)"
       : tone === "warning"
-        ? "#9a5b00"
+        ? "var(--wtt-warning-text)"
         : muted
-          ? "gray.7"
+          ? "var(--wtt-text-muted)"
           : undefined;
   return (
     <MantineText

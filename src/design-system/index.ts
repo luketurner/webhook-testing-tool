@@ -55,6 +55,8 @@ export { Button, type ButtonProps } from "./button";
 export { IconButton } from "./icon-button";
 export { Menu, type MenuEntry } from "./menu";
 export { CopyButton } from "./copy-button";
+export { ColorSchemeMenu } from "./color-scheme-menu";
+export { useColorScheme, type ColorSchemeSetting } from "./use-color-scheme";
 
 // Forms
 export { Form, useBoundField } from "./form";

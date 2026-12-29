@@ -33,7 +33,7 @@ export function Dialog({
     >
       <Stack gap="md">
         {description && (
-          <Text size="sm" c="gray.7">
+          <Text size="sm" c="var(--wtt-text-muted)">
             {description}
           </Text>
         )}

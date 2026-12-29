@@ -11,7 +11,7 @@ export function EmptyState({
 }) {
   return (
     <Stack gap="sm" align="flex-start" p="md">
-      <Text c="gray.7" size="sm">
+      <Text c="var(--wtt-text-muted)" size="sm">
         {title}
       </Text>
       {action}

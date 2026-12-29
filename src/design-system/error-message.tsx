@@ -9,7 +9,7 @@ export function ErrorMessage({ error }: { error: unknown }) {
         ? error
         : "Something went wrong";
   return (
-    <Text c="red.8" size="sm" role="alert">
+    <Text c="var(--wtt-danger-text)" size="sm" role="alert">
       {message}
     </Text>
   );

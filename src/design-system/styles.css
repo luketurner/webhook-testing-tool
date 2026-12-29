@@ -7,19 +7,57 @@
   --wtt-app-bg: var(--mantine-color-gray-0);
   --wtt-surface: #ffffff;
   --wtt-rule: var(--mantine-color-gray-3);
+  --wtt-rule-subtle: var(--mantine-color-gray-2);
+  --wtt-text: var(--mantine-color-text);
   --wtt-text-muted: var(--mantine-color-gray-7);
+  --wtt-text-faint: var(--mantine-color-gray-5);
   --wtt-hover: var(--mantine-color-gray-0);
   --wtt-active-bg: var(--mantine-color-accent-0);
   --wtt-active-text: var(--mantine-color-accent-9);
+  --wtt-accent-text: var(--mantine-color-accent-8);
+  --wtt-accent-rule: var(--mantine-color-accent-7);
+  --wtt-accent-handle: var(--mantine-color-accent-3);
+  --wtt-link: var(--mantine-color-accent-8);
+  --wtt-code-bg: var(--mantine-color-gray-0);
   --wtt-warning-text: #9a5b00;
   --wtt-danger-text: var(--mantine-color-red-8);
+  /* Console output and rendered emails look the same in both schemes. */
+  --wtt-terminal-bg: #1f2328;
+  --wtt-terminal-text: #e6edf3;
+  --wtt-frame-bg: #ffffff;
+  /* Text on filled accent buttons: the dark scheme's lighter teal needs
+     dark text for contrast. */
+  --wtt-on-accent: var(--mantine-color-white);
+}
+
+/* Dark scheme: Mantine sets this attribute on <html> (see provider.tsx and
+   the no-flash script in src/dashboard/index.html). */
+:root[data-mantine-color-scheme="dark"] {
+  --wtt-app-bg: var(--mantine-color-dark-8);
+  --wtt-surface: var(--mantine-color-dark-7);
+  --wtt-rule: var(--mantine-color-dark-4);
+  --wtt-rule-subtle: var(--mantine-color-dark-5);
+  --wtt-text-muted: var(--mantine-color-dark-1);
+  --wtt-text-faint: var(--mantine-color-dark-3);
+  --wtt-hover: var(--mantine-color-dark-6);
+  --wtt-active-bg: rgba(20, 184, 166, 0.15);
+  --wtt-active-text: var(--mantine-color-accent-2);
+  --wtt-accent-text: var(--mantine-color-accent-3);
+  --wtt-accent-rule: var(--mantine-color-accent-5);
+  --wtt-accent-handle: var(--mantine-color-accent-7);
+  --wtt-link: var(--mantine-color-accent-4);
+  --wtt-code-bg: var(--mantine-color-dark-8);
+  --wtt-warning-text: #e3a23b;
+  --wtt-danger-text: var(--mantine-color-red-4);
+  --wtt-terminal-bg: #161b22;
+  --wtt-on-accent: var(--mantine-color-black);
 }
 
 html,
 body {
   margin: 0;
   background: var(--wtt-app-bg);
-  color: var(--mantine-color-black);
+  color: var(--wtt-text);
   font-size: 14px;
 }
 
@@ -57,15 +95,15 @@ body {
   white-space: nowrap;
 }
 .wtt-nav-item:hover {
-  color: var(--mantine-color-black);
+  color: var(--wtt-text);
 }
 .wtt-nav-item[data-active] {
-  color: var(--mantine-color-accent-8);
-  border-bottom-color: var(--mantine-color-accent-7);
+  color: var(--wtt-accent-text);
+  border-bottom-color: var(--wtt-accent-rule);
   font-weight: 500;
 }
 .wtt-nav-item:focus-visible {
-  outline: 2px solid var(--mantine-color-accent-7);
+  outline: 2px solid var(--wtt-accent-rule);
   outline-offset: -2px;
 }
 
@@ -103,7 +141,7 @@ body {
 .wtt-split-handle:hover,
 .wtt-split-handle:focus-visible,
 .wtt-split-handle[data-active] {
-  background: var(--mantine-color-accent-3);
+  background: var(--wtt-accent-handle);
   outline: none;
 }
 .wtt-split-detail {
@@ -132,7 +170,7 @@ body {
   gap: 2px;
   min-height: 56px;
   padding: 8px var(--mantine-spacing-md);
-  border-bottom: 1px solid var(--mantine-color-gray-2);
+  border-bottom: 1px solid var(--wtt-rule-subtle);
   color: inherit;
   text-decoration: none;
   box-sizing: border-box;
@@ -143,10 +181,10 @@ body {
 .wtt-list-row.active,
 .wtt-list-row[aria-current="page"] {
   background: var(--wtt-active-bg);
-  box-shadow: inset 3px 0 0 var(--mantine-color-accent-7);
+  box-shadow: inset 3px 0 0 var(--wtt-accent-rule);
 }
 .wtt-list-row:focus-visible {
-  outline: 2px solid var(--mantine-color-accent-7);
+  outline: 2px solid var(--wtt-accent-rule);
   outline-offset: -2px;
 }
 .wtt-list-row[data-dimmed] {
@@ -179,12 +217,12 @@ body {
   display: flex;
   align-items: center;
   padding: 0 0 0 8px;
-  color: var(--mantine-color-gray-5);
+  color: var(--wtt-text-faint);
   cursor: grab;
-  border-bottom: 1px solid var(--mantine-color-gray-2);
+  border-bottom: 1px solid var(--wtt-rule-subtle);
 }
 .wtt-drag-handle:hover {
-  color: var(--mantine-color-gray-8);
+  color: var(--wtt-text);
 }
 
 /* Page */
@@ -298,7 +336,7 @@ body {
   position: relative;
   border: 1px solid var(--wtt-rule);
   border-radius: 6px;
-  background: var(--mantine-color-gray-0);
+  background: var(--wtt-code-bg);
 }
 .wtt-code pre {
   margin: 0;
@@ -317,9 +355,9 @@ body {
   max-height: 480px;
 }
 .wtt-code[data-terminal] {
-  background: #1f2328;
-  border-color: #1f2328;
-  color: #e6edf3;
+  background: var(--wtt-terminal-bg);
+  border-color: var(--wtt-terminal-bg);
+  color: var(--wtt-terminal-text);
 }
 .wtt-code-actions {
   position: absolute;
@@ -340,7 +378,7 @@ body {
   height: 70vh;
   border: 1px solid var(--wtt-rule);
   border-radius: 6px;
-  background: #fff;
+  background: var(--wtt-frame-bg);
 }
 
 /* Public pages */
@@ -404,15 +442,15 @@ body {
   align-items: baseline;
   gap: var(--mantine-spacing-md);
   padding: 8px 0;
-  border-bottom: 1px solid var(--mantine-color-gray-2);
+  border-bottom: 1px solid var(--wtt-rule-subtle);
   color: inherit;
   text-decoration: none;
 }
 .wtt-link-list-row:hover {
-  color: var(--mantine-color-accent-8);
+  color: var(--wtt-accent-text);
 }
 .wtt-link-list-row:focus-visible {
-  outline: 2px solid var(--mantine-color-accent-7);
+  outline: 2px solid var(--wtt-accent-rule);
   outline-offset: 2px;
 }
 
