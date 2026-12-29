@@ -42,8 +42,8 @@ export function RequestDetail({
     <Page
       title={
         <Row gap={4} wrap>
-          <MethodTag method={request.request_method} />
-          <Text as="span" mono breakAll>
+          <MethodTag method={request.request_method} size="inherit" />
+          <Text as="span" size="inherit" mono breakAll>
             {request.request_url}
           </Text>
         </Row>
@@ -51,6 +51,7 @@ export function RequestDetail({
       status={
         request.response_status ? (
           <StatusCode
+            size="inherit"
             code={request.response_status}
             text={request.response_status_message}
           />

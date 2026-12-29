@@ -4,7 +4,7 @@ import { cn } from "./cn";
 export interface TextProps {
   children: ReactNode;
   tone?: "default" | "muted" | "danger";
-  size?: "xs" | "sm";
+  size?: "xs" | "sm" | "inherit";
   mono?: boolean;
   weight?: "normal" | "semibold";
   /** Allow breaking long unbroken strings (tokens, URLs). */
@@ -28,7 +28,8 @@ export function Text({
   return (
     <Tag
       className={cn(
-        size === "xs" ? "text-xs" : "text-sm",
+        size === "xs" && "text-xs",
+        size === "sm" && "text-sm",
         mono && "font-mono",
         mono && size === "sm" && "text-[13px]",
         tone === "muted" && "text-muted",

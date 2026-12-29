@@ -45,7 +45,7 @@ wtt export-db
 wtt export-db /backups/wtt-2026-07-09.db
 ```
 
-The dashboard offers the same export under **Download database** in the sidebar.
+The dashboard offers the same export under **Tools > Export database as SQLite** in the dashboard.
 
 ## `wtt --help`
 

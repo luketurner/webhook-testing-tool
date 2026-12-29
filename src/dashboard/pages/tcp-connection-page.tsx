@@ -68,7 +68,7 @@ export const TcpConnectionPage = () => {
   return (
     <Page
       title={
-        <Text as="span" mono>
+        <Text as="span" size="inherit" mono>
           {connection.client_ip}:{connection.client_port}
         </Text>
       }

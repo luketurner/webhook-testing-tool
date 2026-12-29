@@ -27,7 +27,7 @@ export function KeyValueList({
       {items.map((item) => (
         <div
           key={item.label}
-          className="grid grid-cols-[minmax(7rem,max-content)_1fr] gap-x-4 border-b border-rule py-1.5"
+          className="grid grid-cols-[10rem_minmax(0,1fr)] gap-x-4 border-b border-rule py-1.5"
         >
           <dt className="text-sm text-muted">{item.label}</dt>
           <dd

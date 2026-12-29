@@ -7,15 +7,19 @@ import { cn } from "./cn";
 export function StatusCode({
   code,
   text,
+  size = "sm",
 }: {
   code: number | null | undefined;
   text?: string | null;
+  /** "inherit" takes the surrounding size, e.g. under a page title. */
+  size?: "sm" | "inherit";
 }) {
   if (code == null) return <span className="text-muted">—</span>;
   return (
     <span
       className={cn(
-        "font-mono text-[13px]",
+        "font-mono",
+        size === "sm" && "text-[13px]",
         code >= 500 && "font-semibold text-danger",
         code >= 400 && code < 500 && "font-semibold text-caution",
       )}

@@ -22,13 +22,13 @@ The webhook server uses Express because it allows you to write code after the re
 
 ### Frontend conventions
 
-- Use components from shadcn/ui framework whenever possible. (https://ui.shadcn.com/docs/components)
-- New components can be installed with `bunx`, e.g. to install the `button` component, you'd run `bunx --bun shadcn@latest add button`.
-- If there is no existing shadcn/ui component, create reusable components in `src/components` wherever possible.
-- Use Tailwind classes for all styles.
-- Do not edit files in `src/components/ui`, those are managed by the shadcn code generator.
-- Do not edit `src/util/ui.ts`, that is required by the shadcn code generator.
-- **Use the Link or NavLink components from react-router for client-side navigation.**
+- The UI is built from the design system in `src/design-system/` ("Ledger": React Aria Components for behavior and accessibility, styled with Tailwind). Pages and feature components import UI only from `@/design-system`.
+- Only files in `src/design-system/` may import `react-aria-components`, `@monaco-editor/react` or `react-syntax-highlighter`; `src/design-system/framework-imports.spec.ts` enforces this.
+- Do not style pages with bespoke Tailwind classes. If a page needs something the design system lacks, add a component (one per file) to `src/design-system/` and export it from its `index.ts`.
+- Colors, type scale and the focus ring are defined once in `src/design-system/styles.css`; shared class recipes are in `src/design-system/tokens.ts`.
+- Show toasts with `toast` from `@/design-system`.
+- Every icon-only control needs an accessible name: `IconButton` requires `label`.
+- **Use the Link or NavLink components from react-router, or design-system components with a `to` prop, for client-side navigation.**
 
 ### Client-Server Architecture
 
