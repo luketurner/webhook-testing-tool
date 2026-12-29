@@ -26,6 +26,7 @@ import { BadGatewayError, GatewayTimeoutError } from "../errors";
 import { getMtlsTestFixtures } from "../mtls-test-fixtures";
 import { requestEventToHandlerRequest, type HandlerRequest } from "../schema";
 import { createForward } from "./forward";
+import { MAX_RESPONSE_BODY_SIZE } from "./send-buffered-request";
 
 interface ReceivedRequest {
   method: string;
@@ -623,6 +624,52 @@ describe("forward()", () => {
       } finally {
         broken.close();
       }
+    });
+
+    test("rejects a response cut off before its Content-Length", async () => {
+      const truncating = net.createServer((socket) => {
+        socket.on("error", () => {});
+        socket.on("data", () => {
+          socket.write(
+            "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nabc",
+            () => socket.destroy(),
+          );
+        });
+      });
+      await listen(truncating);
+      try {
+        const { event, req } = inbound();
+        const error = await failure(
+          createForward(event, req)(`http://127.0.0.1:${portOf(truncating)}`),
+        );
+        expect(error).toBeInstanceOf(BadGatewayError);
+        expect(error.message).toContain("closed mid-response");
+        expect(onlyChildStatus(event)).toBe("error");
+      } finally {
+        truncating.close();
+      }
+    });
+
+    test("throws BadGatewayError for a response over the size limit", async () => {
+      // Chunked, so only counting the bytes can catch it.
+      respond = (_req, res) => {
+        res.write(Buffer.alloc(MAX_RESPONSE_BODY_SIZE));
+        res.end("x");
+      };
+      const { event, req } = inbound();
+      const error = await failure(createForward(event, req)(baseUrl));
+      expect(error).toBeInstanceOf(BadGatewayError);
+      expect(error.message).toContain("larger than 10 MB");
+      expect(onlyChildStatus(event)).toBe("error");
+    });
+
+    test("returns a response at the size limit", async () => {
+      respond = (_req, res) => res.end(Buffer.alloc(MAX_RESPONSE_BODY_SIZE));
+      const { event, req } = inbound();
+      const response = await createForward(event, req)(baseUrl);
+      expect(Buffer.from(response.body_raw, "base64")).toHaveLength(
+        MAX_RESPONSE_BODY_SIZE,
+      );
     });
 
     test.each([

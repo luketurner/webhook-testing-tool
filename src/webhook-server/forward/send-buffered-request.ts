@@ -2,10 +2,14 @@ import "@/server-only";
 import http from "node:http";
 import https from "node:https";
 import { isIP } from "node:net";
+import { formatByteSize } from "@/util/byte-size";
 import type { HttpMethod } from "@/util/http";
 import { fromFlatArray, type KVList } from "@/util/kv-list";
 import { BadGatewayError, GatewayTimeoutError } from "../errors";
 import { groupHeaderValues } from "../header-values";
+
+// The whole response is held in memory and stored in the request log.
+export const MAX_RESPONSE_BODY_SIZE = 10 * 1024 * 1024;
 
 export interface BufferedRequest {
   url: URL;
@@ -28,7 +32,8 @@ export interface BufferedResponse {
  * request headers, redirects aren't followed, and bodies aren't decompressed.
  *
  * Throws GatewayTimeoutError if the complete response takes longer than
- * `timeout`, and BadGatewayError for any other failure.
+ * `timeout`, and BadGatewayError for any other failure, including a response
+ * body that is cut off or larger than MAX_RESPONSE_BODY_SIZE.
  */
 // AIDEV-NOTE: Not fetch(): Bun's rejects GET requests with a body, merges
 // repeated headers, and adds its own User-Agent and Accept.
@@ -91,9 +96,27 @@ export function sendBufferedRequest({
     });
     req.on("response", (res) => {
       const chunks: Buffer[] = [];
-      res.on("data", (chunk: Buffer) => chunks.push(chunk));
-      res.on("error", () => fail("the connection closed mid-response"));
+      let size = 0;
+      res.on("data", (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > MAX_RESPONSE_BODY_SIZE) {
+          fail(
+            `the response body is larger than ${formatByteSize(MAX_RESPONSE_BODY_SIZE)}`,
+          );
+          return;
+        }
+        chunks.push(chunk);
+      });
+      const failTruncated = () => fail("the connection closed mid-response");
+      res.on("error", failTruncated);
+      res.on("close", () => {
+        if (!res.complete) failTruncated();
+      });
       res.on("end", () => {
+        if (!res.complete) {
+          failTruncated();
+          return;
+        }
         const status = res.statusCode ?? 0;
         // The request log can't store a status outside this range.
         if (status < 100 || status > 999) {

@@ -149,7 +149,10 @@ export const HANDLER_TYPE_DECLARATIONS = `
     // Promise-related helpers
     declare var sleep: (ms: number) => Promise<void>;
 
-    /** Sends a request (by default, req) to another server and returns its response. */
+    /**
+     * Sends a request (by default, req) to another server and returns its response.
+     * Throws BadGatewayError if the response body is over 10 MB or cut off.
+     */
     declare function forward(
       baseUrl: string,
       request?: HandlerRequest,

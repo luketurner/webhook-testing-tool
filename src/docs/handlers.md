@@ -383,6 +383,8 @@ resp.body_raw = btoa(atob(resp.body_raw).replaceAll("http://", "https://"));
 await forward("https://localhost:8443", req, { insecure: true, timeout: 5000 });
 ```
 
+`forward` buffers the whole response, and its body can be at most 10 MB as sent by the server (before any decompression). It throws a `BadGatewayError` (502) if the body is larger, or if the connection closes before the response is complete.
+
 #### Headers
 
 `X-Forwarded-Host` and `X-Forwarded-Proto` are added to describe the original request, unless it already has them. Keycloak uses them to build its public URLs when it runs with `KC_PROXY_HEADERS=xforwarded`.
