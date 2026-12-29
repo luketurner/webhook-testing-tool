@@ -9,6 +9,11 @@
 # CI, so without this a plain comment never reaches it. The new run resumes
 # the handoff (pr-shepherd skill, step 4).
 #
+# The `sandbox` job wakes the shepherd for PR sandboxes (pr-sandbox skill):
+# when Luke comments `/sandbox ...` on his own open PR, and when a PR labelled
+# `sandbox` gets new commits or is closed. It has its own concurrency group so
+# sandbox events never cancel a pending review fire, or the other way round.
+#
 # Setup (repository secrets):
 #   CLAUDE_PR_SHEPHERD_FIRE_URL  the task's Fire URL
 #   CLAUDE_PR_SHEPHERD_TOKEN     the task's API token
@@ -16,7 +21,7 @@ name: claude-pr-ready
 run-name: "Claude PR shepherd: #${{ github.event.pull_request.number || github.event.issue.number }}"
 on:
   pull_request:
-    types: [opened, ready_for_review]
+    types: [opened, ready_for_review, synchronize, closed]
   issue_comment:
     types: [created]
 permissions: {}
@@ -35,6 +40,7 @@ jobs:
     if: >-
       github.event.sender.login == 'luketurner' &&
       ((github.event_name == 'pull_request' &&
+        (github.event.action == 'opened' || github.event.action == 'ready_for_review') &&
         github.event.pull_request.user.login == 'luketurner' &&
         !github.event.pull_request.draft) ||
        (github.event_name == 'issue_comment' &&
@@ -42,6 +48,7 @@ jobs:
         github.event.issue.user.login == 'luketurner' &&
         github.event.issue.state == 'open' &&
         contains(github.event.issue.labels.*.name, 'needs-human-review') &&
+        !startsWith(github.event.comment.body, '/sandbox') &&
         !contains(github.event.comment.body, '<!-- claude-agent')))
     runs-on: ubuntu-latest
     steps:
@@ -57,6 +64,49 @@ jobs:
             exit 0
           fi
           body=$(jq -n --arg p "$PR" --arg e "$EVENT" '{text: "pr=\($p) event=\($e)"}')
+          curl --fail-with-body -sS -X POST "$FIRE_URL" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
+            -H "anthropic-version: 2023-06-01" \
+            -H "Content-Type: application/json" \
+            -d "$body"
+
+  sandbox:
+    concurrency:
+      group: claude-pr-sandbox-${{ github.event.pull_request.number || github.event.issue.number }}
+    # Create/refresh/destroy on Luke's `/sandbox` comment on his own open PR.
+    # Refresh on pushes and destroy on close only for PRs already labelled
+    # `sandbox` (the label is added when a sandbox is created). Closing always
+    # fires so a sandbox is never left behind, whoever closes the PR.
+    if: >-
+      (github.event_name == 'issue_comment' &&
+        github.event.sender.login == 'luketurner' &&
+        github.event.issue.pull_request != null &&
+        github.event.issue.user.login == 'luketurner' &&
+        github.event.issue.state == 'open' &&
+        startsWith(github.event.comment.body, '/sandbox') &&
+        !contains(github.event.comment.body, '<!-- claude-agent')) ||
+      (github.event_name == 'pull_request' &&
+        github.event.pull_request.user.login == 'luketurner' &&
+        contains(github.event.pull_request.labels.*.name, 'sandbox') &&
+        ((github.event.action == 'synchronize' && github.event.sender.login == 'luketurner') ||
+          github.event.action == 'closed'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fire scheduled task
+        env:
+          FIRE_URL: ${{ secrets.CLAUDE_PR_SHEPHERD_FIRE_URL }}
+          TOKEN: ${{ secrets.CLAUDE_PR_SHEPHERD_TOKEN }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          EVENT: ${{ github.event_name }}.${{ github.event.action }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: |
+          if [ -z "$FIRE_URL" ] || [ -z "$TOKEN" ]; then
+            echo "::warning::Claude PR shepherd secrets are not set; skipping."
+            exit 0
+          fi
+          body=$(jq -n --arg p "$PR" --arg e "$EVENT" --arg c "$COMMENT_ID" \
+            '{text: "pr=\($p) event=sandbox:\($e) comment_id=\($c)"}')
           curl --fail-with-body -sS -X POST "$FIRE_URL" \
             -H "Authorization: Bearer $TOKEN" \
             -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
