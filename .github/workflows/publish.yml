@@ -64,10 +64,20 @@ jobs:
               -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
           fi
           echo "release=true" >>"$GITHUB_OUTPUT"
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
       - run: "bun run bakery release"
         if: steps.tag.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # `bakery release` passes no title, so gh titles the release after the
+      # tagged commit's message (usually "Merge pull request ..."). Title it
+      # with the bare tag instead, e.g. "v2.14.1".
+      - name: Title the release with the version
+        if: steps.tag.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: gh release edit "$TAG" --title "$TAG"
       # Don't publish for now
       # - run: "bun run bakery publish"
       #   env:

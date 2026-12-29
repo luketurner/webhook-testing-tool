@@ -46,7 +46,13 @@ If no commit counts, stop here and do nothing.
 
 ## 3. Write the CHANGELOG entry
 
-Read the last several entries of `CHANGELOG.md` first and match their voice: short bullets in plain English, written for people running WTT rather than for contributors, leading with what users see ("Added …", "Fixed …", "Removes …"), occasionally a little casual ("Whacks a variety of bugs …"). Group several commits into one bullet when they're one change. Skip internal refactors with no visible effect unless they're the only change, then say what improved (e.g. performance).
+The readers are people who use WTT and want to know how updating will affect them. Write for them, not for contributors:
+
+- **One sentence per bullet.** Each bullet is a single summary sentence (plus its links). If a change needs more, split it or cut detail.
+- **User-focused.** Say what users will see or need to do ("Added …", "Fixed …", "Removed …"), not how the code changed. Leave out implementation detail: file names, functions, libraries, refactors, internal names.
+- **Simplified Technical English.** Short sentences, common words, active voice, one idea per sentence, no idioms or jokes.
+
+Read the last several entries of `CHANGELOG.md` for the format, but follow these rules where older entries differ. Group several commits into one bullet when they're one change. Skip internal refactors with no visible effect unless they're the only change, then say what improved for users (e.g. "Pages load faster.").
 
 End each bullet with links to the commits it covers, using the short SHA as the text and the full SHA in the URL. When the commit came from a PR, link the PR number too:
 
