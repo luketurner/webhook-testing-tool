@@ -50,8 +50,9 @@ Logs: `/home/node/wtt.log` on the instance. A fresh create takes about 30 second
 **Create** (`up` or `refresh` returned `created: true`):
 
 1. Add the `sandbox` label (create it if missing: `gh api -X POST repos/luketurner/webhook-testing-tool/labels -f name=sandbox -f color=0e8a16`). This is what makes pushes and closing reach the shepherd.
-2. Post one PR comment, with first line `<!-- claude-agent:sandbox -->`, saying only that a private sandbox is running commit `<short sha>` and the link is in Luke's Claude project thread, and that it refreshes on push and is deleted when the PR closes (or on `/sandbox destroy`). Standard footer. No URL, no instance id.
-3. In the project thread, reply with the signed link, its expiry in Luke's time zone, the admin login (`admin@example.com` and the password), and the commit it runs.
+2. Check the PR is still open (`gh api repos/luketurner/webhook-testing-tool/pulls/<n> --jq .state`); it may have closed while `up` ran, before there was a label or instance to act on. If it is `closed`, run `destroy`, remove the label, say so in the thread and skip the rest.
+3. Post one PR comment, with first line `<!-- claude-agent:sandbox -->`, saying only that a private sandbox is running commit `<short sha>` and the link is in Luke's Claude project thread, and that it refreshes on push and is deleted when the PR closes (or on `/sandbox destroy`). Standard footer. No URL, no instance id.
+4. In the project thread, reply with the signed link, its expiry in Luke's time zone, the admin login (`admin@example.com` and the password), and the commit it runs.
 
 **Refresh** (`created: false`): no PR comment. In the thread, say which commit it now runs, in one line. If `up` printed a new `signed_url`, include it and its expiry.
 
@@ -61,7 +62,7 @@ Logs: `/home/node/wtt.log` on the instance. A fresh create takes about 30 second
 
 **Gone** (`refresh` returned `exists: false`): the sandbox was auto-deleted or removed by hand. Don't create one. Remove the `sandbox` label and say so in the thread.
 
-**Failure**: if a command fails, say in the thread what failed with the last lines of its error output (with any secret removed), and leave the label as it was. Don't retry more than once.
+**Failure**: if a command fails, say in the thread what failed with the last lines of its error output (with any secret removed). Don't retry more than once. Leave the label as it was, except after a failed `up`, which may have left an instance behind: run `status`, and unless it prints `exists: false`, add the `sandbox` label (as in Create step 1) so that closing the PR deletes it, then check the PR state as in Create step 2.
 
 ## Notifying Luke
 

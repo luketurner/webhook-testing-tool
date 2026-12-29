@@ -89,7 +89,8 @@ find_instance() { # prints the instance JSON for this PR, or nothing
 wait_running() {
   local id=$1 status
   for _ in $(seq 1 60); do
-    status=$(api GET "/instances/$id" | jq -r .status)
+    # A transient API error just means poll again.
+    status=$(api GET "/instances/$id" | jq -r .status) || status=unknown
     case "$status" in
       running) return 0 ;;
       # A repeat start may be rejected while the instance wakes; keep polling.
@@ -190,7 +191,7 @@ nohup setsid bun src/server.ts >> "\$HOME/wtt.log" 2>&1 < /dev/null 9>&- &
 START
 chmod 700 "\$HOME/.wtt/start.sh"
 hook="\$HOME/.agent37/hooks/post-restart.sh"
-touch "\$hook"
+[ -s "\$hook" ] || echo '#!/usr/bin/env bash' > "\$hook"
 grep -q '.wtt/start.sh' "\$hook" || echo '"\$HOME/.wtt/start.sh" # pr-sandbox' >> "\$hook"
 chmod +x "\$hook"
 git rev-parse HEAD
@@ -220,6 +221,9 @@ case "$cmd" in
       for extra in $(jq -r '.[1:][].id' <<<"$all"); do
         api DELETE "/instances/$extra" >/dev/null || true # the other run may have
       done
+      # The other run's cleanup may have deleted ours since we listed: look again.
+      again=$(find_instance)
+      inst=${again:-$inst}
     fi
     # "created" stays true until one run has completed the whole first deploy,
     # so a failed first `up` still hands out the password on the retry.
