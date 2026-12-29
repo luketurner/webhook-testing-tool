@@ -1,0 +1,80 @@
+/*
+ * Ledger design tokens and base styles. The only stylesheet in the app:
+ * src/dashboard/index.css imports it. Colors, type scale, rules and the
+ * focus ring are defined here and nowhere else.
+ */
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+@plugin "tailwindcss-react-aria-components";
+
+@theme {
+  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+    monospace;
+
+  /* Type scale: 12 / 14 / 20 / 32 */
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-lg: 20px;
+  --text-lg--line-height: 26px;
+  --text-3xl: 32px;
+  --text-3xl--line-height: 36px;
+
+  /* Ink and paper */
+  --color-ink: #000000;
+  --color-paper: #ffffff;
+  --color-rule: #d4d4d4;
+  --color-muted: #595959;
+  --color-wash: #f5f5f5;
+
+  /* The one highlight, and the two status colors */
+  --color-mark: #ffe14d;
+  --color-danger: #b3261e;
+  --color-caution: #8a5300;
+
+  --radius-none: 0;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-rule);
+    border-radius: 0;
+  }
+  html,
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+  }
+  ::selection {
+    background: var(--color-mark);
+    color: var(--color-ink);
+  }
+  code,
+  pre,
+  kbd {
+    font-family: var(--font-mono);
+  }
+}
+
+/* One focus treatment for every interactive element: a black outline on a
+   yellow halo, visible on white, yellow and black backgrounds alike. */
+@utility focus-ring {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 0;
+  box-shadow: 0 0 0 5px var(--color-mark);
+}
+
+@media (prefers-reduced-motion) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
