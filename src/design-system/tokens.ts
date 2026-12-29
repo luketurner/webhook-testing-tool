@@ -1,4 +1,8 @@
-import { createTheme, type MantineColorsTuple } from "@mantine/core";
+import {
+  createTheme,
+  type CSSVariablesResolver,
+  type MantineColorsTuple,
+} from "@mantine/core";
 
 /**
  * Workbench design tokens. This file and `styles.css` are the only places
@@ -112,5 +116,18 @@ export const theme = createTheme({
     Popover: { defaultProps: { shadow: "md" } },
     Modal: { defaultProps: { centered: true, radius: "sm" } },
     Tooltip: { defaultProps: { openDelay: 300, withArrow: false } },
+  },
+});
+
+/**
+ * `primaryShade` also lightens every other color's filled variant in the dark
+ * scheme. White text on red-5 is too faint, so filled red stays darker.
+ */
+export const cssVariablesResolver: CSSVariablesResolver = () => ({
+  variables: {},
+  light: {},
+  dark: {
+    "--mantine-color-red-filled": "var(--mantine-color-red-8)",
+    "--mantine-color-red-filled-hover": "var(--mantine-color-red-9)",
   },
 });

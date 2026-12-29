@@ -5,7 +5,7 @@ import { localStorageColorSchemeManager, MantineProvider } from "@mantine/core";
 import { Notifications } from "@mantine/notifications";
 import type { ReactNode } from "react";
 import { COLOR_SCHEME_STORAGE_KEY } from "./color-scheme-storage";
-import { theme } from "./tokens";
+import { cssVariablesResolver, theme } from "./tokens";
 
 const colorSchemeManager = localStorageColorSchemeManager({
   key: COLOR_SCHEME_STORAGE_KEY,
@@ -20,6 +20,7 @@ export function DesignSystemProvider({ children }: { children: ReactNode }) {
   return (
     <MantineProvider
       theme={theme}
+      cssVariablesResolver={cssVariablesResolver}
       defaultColorScheme="auto"
       colorSchemeManager={colorSchemeManager}
     >

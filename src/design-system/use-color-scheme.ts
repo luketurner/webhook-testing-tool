@@ -10,6 +10,10 @@ export function useColorScheme(): {
   setSetting: (setting: ColorSchemeSetting) => void;
 } {
   const { colorScheme, setColorScheme } = useMantineColorScheme();
-  const resolved = useComputedColorScheme("light");
+  // Read the browser's preference during the first render (the app is
+  // client-only), so nothing paints light before switching to dark.
+  const resolved = useComputedColorScheme("light", {
+    getInitialValueInEffect: false,
+  });
   return { setting: colorScheme, resolved, setSetting: setColorScheme };
 }

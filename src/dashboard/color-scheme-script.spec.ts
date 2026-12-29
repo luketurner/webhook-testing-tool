@@ -4,7 +4,7 @@ import { COLOR_SCHEME_STORAGE_KEY } from "@/design-system/color-scheme-storage";
 
 const html = readFileSync("src/dashboard/index.html", "utf8");
 // The first inline (non-module) script in the page.
-const inlineScript = html.match(/<script>([\s\S]*?)<\/script>/);
+const inlineScript = html.match(/<script>([\s\S]*?)<\/script>/i);
 const COLOR_SCHEME_SCRIPT = inlineScript?.[1] ?? "";
 
 /** Runs the no-flash script against a fake browser and returns the scheme it set. */
