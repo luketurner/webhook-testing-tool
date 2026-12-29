@@ -9,7 +9,7 @@ import {
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
-import { gzipSync } from "node:zlib";
+import { deflateSync, gzipSync } from "node:zlib";
 import {
   createRequestEvent,
   deleteRequestEvent,
@@ -441,6 +441,35 @@ describe("forward()", () => {
       await createForward(event, req)(baseUrl, {
         ...req,
         body: b64("new text"),
+      });
+      expect(headerValues(received[0].headers, "content-encoding")).toEqual([]);
+    });
+
+    const postDeflate = () =>
+      inbound({
+        request_method: "POST",
+        request_headers: [["content-encoding", "deflate"]],
+        request_body: b64("plain text"),
+      });
+
+    test("keeps Content-Encoding if the handler deflated it", async () => {
+      const { event, req } = postDeflate();
+      const deflated = deflateSync("new text");
+      await createForward(event, req)(baseUrl, {
+        ...req,
+        body: b64(deflated),
+      });
+      expect(headerValues(received[0].headers, "content-encoding")).toEqual([
+        "deflate",
+      ]);
+      expect(received[0].body.equals(deflated)).toBe(true);
+    });
+
+    test("drops Content-Encoding for plain text that looks like a zlib header", async () => {
+      const { event, req } = postDeflate();
+      await createForward(event, req)(baseUrl, {
+        ...req,
+        body: b64("Xf is plain text"),
       });
       expect(headerValues(received[0].headers, "content-encoding")).toEqual([]);
     });

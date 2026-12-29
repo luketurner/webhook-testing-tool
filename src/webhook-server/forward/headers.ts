@@ -1,3 +1,5 @@
+import "@/server-only";
+import { gunzipSync, inflateSync } from "node:zlib";
 import type { RequestEvent } from "@/request-events/schema";
 import type { KVList } from "@/util/kv-list";
 import { keepLastSingleValues } from "../header-values";
@@ -13,6 +15,11 @@ const HOP_BY_HOP_HEADERS: ReadonlySet<string> = new Set([
   "trailer",
   "transfer-encoding",
   "upgrade",
+]);
+
+const DECOMPRESSORS = new Map([
+  ["gzip", gunzipSync],
+  ["deflate", inflateSync],
 ]);
 
 function findHeader(headers: KVList<string>, name: string): string | undefined {
@@ -67,20 +74,25 @@ function originalHost(event: RequestEvent): string | undefined {
   );
 }
 
-/** Whether a base64 body starts like data in the given Content-Encoding. */
+// Far above any body WTT accepts, but small enough that a decompression bomb
+// can't exhaust memory.
+const MAX_DECOMPRESSED_SIZE = 10 * 1024 * 1024;
+
+/** Whether a base64 body really is data in the given Content-Encoding. */
 function isCompressedAs(
   body: string | null | undefined,
   encoding: string,
 ): boolean {
-  const [first, second] = Buffer.from(body ?? "", "base64");
-  switch (encoding.toLowerCase()) {
-    case "gzip":
-      return first === 0x1f && second === 0x8b;
-    case "deflate":
-      // A zlib header: method 8, and a multiple of 31 (RFC 1950).
-      return (first & 0x0f) === 8 && ((first << 8) | second) % 31 === 0;
-    default:
-      return false;
+  const decompress = DECOMPRESSORS.get(encoding.toLowerCase());
+  if (!decompress) return false;
+  try {
+    decompress(Buffer.from(body ?? "", "base64"), {
+      maxOutputLength: MAX_DECOMPRESSED_SIZE,
+    });
+    return true;
+  } catch (e) {
+    // Only data that decompresses can outgrow the limit.
+    return (e as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE";
   }
 }
 
