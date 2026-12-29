@@ -166,31 +166,6 @@ The `wtt` executable doubles as a CLI tool for database administration tasks, li
 
 See the [admin CLI manual page](./src/docs/cli.md).
 
-## Handlers
-
-One special feature is the ability to configure how `wtt` responds to requests using handlers.
-
-<div style="max-width:500px; margin:auto;">
-
-![Screenshot of the app](./docs/wtt_handler.png)
-
-</div>
-
-Handlers are written in Typescript and can be edited in the `wtt` admin UI. You can define multiple scripts based on the request's HTTP method and URL. Handlers can be nested with an Express-style middleware pattern as well. Some notable features:
-
-- Multiple handlers can be executed for a single request in a kind of middleware pattern. Nested handlers can share state using a `locals` value.
-- Handlers can match on paths with parameters in an Express style e.g. `/person/:id`
-- Handlers can share state with all other handlers **globally** using the `shared` object. This is stored in the DB and persists across server restarts.
-- Use `resp.body_raw` to return a base64 encoded payload that can include arbitrary content.
-
-Documentation about handlers is available in the in-app manual, or you can open [the manual page](./src/docs/handlers.md) in Github.
-
-### TCP Handlers
-
-`wtt` also supports executing TCP handlers in response to incoming data on a TCP connection. This can be used to handle and respond to non-HTTP protocols.
-
-As with HTTP handlers, TCP handler documentation is available in the in-app manual, or you can open [the TCP handler manual page](./src/docs/tcp-handlers.md) in Github.
-
 ## Local testing
 
 Requirements:
@@ -210,19 +185,6 @@ bun run test
 
 View the UI at http://localhost:3001/ (login with user `admin@example.com` / password `admin123` for local development)
 
-### Bun version
-
-The Bun version is pinned to one minor line (for example `1.5`) in [.tool-versions](./.tool-versions). [mise](https://mise.jdx.dev/) reads it for local development, and CI and the release build read it through [.github/actions/setup-bun](./.github/actions/setup-bun/action.yml). Patch releases (1.5.x) are picked up automatically; minor and major upgrades are deliberate.
-
-To upgrade Bun, in its own PR:
-
-1. Change the version in `.tool-versions` (e.g. `bun 1.6`).
-2. Run `bun add @types/bun@~1.6.0`.
-3. Update `ARG BUN_VERSION` in [development.Dockerfile](./development.Dockerfile) and in [.devcontainer/Dockerfile](./.devcontainer/Dockerfile).
-4. Run `bun run check:bun-version`, `bun run compile` and `bun run test`, and fix anything that broke.
-
-`bun run check:bun-version` (also run in CI) fails if these disagree, or if CI runs a different Bun.
-
 Some other useful commands:
 
 ```bash
@@ -233,29 +195,18 @@ bun run build
 bun run bakery version VERSION # or patch, minor, major
 ```
 
-## Development with Claude Code
+## AI-assisted development
 
-This project is designed to be developed in tandem with Claude Code using the following steps:
+This repo is a testbed for AI-assisted development paradigms. I've gone through a few iterations. Currently, I use an AI "software factory" approach:
 
-1. Open the project in a Devcontainer.
-2. When starting on a new feature, run `wt new` to create a new worktree and launch a zellij session for that worktree with:
-   - Claude Code
-   - Dedicated app server for testing changes in that worktree
-   - Lazygit for seeing what changes were made.
-3. Once finished working in that worktree, exit Zellij with `C-b q` and you will be prompted to cherry-pick the commits from the worktree into the `main` branch.
+1. Issues are managed with an issue steward agent. The agent grills the issue creator for additional context, then proposes an implementation plan for the user to approve. (Currently, this only runs for issues I create.)
+2. When the user approves a plan, a PR is created for the issue. The PR has functional testing evidence, including UI screenshots.
+3. A separate agent is kicked off to perform adversarial code and security review. The agents talk to each other for a while. (Currently, this only runs for PRs I create.)
+4. (Optional) I can stand up a private cloud "preview deployment" for any PR by writing a `/sandbox` comment.
+5. Simple PRs are merged automatically. Complex or security-adjacent ones are sent to a human (me) for review.
+6. Every 48h, a release agent will bundle together the changes since the last release, write a changelog, and publish a new version.
 
-## Devcontainer
+Products used:
 
-To push commits from a devcontainer other than a Github Codespace, you need to create an add an SSH key for repository write access. In the container, run:
-
-```bash
-ssh-keygen -t ed25519 -C "your_email@example.com"
-```
-
-Then add the resulting key (in `/home/node/.ssh/id_ed25519.pub`) as a deploy key in the Github repository.
-
-## SSL/TLS Configuration
-
-`wtt` terminates TLS on the webhook server (HTTPS, plus HTTP/2 when enabled) and the admin dashboard, using a self-signed certificate, a certificate you supply, or one obtained from Let's Encrypt over ACME. (ACME support is still a work in progress.)
-
-See the [TLS manual page](./src/docs/tls.md).
+- Agents run in [Claude Code](https://claude.com/product/claude-code) cloud sandboxes. Claude does not have access to my computer.
+- PR preview deployments are hosted in [Agent37](https://www.agent37.com/).
