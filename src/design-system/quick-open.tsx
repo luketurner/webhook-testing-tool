@@ -28,6 +28,7 @@ export function QuickOpen<T>({
   placeholder,
   empty,
 }: QuickOpenProps<T>) {
+  if (!open) return null;
   return (
     <Omnibar<T>
       isOpen={open}

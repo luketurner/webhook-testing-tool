@@ -17,7 +17,7 @@ interface ResourceListItemProps {
 }
 
 const ROW =
-  "block h-full border-b border-rule/60 px-3 text-fg no-underline hover:bg-hover hover:text-fg hover:no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current=page]:bg-accent-strong/30";
+  "block h-full border-b border-rule/60 px-3 !text-fg no-underline hover:bg-hover hover:no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent aria-[current=page]:bg-accent-strong/30";
 
 export function ResourceListItem({
   to,

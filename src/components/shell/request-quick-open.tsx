@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { QuickOpen, Text } from "@/design-system";
 import { useInfiniteRequests } from "@/request-events/use-infinite-requests";
@@ -16,13 +16,17 @@ export function RequestQuickOpen({ open, onClose }: RequestQuickOpenProps) {
   const navigate = useNavigate();
   const search = useDebouncedValue(query, 200);
   const { data } = useInfiniteRequests({ includeArchived: false, search });
-  const requests = data?.pages[0]?.events.slice(0, 20) ?? [];
+  // Stable identity: the omnibar resets its query when its items change.
+  const requests = useMemo(
+    () => data?.pages[0]?.events.slice(0, 20) ?? [],
+    [data],
+  );
 
   return (
     <QuickOpen<RequestEventMeta>
       open={open}
       onClose={onClose}
-      items={open ? requests : []}
+      items={requests}
       query={query}
       onQueryChange={setQuery}
       onSelect={(request) => navigate(`/requests/${request.id}`)}

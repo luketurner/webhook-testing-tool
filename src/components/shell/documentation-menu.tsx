@@ -19,7 +19,7 @@ export function DocumentationMenu() {
   return (
     <Menu
       placement="right-end"
-      trigger={<RailButton icon="manual" text="Documentation" />}
+      trigger={<RailButton icon="manual" text="Docs" label="Documentation" />}
       items={items}
     />
   );

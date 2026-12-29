@@ -77,11 +77,6 @@ export function ListPane({
             onKeyDown={(e) => {
               if (e.key === "Escape") e.currentTarget.blur();
             }}
-            rightElement={
-              <kbd className="mr-2 mt-1.5 inline-block px-1 font-mono text-[11px] text-faint">
-                /
-              </kbd>
-            }
           />
         )}
         {filters && <div className="flex items-center gap-4">{filters}</div>}

@@ -71,8 +71,16 @@ export function ResourceList<T>({
 
   const activeIndex = items.findIndex((item) => getTo(item) === pathname);
 
+  // The shortcuts read the latest list through a ref, so they are registered
+  // once. Re-registering on every render loops through the hotkeys provider.
+  const latest = useRef({ items, activeIndex, getTo, navigate, virtualizer });
+  latest.current = { items, activeIndex, getTo, navigate, virtualizer };
+
+  const title = pane.title.toLowerCase();
   const shortcuts = useMemo(() => {
     const move = (delta: number) => {
+      const { items, activeIndex, getTo, navigate, virtualizer } =
+        latest.current;
       if (items.length === 0) return;
       const next =
         activeIndex === -1
@@ -84,18 +92,18 @@ export function ResourceList<T>({
     return [
       {
         combo: "j",
-        label: `Next in ${pane.title.toLowerCase()}`,
+        label: `Next in ${title}`,
         group: "Lists",
         onKeyDown: () => move(1),
       },
       {
         combo: "k",
-        label: `Previous in ${pane.title.toLowerCase()}`,
+        label: `Previous in ${title}`,
         group: "Lists",
         onKeyDown: () => move(-1),
       },
     ];
-  }, [items, activeIndex, virtualizer, navigate, getTo, pane.title]);
+  }, [title]);
   useShortcuts(shortcuts);
 
   const gridTemplate = columns?.map((c) => c.width).join(" ");

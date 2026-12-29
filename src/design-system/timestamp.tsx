@@ -1,4 +1,4 @@
-import { Popover } from "@blueprintjs/core";
+import { PopoverNext } from "@blueprintjs/core";
 import { DateTime } from "luxon";
 import { useState } from "react";
 import type { Timestamp as TimestampValue } from "@/util/datetime";
@@ -127,7 +127,7 @@ export function Timestamp({
   }
 
   return (
-    <Popover
+    <PopoverNext
       content={
         <TimestampDetails
           dt={dt}
@@ -144,6 +144,6 @@ export function Timestamp({
       >
         {text}
       </button>
-    </Popover>
+    </PopoverNext>
   );
 }

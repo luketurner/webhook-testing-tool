@@ -2,7 +2,7 @@ import {
   Menu as BpMenu,
   MenuDivider,
   MenuItem,
-  Popover,
+  PopoverNext,
 } from "@blueprintjs/core";
 import type { ReactNode } from "react";
 import { useHref, useLinkClickHandler, type To } from "react-router";
@@ -78,12 +78,13 @@ interface MenuProps {
 
 export function Menu({ trigger, items, placement = "bottom-end" }: MenuProps) {
   return (
-    <Popover
+    <PopoverNext
       content={<BpMenu small>{renderEntries(items)}</BpMenu>}
       placement={placement}
-      minimal
+      animation="minimal"
+      arrow={false}
     >
       {trigger}
-    </Popover>
+    </PopoverNext>
   );
 }
