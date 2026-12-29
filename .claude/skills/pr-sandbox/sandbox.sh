@@ -3,6 +3,7 @@
 # luketurner/webhook-testing-tool. See SKILL.md in this folder.
 #
 #   sandbox.sh up <pr>       create the sandbox if missing, deploy the PR head, restart
+#   sandbox.sh refresh <pr>  like up, but never creates an instance
 #   sandbox.sh link <pr>     mint a fresh signed dashboard link (7 days)
 #   sandbox.sh status <pr>   show the instance and what it runs
 #   sandbox.sh destroy <pr>  delete the instance for good
@@ -26,7 +27,7 @@ die() {
 [ -n "${AGENT37_API_KEY:-}" ] || die "AGENT37_API_KEY is not set"
 cmd=${1:-}
 pr=${2:-}
-[[ "$pr" =~ ^[0-9]+$ ]] || die "usage: sandbox.sh up|link|status|destroy <pr number>"
+[[ "$pr" =~ ^[0-9]+$ ]] || die "usage: sandbox.sh up|refresh|link|status|destroy <pr number>"
 
 api() { # api METHOD PATH [JSON]
   curl -sS --fail-with-body -X "$1" "$API$2" \
@@ -51,9 +52,29 @@ exec_sh() {
   jq -r '.stdout' <<<"$out"
 }
 
+# Agent37's pagination shape for GET /instances is an assumption: we follow
+# `next_cursor` (sent back as ?cursor=) or `has_more` with a numeric `page`
+# (?page=). If it says there is more but gives neither, fail rather than
+# report a missing sandbox. `|| exit 1` because $() doesn't inherit set -e.
 find_instance() { # prints the instance JSON for this PR, or nothing
-  api GET /instances | jq -c --arg pr "$pr" \
-    '[.data[] | select(.metadata.purpose == "pr-sandbox" and .metadata.pr == $pr)] | first // empty'
+  local query="" res found next
+  for _ in $(seq 1 100); do
+    res=$(api GET "/instances$query") || exit 1
+    found=$(jq -c --arg pr "$pr" \
+      '[.data[] | select(.metadata.purpose == "pr-sandbox" and .metadata.pr == $pr)] | first // empty' <<<"$res") || exit 1
+    if [ -n "$found" ]; then
+      echo "$found"
+      return 0
+    fi
+    next=$(jq -r 'if (.next_cursor // "") != "" then "?cursor=\(.next_cursor | tostring | @uri)"
+      elif .has_more == true and (.page | type) == "number" then "?page=\(.page + 1)"
+      elif .has_more == true then "unknown"
+      else "" end' <<<"$res") || exit 1
+    [ -n "$next" ] || return 0
+    [ "$next" != unknown ] && [ "$next" != "$query" ] || die "cannot page through GET /instances"
+    query=$next
+  done
+  die "too many pages from GET /instances"
 }
 
 wait_running() {
@@ -70,13 +91,27 @@ wait_running() {
   die "instance $id did not reach running"
 }
 
-mint_link() { # mint_link ID -> signed-url JSON
+# jq: an expiry as Unix seconds, from a number, numeric string or ISO-8601 UTC
+# string. Anything else becomes 0 (expired).
+JQ_EPOCH='def epoch: try (
+  if type == "number" then floor
+  elif test("^[0-9]+$") then tonumber
+  else sub("\\.[0-9]+"; "") | sub("\\+00:?00$"; "Z") | fromdateiso8601
+  end) catch 0;'
+
+patch_metadata() { # patch_metadata ID JSON: merge JSON into the metadata
+  local inst
+  inst=$(api GET "/instances/$1") || exit 1
+  api PATCH "/instances/$1" \
+    "$(jq -c --argjson new "$2" '{metadata: ((.metadata // {}) + $new)}' <<<"$inst")" >/dev/null
+}
+
+mint_link() { # mint_link ID -> signed-url JSON, expires_at in Unix seconds
   local link
   link=$(api POST "/instances/$1/signed-url" \
-    "$(jq -n --argjson p $DASHBOARD_PORT --argjson t $LINK_TTL '{port: $p, ttl_seconds: $t}')")
-  api PATCH "/instances/$1" \
-    "$(jq -n --arg pr "$pr" --arg sha "${deployed_sha:-}" --arg exp "$(jq -r .expires_at <<<"$link")" \
-      '{metadata: {purpose: "pr-sandbox", repo: "luketurner/webhook-testing-tool", pr: $pr, link_expires_at: $exp} + (if $sha == "" then {} else {sha: $sha} end)}')" >/dev/null
+    "$(jq -n --argjson p $DASHBOARD_PORT --argjson t $LINK_TTL '{port: $p, ttl_seconds: $t}')") || exit 1
+  link=$(jq -c "$JQ_EPOCH"' .expires_at |= epoch' <<<"$link") || exit 1
+  patch_metadata "$1" "$(jq -c '{link_expires_at: (.expires_at | tostring)}' <<<"$link")" || exit 1
   echo "$link"
 }
 
@@ -92,6 +127,15 @@ export PATH="\$HOME/.bun/bin:\$PATH"
 cd wtt
 git fetch -q origin "+refs/pull/$pr/head:refs/remotes/origin/pr-$pr"
 git checkout -q -f --detach "origin/pr-$pr"
+if ! command -v bun >/dev/null; then
+  v=\$(awk '\$1 == "bun" {print \$2}' .tool-versions)
+  # "1.5" means the newest 1.5.x, as in .github/actions/setup-bun.
+  case \$v in *.*.*) ;; *)
+    v=\$(git ls-remote --tags https://github.com/oven-sh/bun "bun-v\$v.*" |
+      sed -n 's|.*refs/tags/bun-v\([0-9.]*\)$|\1|p' | sort -V | tail -n 1) ;;
+  esac
+  curl -fsSL https://bun.sh/install | bash -s "bun-v\$v" >/dev/null
+fi
 bun install --frozen-lockfile >/dev/null 2>&1 || bun install >/dev/null
 mkdir -p "\$HOME/.wtt" "\$HOME/wtt-data" "\$HOME/.agent37/hooks"
 if [ ! -f "\$HOME/.wtt/env" ]; then
@@ -100,17 +144,25 @@ if [ ! -f "\$HOME/.wtt/env" ]; then
     echo "export NODE_ENV=production"
     echo "export BETTER_AUTH_SECRET=\$(openssl rand -hex 32)"
     echo "export WTT_ADMIN_PASSWORD=\$(openssl rand -base64 18 | tr -d '/+=')"
-    echo "export WTT_BASE_URL=https://\$AGENT37_INSTANCE_ID-$DASHBOARD_PORT.agent37.app"
     echo "export WTT_DATA_DIR=\$HOME/wtt-data"
   } > "\$HOME/.wtt/env"
 fi
+# Agent37's port URL scheme. Rewritten on every deploy so it is never stale.
+sed -i '/^export WTT_BASE_URL=/d' "\$HOME/.wtt/env"
+echo "export WTT_BASE_URL=https://\$AGENT37_INSTANCE_ID-$DASHBOARD_PORT.agent37.app" >> "\$HOME/.wtt/env"
 cat > "\$HOME/.wtt/start.sh" <<'START'
 #!/usr/bin/env bash
+# Wait for the old server to release its ports; force it after 10 seconds.
 pkill -f 'bun src/server.ts' 2>/dev/null || true
-sleep 1
+for i in \$(seq 1 30); do
+  pgrep -f 'bun src/server.ts' >/dev/null || break
+  [ "\$i" -lt 20 ] || pkill -9 -f 'bun src/server.ts' 2>/dev/null || true
+  sleep 0.5
+done
 . "\$HOME/.wtt/env"
 cd "\$HOME/wtt"
-nohup setsid "\$HOME/.bun/bin/bun" src/server.ts >> "\$HOME/wtt.log" 2>&1 < /dev/null &
+export PATH="\$HOME/.bun/bin:\$PATH"
+nohup setsid bun src/server.ts >> "\$HOME/wtt.log" 2>&1 < /dev/null &
 START
 chmod 700 "\$HOME/.wtt/start.sh"
 hook="\$HOME/.agent37/hooks/post-restart.sh"
@@ -122,10 +174,13 @@ EOF
 }
 
 case "$cmd" in
-  up)
+  up | refresh)
     inst=$(find_instance)
-    created=false
     if [ -z "$inst" ]; then
+      if [ "$cmd" = refresh ]; then
+        echo '{"exists": false}'
+        exit 0
+      fi
       inst=$(api POST /instances "$(jq -n --arg pr "$pr" '{
         template: "agent37-base",
         resources: {cpu: 2, memory: 4, disk: 4},
@@ -135,12 +190,18 @@ case "$cmd" in
         idle_timeout_seconds: 900,
         auto_delete_seconds: 1209600
       }')")
-      created=true
     fi
+    # "created" stays true until one run has completed the whole first deploy,
+    # so a failed first `up` still hands out the password on the retry.
+    created=$(jq '.metadata.provisioned != "true"' <<<"$inst")
     id=$(jq -r .id <<<"$inst")
     wait_running "$id"
     # The base image's env may not carry the id; pin it for the env file.
-    deployed_sha=$(exec_sh "$id" "export AGENT37_INSTANCE_ID=$id; $(deploy_script)" 600 | tail -n 1)
+    # Run under bash whatever shell the exec endpoint uses.
+    deployed_sha=$(exec_sh "$id" "bash -s <<'WTT_DEPLOY'
+export AGENT37_INSTANCE_ID=$id
+$(deploy_script)
+WTT_DEPLOY" 600 | tail -n 1)
     exec_sh "$id" '"$HOME/.wtt/start.sh"' 30 >/dev/null
     ok=false
     for _ in $(seq 1 30); do
@@ -155,21 +216,19 @@ case "$cmd" in
       die "the app on $id did not answer on port $DASHBOARD_PORT"
     }
     # Mint a link on create, or when the current one expires within a day.
-    exp=$(jq -r '.metadata.link_expires_at // 0' <<<"$inst")
+    exp=$(jq "$JQ_EPOCH"' .metadata.link_expires_at | epoch' <<<"$inst")
     link=null
     if $created || [ "$exp" -lt $(($(date +%s) + 86400)) ]; then
       link=$(mint_link "$id")
-    else
-      api PATCH "/instances/$id" \
-        "$(jq -n --argjson m "$(jq -c .metadata <<<"$inst")" --arg sha "$deployed_sha" '{metadata: ($m + {sha: $sha})}')" >/dev/null
     fi
     password=null
     $created && password=$(exec_sh "$id" '. "$HOME/.wtt/env"; echo "$WTT_ADMIN_PASSWORD"' | jq -R .)
+    patch_metadata "$id" "$(jq -n --arg sha "$deployed_sha" '{sha: $sha, provisioned: "true"}')"
     jq -n --arg id "$id" --arg sha "$deployed_sha" --argjson created "$created" \
-      --argjson link "$link" --argjson password "$password" --arg exp "$exp" '{
+      --argjson link "$link" --argjson password "$password" --argjson exp "$exp" '{
         instance: $id, created: $created, sha: $sha,
         signed_url: ($link.url // null),
-        link_expires_at: (($link.expires_at // ($exp | tonumber)) | todate),
+        link_expires_at: (($link.expires_at // $exp) | todate),
         admin_username: "admin@example.com", admin_password: $password
       }'
     ;;
@@ -177,7 +236,6 @@ case "$cmd" in
     inst=$(find_instance)
     [ -n "$inst" ] || die "no sandbox for PR $pr"
     id=$(jq -r .id <<<"$inst")
-    deployed_sha=$(jq -r '.metadata.sha // ""' <<<"$inst")
     mint_link "$id" | jq '{signed_url: .url, link_expires_at: (.expires_at | todate)}'
     ;;
   status)
@@ -186,7 +244,7 @@ case "$cmd" in
       echo '{"exists": false}'
       exit 0
     }
-    jq '{exists: true, instance: .id, status, sha: .metadata.sha, link_expires_at: ((.metadata.link_expires_at // "0") | tonumber | todate)}' <<<"$inst"
+    jq "$JQ_EPOCH"' {exists: true, instance: .id, status, sha: .metadata.sha, link_expires_at: (.metadata.link_expires_at | epoch | todate)}' <<<"$inst"
     ;;
   destroy)
     inst=$(find_instance)
@@ -197,5 +255,5 @@ case "$cmd" in
     api DELETE "/instances/$(jq -r .id <<<"$inst")"
     echo
     ;;
-  *) die "unknown command '$cmd' (use up, link, status or destroy)" ;;
+  *) die "unknown command '$cmd' (use up, refresh, link, status or destroy)" ;;
 esac

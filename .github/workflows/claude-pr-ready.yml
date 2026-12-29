@@ -11,7 +11,7 @@
 #
 # The `sandbox` job wakes the shepherd for PR sandboxes (pr-sandbox skill):
 # when Luke comments `/sandbox ...` on his own open PR, and when a PR labelled
-# `sandbox` gets new commits or is closed. It has its own concurrency group so
+# `sandbox` gets new commits or is closed. It has its own concurrency groups so
 # sandbox events never cancel a pending review fire, or the other way round.
 #
 # Setup (repository secrets):
@@ -73,7 +73,9 @@ jobs:
 
   sandbox:
     concurrency:
-      group: claude-pr-sandbox-${{ github.event.pull_request.number || github.event.issue.number }}
+      # Each comment gets its own group, and pushes and close get separate
+      # ones, so a pending `/sandbox` command is never replaced by another event.
+      group: claude-pr-sandbox-${{ github.event.pull_request.number || github.event.issue.number }}-${{ github.event.comment.id || github.event.action }}
     # Create/refresh/destroy on Luke's `/sandbox` comment on his own open PR.
     # Refresh on pushes and destroy on close only for PRs already labelled
     # `sandbox` (the label is added when a sandbox is created). Closing always
