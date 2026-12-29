@@ -7,7 +7,7 @@ description: Build, refresh and destroy a private Agent37 sandbox that runs one 
 
 A sandbox is an Agent37 instance running one PR's head commit of WTT, so Luke can click through the change in a browser. Luke must be the only person who can open it. The repository is public, so **the signed link and the admin password never go on GitHub**: no PR comment, review, commit, label or workflow log. They go only in the shepherd's project thread, which only Luke can read. On GitHub the PR shows at most the `sandbox` label and a short marked comment saying a sandbox exists.
 
-Everything here is done by `sandbox.sh` in this folder. It needs `AGENT37_API_KEY`, `curl` and `jq`. If the key is missing, tell Luke in the thread that the environment needs `AGENT37_API_KEY` and stop.
+Everything here is done by `sandbox.sh` in this folder, a wrapper around the TypeScript CLI in `scripts/pr-sandbox/` (run with Bun, with specs next to it). It needs `AGENT37_API_KEY` and Bun. If the key is missing, tell Luke in the thread that the environment needs `AGENT37_API_KEY` and stop.
 
 ## When to act
 
@@ -36,14 +36,14 @@ Run from the repository root:
 .claude/skills/pr-sandbox/sandbox.sh refresh <pr>  # redeploy an existing sandbox; never creates one
 .claude/skills/pr-sandbox/sandbox.sh link <pr>     # new signed link, 7 days
 .claude/skills/pr-sandbox/sandbox.sh status <pr>
-.claude/skills/pr-sandbox/sandbox.sh destroy <pr>
+.claude/skills/pr-sandbox/sandbox.sh destroy <pr>     # deletes duplicates too
 ```
 
 Each prints one JSON object. Don't echo the signed URL or password into a file in the repo, a commit, a PR or `/mnt/project-files`.
 
 `up` finds the instance by its metadata (`purpose: pr-sandbox`, `pr: <n>`), creating `wtt-pr-<n>` (2 vCPU, 4 GB, sleeps after 15 idle minutes, wakes on the next request, auto-deleted after 14 days asleep) if there is none. It checks out `refs/pull/<n>/head` in `/home/node/wtt`, installs the Bun version `.tool-versions` resolves to if the instance's differs, runs `bun install` (and `build:tailwind` where the branch has it), and restarts `bun src/server.ts` in production mode with the dashboard on port 3001. Secrets (`BETTER_AUTH_SECRET`, `WTT_ADMIN_PASSWORD`) are generated on the instance on first deploy and kept in `/home/node/.wtt/env`; the data in `/home/node/wtt-data` survives refreshes. A boot hook restarts the app when the instance boots fresh. `refresh` does the same but returns `{"exists": false}` instead of creating. Both print a new signed link on create or when the current link expires within a day, and print the admin password only on create. `created` stays true until one run has finished the whole first deploy, so a retry after a failed first `up` is still a create.
 
-Logs: `/home/node/wtt.log` on the instance. A fresh create takes about 30 seconds, a refresh about 10. Only the dashboard is reachable, through the signed link; the webhook, TCP and SMTP ports aren't exposed.
+Long steps (the deploy and the restart) run in the background on the instance and are polled, so no single API call waits on them; a partial or broken checkout is cloned again. Logs: `/home/node/wtt.log` on the instance. A fresh create takes about 30 seconds, a refresh about 10. Only the dashboard is reachable, through the signed link; the webhook, TCP and SMTP ports aren't exposed.
 
 ## What to post
 
