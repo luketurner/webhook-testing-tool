@@ -15,7 +15,7 @@
 
 - **Single-file executable**: Released as a single-file executable for easy, zero-dependency deployment. Just download and run the binary.
 - **No external database**: Uses SQLite and the local filesystem for data storage. There is no need for an external database.
-- **Configured with environment variables**: Exclusively configured via environment variables. See [Configration](#configuration) section for details.
+- **Configured with environment variables**: Exclusively configured via environment variables. See [Configuration](#configuration) section for details.
 - **Single-user login**: The `wtt`admin dashboard supports email/password authentication. The admin user's email and password are configured via environment variables.
 - **HTTPS support with Let's Encrypt**: Supports built-in TLS termination using either self-signed certificates or Let's Encrypt certificates via the `http-01` ACME challenge. (Let's Encrypt support is WIP)
 
@@ -87,7 +87,7 @@ Reference:
 
 ```bash
 # example -- replace archive name with the one for your platform
-tar -xf wtt-linux-x86.tar.gz
+tar -xf wtt-linux-x64.tar.gz
 ```
 
 3. Set required environment variables:
@@ -112,7 +112,7 @@ export BETTER_AUTH_SECRET="$(openssl rand -base64 32)"
 ```
 
 5. Open the admin dashboard at http://localhost:3001 (or https://localhost:3001 if `WTT_DASHBOARD_SSL_ENABLED=true`). Login with username `admin@example.com` and your configured password.
-6. Send a test request to the webhook server (served on `http:/localhost:3000` by default):
+6. Send a test request to the webhook server (served on `http://localhost:3000` by default):
 
 ```bash
 curl http://localhost:3000/hello
@@ -170,7 +170,8 @@ See the [admin CLI manual page](./src/docs/cli.md).
 
 Requirements:
 
-- [Bun](https://bun.sh/)
+- [Bun](https://bun.sh/), at the version in [.tool-versions](./.tool-versions)
+- `openssl` (used by the tests)
 
 ```bash
 # install dependencies
@@ -191,8 +192,8 @@ Some other useful commands:
 # production build
 bun run build
 
-# Publish a new release
-bun run bakery version VERSION # or patch, minor, major
+# Publish a new release: in a PR, add a CHANGELOG.md entry and bump the
+# package.json version. Merging it to main tags the version and publishes the release.
 ```
 
 ## AI-assisted development
