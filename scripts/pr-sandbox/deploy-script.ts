@@ -64,7 +64,9 @@ fresh_clone() {
 # Re-clone when wtt isn't a working repository of its own (missing, or broken
 # by an earlier cut-off deploy), or when fetching into it fails three times: a
 # network blip must not delete the checkout the server is running from.
-if [ "$(git -C "${H}/wtt" rev-parse --show-toplevel 2>/dev/null)" != "${H}/wtt" ]; then
+# git prints a symlink-resolved path, so compare it with the folder's own.
+if [ ! -d "${H}/wtt" ] ||
+  [ "$(git -C "${H}/wtt" rev-parse --show-toplevel 2>/dev/null)" != "$(cd "${H}/wtt" && pwd -P)" ]; then
   fresh_clone
 fi
 if ! git -C "${H}/wtt" fetch -q origin "${ref}" &&

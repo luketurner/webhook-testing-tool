@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { $ } from "bun";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deployScript, startScript } from "./deploy-script";
@@ -41,7 +48,7 @@ describe("deployScript", () => {
 
   test("re-clones a missing or broken checkout through a temp folder", () => {
     expect(script).toContain(
-      `if [ "$(git -C "/home/node/wtt" rev-parse --show-toplevel 2>/dev/null)" != "/home/node/wtt" ]; then`,
+      `[ "$(git -C "/home/node/wtt" rev-parse --show-toplevel 2>/dev/null)" != "$(cd "/home/node/wtt" && pwd -P)" ]; then`,
     );
     expect(script).toContain(`mv "/home/node/wtt.tmp" "/home/node/wtt"`);
   });
@@ -57,6 +64,32 @@ describe("deployScript", () => {
     expect(() => deployScript("ab12cd34ef", 0)).toThrow();
   });
 });
+
+// Runs only the clone guard, against a local repository standing in for GitHub.
+async function runCloneGuard(home: string, origin: string) {
+  const lines = deployScript("ab12cd34ef", 53).split("\n");
+  const start = lines.findIndex((l) => l.startsWith("fresh_clone() {"));
+  const end = lines.findIndex((l) => l.startsWith("if ! git -C"));
+  const guard = lines
+    .slice(start, end)
+    .join("\n")
+    .replaceAll("/home/node", home)
+    .replace(/https:\/\/github\.com\/\S+\.git/, origin);
+  return await $`bash -euo pipefail -c ${guard}`.nothrow().quiet();
+}
+
+async function initRepo(dir: string) {
+  await $`git init -q ${dir} && git -C ${dir} -c user.email=t@t -c user.name=t commit -q --allow-empty -m init`.quiet();
+}
+
+async function withTempDir(run: (dir: string) => Promise<void>) {
+  const dir = await mkdtemp(join(tmpdir(), "pr-sandbox-home-"));
+  try {
+    await run(dir);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
 
 describe("deploy script on a real shell", () => {
   test.each([
@@ -76,29 +109,50 @@ fresh_clone() { echo clone; }`;
     expect(res.stdout.toString().trim().split("\n").join(" ")).toBe(expected);
   });
 
-  test("re-clones when wtt is a broken repository", async () => {
-    // Runs only the clone guard, against a local repository, in a temp HOME.
-    const home = await mkdtemp(join(tmpdir(), "pr-sandbox-home-"));
-    try {
-      const origin = join(home, "origin");
-      await $`git init -q ${origin} && git -C ${origin} -c user.email=t@t -c user.name=t commit -q --allow-empty -m init`.quiet();
-      const guard = deployScript("ab12cd34ef", 53)
-        .split("\n")
-        .filter((_, i, lines) => {
-          const start = lines.findIndex((l) => l.startsWith("fresh_clone() {"));
-          const end = lines.findIndex((l) => l.startsWith("if ! git -C"));
-          return i >= start && i < end;
-        })
-        .join("\n")
-        .replaceAll("/home/node", home)
-        .replace(/https:\/\/github\.com\/\S+\.git/, origin);
-      await $`mkdir -p ${home}/wtt/.git && echo junk > ${home}/wtt/.git/HEAD`.quiet();
-      const res = await $`bash -euo pipefail -c ${guard}`.nothrow().quiet();
+  test.each([
+    ["missing", async () => {}],
+    [
+      "a broken repository",
+      async (home: string) => {
+        await $`mkdir -p ${home}/wtt/.git && echo junk > ${home}/wtt/.git/HEAD`.quiet();
+      },
+    ],
+    [
+      "only a folder inside another repository",
+      async (home: string) => {
+        await initRepo(home);
+        await $`mkdir ${home}/wtt`.quiet();
+      },
+    ],
+  ])("re-clones when wtt is %s", async (_, arrange) => {
+    await withTempDir(async (dir) => {
+      const origin = join(dir, "origin");
+      const home = join(dir, "home");
+      await initRepo(origin);
+      await mkdir(home);
+      await arrange(home);
+      const res = await runCloneGuard(home, origin);
       expect(res.exitCode).toBe(0);
+      expect(await Bun.file(join(home, "wtt/.git/HEAD")).text()).toStartWith(
+        "ref:",
+      );
       const top = await $`git -C ${home}/wtt rev-parse --show-toplevel`.text();
-      expect(top.trim()).toBe(join(home, "wtt"));
-    } finally {
-      await rm(home, { recursive: true, force: true });
-    }
+      expect(top.trim()).toBe(await realpath(join(home, "wtt")));
+    });
+  });
+
+  test("keeps a healthy checkout when HOME is a symlink", async () => {
+    await withTempDir(async (dir) => {
+      const origin = join(dir, "origin");
+      const home = join(dir, "home");
+      await initRepo(origin);
+      await mkdir(join(dir, "real-home"));
+      await symlink(join(dir, "real-home"), home);
+      await initRepo(join(home, "wtt"));
+      await writeFile(join(home, "wtt/marker"), "");
+      const res = await runCloneGuard(home, origin);
+      expect(res.exitCode).toBe(0);
+      expect(await Bun.file(join(home, "wtt/marker")).exists()).toBe(true);
+    });
   });
 });
