@@ -1,15 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "@/auth/session-provider";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+  ErrorMessage,
+  KeyValueList,
+  Page,
+  Section,
+  Skeleton,
+  Text,
+} from "@/design-system";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router";
 import { UpdateEmailForm } from "./update-email-form";
 import { UpdatePasswordForm } from "./update-password-form";
 import { AuthorizedApplications } from "./authorized-applications";
@@ -50,7 +49,6 @@ async function fetchUserProfile(): Promise<UserProfile> {
 
 export function UserManagementPage() {
   const { session, refetch: refetchSession } = useSession();
-  const navigate = useNavigate();
   const [currentEmail, setCurrentEmail] = useState("");
 
   const {
@@ -79,52 +77,33 @@ export function UserManagementPage() {
     }
   }, [error, refetchSession]);
 
+  const frame = (children: React.ReactNode) => (
+    <Page
+      title="User Management"
+      status={
+        <Text tone="muted">Manage your account settings and credentials</Text>
+      }
+      narrow
+    >
+      {children}
+    </Page>
+  );
+
   if (isLoading) {
-    return (
-      <div className="p-6 space-y-6 max-w-6xl">
-        <div className="mb-4">
-          <h1 className="text-3xl font-bold mb-2">User Management</h1>
-          <p className="text-muted-foreground">
-            Manage your account settings and credentials
-          </p>
-        </div>
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-6 w-32" />
-            <Skeleton className="h-4 w-48 mt-2" />
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-          </CardContent>
-        </Card>
-      </div>
+    return frame(
+      <Section title="Profile Information">
+        <Skeleton height={40} />
+        <Skeleton height={40} />
+      </Section>,
     );
   }
 
   if (error) {
-    return (
-      <div className="p-6 space-y-6 max-w-6xl">
-        <div className="mb-4">
-          <h1 className="text-3xl font-bold mb-2">User Management</h1>
-          <p className="text-muted-foreground">
-            Manage your account settings and credentials
-          </p>
-        </div>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-red-600">Error</CardTitle>
-            <CardDescription>
-              Failed to load user profile. Please try again.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              {error instanceof Error ? error.message : "Unknown error"}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+    return frame(
+      <ErrorMessage
+        title="Failed to load user profile. Please try again."
+        error={error instanceof Error ? error.message : "Unknown error"}
+      />,
     );
   }
 
@@ -136,89 +115,53 @@ export function UserManagementPage() {
       })
     : "Unknown";
 
-  return (
-    <div className="p-6 space-y-6 max-w-6xl">
-      <div className="mb-4">
-        <h1 className="text-3xl font-bold mb-2">User Management</h1>
-        <p className="text-muted-foreground">
-          Manage your account settings and credentials
-        </p>
-      </div>
-
+  return frame(
+    <>
       {/* T020: Profile Display UI */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Profile Information</CardTitle>
-          <CardDescription>
-            View your account details and registration date
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Name</label>
-            <div className="p-3 bg-muted rounded-md" data-testid="user-name">
-              {profile?.user.name}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Email Address</label>
-            <div className="p-3 bg-muted rounded-md" data-testid="user-email">
-              {profile?.user.email}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Account Created</label>
-            <div
-              className="p-3 bg-muted rounded-md"
-              data-testid="user-created-at"
-            >
-              {formattedDate}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      <Section title="Profile Information">
+        <KeyValueList
+          items={[
+            {
+              label: "Name",
+              value: <span data-testid="user-name">{profile?.user.name}</span>,
+            },
+            {
+              label: "Email Address",
+              value: (
+                <span data-testid="user-email">{profile?.user.email}</span>
+              ),
+            },
+            {
+              label: "Account Created",
+              value: <span data-testid="user-created-at">{formattedDate}</span>,
+            },
+          ]}
+        />
+      </Section>
 
       {/* T032: Email Update Form */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Update Email Address</CardTitle>
-          <CardDescription>Change your account email address</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {profile && (
-            <UpdateEmailForm
-              currentEmail={currentEmail}
-              onEmailUpdated={(newEmail) => {
-                setCurrentEmail(newEmail);
-                // Optionally refetch profile to update display
-              }}
-            />
-          )}
-        </CardContent>
-      </Card>
+      <Section title="Update Email Address">
+        {profile && (
+          <UpdateEmailForm
+            currentEmail={currentEmail}
+            onEmailUpdated={(newEmail) => setCurrentEmail(newEmail)}
+          />
+        )}
+      </Section>
 
       {/* T045: Password Reset Form */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Change Password</CardTitle>
-          <CardDescription>Update your account password</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {profile && (
-            <UpdatePasswordForm
-              onPasswordUpdated={() => {
-                // Password updated successfully
-                // Session remains valid (no forced logout per requirements)
-              }}
-            />
-          )}
-        </CardContent>
-      </Card>
+      <Section title="Change Password">
+        {profile && (
+          <UpdatePasswordForm
+            onPasswordUpdated={() => {
+              // Session remains valid (no forced logout per requirements)
+            }}
+          />
+        )}
+      </Section>
 
       {/* OAuth authorized applications (MCP clients) */}
       <AuthorizedApplications />
-    </div>
+    </>,
   );
 }

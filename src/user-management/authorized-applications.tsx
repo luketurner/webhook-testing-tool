@@ -1,26 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useState } from "react";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+  Button,
+  ConfirmDialog,
+  ErrorMessage,
+  Row,
+  Section,
+  Skeleton,
+  Stack,
+  Text,
+  toast,
+} from "@/design-system";
 
 interface AuthorizedApplication {
   id: string;
@@ -79,82 +69,84 @@ export function AuthorizedApplications() {
   });
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Authorized Applications</CardTitle>
-        <CardDescription>
-          Applications you have granted access to via OAuth, such as MCP
-          clients. Revoking access invalidates the application's tokens.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {isLoading && <Skeleton className="h-10 w-full" />}
-        {error && (
-          <p className="text-sm text-red-600">
-            {error instanceof Error ? error.message : "Failed to load"}
-          </p>
-        )}
-        {consents && consents.length === 0 && (
-          <p
-            className="text-sm text-muted-foreground"
-            data-testid="no-authorized-applications"
-          >
-            No applications have been authorized.
-          </p>
-        )}
-        {consents?.map((consent) => (
-          <div
-            key={consent.id}
-            className="flex items-center justify-between gap-4 p-3 bg-muted rounded-md"
-            data-testid="authorized-application"
-          >
-            <div className="min-w-0 space-y-1">
-              <p className="text-sm font-medium truncate">
-                {consent.client?.client_name || consent.clientId}
-              </p>
-              <div className="flex flex-wrap gap-1">
-                {consent.scopes.map((scope) => (
-                  <Badge key={scope} variant="secondary">
-                    {scope}
-                  </Badge>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Authorized {new Date(consent.createdAt).toLocaleDateString()}
-              </p>
-            </div>
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  disabled={revokeMutation.isPending}
-                >
-                  Revoke
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Revoke access?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    {consent.client?.client_name || consent.clientId} will no
-                    longer be able to access your account. It can request access
-                    again later.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={() => revokeMutation.mutate(consent.id)}
-                  >
-                    Revoke access
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          </div>
-        ))}
-      </CardContent>
-    </Card>
+    <Section title="Authorized Applications">
+      <Text tone="muted">
+        Applications you have granted access to via OAuth, such as MCP clients.
+        Revoking access invalidates the application's tokens.
+      </Text>
+      {isLoading && <Skeleton height={40} />}
+      {error && (
+        <ErrorMessage
+          error={error instanceof Error ? error.message : "Failed to load"}
+        />
+      )}
+      {consents && consents.length === 0 && (
+        <span data-testid="no-authorized-applications">
+          <Text tone="muted">No applications have been authorized.</Text>
+        </span>
+      )}
+      {consents && consents.length > 0 && (
+        <Stack gap={0}>
+          {consents.map((consent) => (
+            <AuthorizedApplicationRow
+              key={consent.id}
+              consent={consent}
+              pending={revokeMutation.isPending}
+              onRevoke={() => revokeMutation.mutate(consent.id)}
+            />
+          ))}
+        </Stack>
+      )}
+    </Section>
+  );
+}
+
+function AuthorizedApplicationRow({
+  consent,
+  pending,
+  onRevoke,
+}: {
+  consent: AuthorizedApplication;
+  pending: boolean;
+  onRevoke: () => void;
+}) {
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const name = consent.client?.client_name || consent.clientId;
+  return (
+    <div data-testid="authorized-application">
+      <Row justify="between" gap={4}>
+        <Stack gap={1} grow>
+          <Text weight="semibold" truncate>
+            {name}
+          </Text>
+          <Text size="xs" mono>
+            {consent.scopes.join(" ")}
+          </Text>
+          <Text size="xs" tone="muted">
+            Authorized {new Date(consent.createdAt).toLocaleDateString()}
+          </Text>
+        </Stack>
+        <Button
+          variant="danger"
+          size="sm"
+          disabled={pending}
+          onPress={() => setConfirmOpen(true)}
+        >
+          Revoke
+        </Button>
+      </Row>
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title="Revoke access?"
+        body={`${name} will no longer be able to access your account. It can request access again later.`}
+        confirmLabel="Revoke access"
+        danger
+        onConfirm={() => {
+          onRevoke();
+          setConfirmOpen(false);
+        }}
+      />
+    </div>
   );
 }

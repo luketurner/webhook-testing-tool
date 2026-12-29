@@ -1,62 +1,69 @@
 import { Download } from "lucide-react";
-import { EmptyState } from "@/components/empty-state";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  Button,
+  DataTable,
+  EmptyState,
+  Row,
+  StateTag,
+  Text,
+} from "@/design-system";
 import { formatByteSize } from "@/util/byte-size";
 import type { EmailDetail } from "./schema";
 
 export function AttachmentsTable({ email }: { email: EmailDetail }) {
   if (email.attachments.length === 0) {
-    return <EmptyState message="This email has no attachments." />;
+    return <EmptyState title="This email has no attachments." />;
   }
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Name</TableHead>
-          <TableHead>Type</TableHead>
-          <TableHead>Size</TableHead>
-          <TableHead />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {email.attachments.map((attachment) => (
-          <TableRow key={attachment.index}>
-            <TableCell className="whitespace-normal wrap-anywhere">
-              {attachment.filename ?? <em>unnamed</em>}
-              {attachment.inline && (
-                <Badge variant="secondary" className="ml-2">
-                  Inline
-                </Badge>
+    <DataTable
+      label="Attachments"
+      rows={email.attachments}
+      getKey={(a) => String(a.index)}
+      columns={[
+        {
+          id: "name",
+          label: "Name",
+          render: (a) => (
+            <Row gap={2} wrap>
+              {a.filename ?? (
+                <Text as="span" tone="muted">
+                  <em>unnamed</em>
+                </Text>
               )}
-            </TableCell>
-            <TableCell className="font-mono text-xs">
-              {attachment.content_type}
-            </TableCell>
-            <TableCell>{formatByteSize(attachment.size)}</TableCell>
-            <TableCell className="text-right">
-              <Button variant="outline" size="sm" asChild>
-                <a
-                  href={`/api/emails/${email.id}/attachments/${attachment.index}`}
-                  download
-                >
-                  <Download className="h-4 w-4" />
-                  Download
-                </a>
-              </Button>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+              {a.inline && <StateTag state="inline" />}
+            </Row>
+          ),
+        },
+        {
+          id: "type",
+          label: "Type",
+          mono: true,
+          render: (a) => a.content_type,
+        },
+        {
+          id: "size",
+          label: "Size",
+          shrink: true,
+          render: (a) => formatByteSize(a.size),
+        },
+        {
+          id: "download",
+          label: "Download",
+          shrink: true,
+          align: "end",
+          render: (a) => (
+            <Button
+              size="sm"
+              icon={Download}
+              href={`/api/emails/${email.id}/attachments/${a.index}`}
+              download
+            >
+              Download
+            </Button>
+          ),
+        },
+      ]}
+    />
   );
 }

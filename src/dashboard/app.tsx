@@ -9,7 +9,6 @@ if (RELEASE) {
 }
 
 import { Routes, Route, HashRouter } from "react-router";
-import { Toaster } from "../components/ui/sonner";
 import { CreateHandlerPage } from "./pages/create-handler-page";
 import { CreateRequestPage } from "./pages/create-request-page";
 import { EditHandlerPage } from "./pages/edit-handler-page";
@@ -20,8 +19,8 @@ import { TcpConnectionPage } from "./pages/tcp-connection-page";
 import { EmailPage } from "./pages/email-page";
 import { TcpHandlerPage } from "./pages/tcp-handler-page";
 import { UserManagementPage } from "@/user-management/page";
-import { SidebarProvider } from "@/components/ui/sidebar";
-import { Layout } from "@/components/layout";
+import { DesignSystemProvider } from "@/design-system";
+import { DashboardShell } from "@/components/shell/dashboard-shell";
 import { SSEProvider } from "@/components/sse-provider";
 import { SessionProvider } from "@/auth/session-provider";
 import { LoginForm } from "@/auth/login-form";
@@ -33,45 +32,30 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <HashRouter>
-        <Routes>
-          {/* Public routes */}
-          <Route
-            path="/shared/:sharedId"
-            element={
-              <>
-                <SharedRequestPage />
-                <Toaster position="top-center" />
-              </>
-            }
-          />
+        <DesignSystemProvider>
+          <Routes>
+            {/* Public routes */}
+            <Route path="/shared/:sharedId" element={<SharedRequestPage />} />
 
-          {/* OAuth consent page: requires a session (the LoginForm fallback
+            {/* OAuth consent page: requires a session (the LoginForm fallback
               doubles as the OAuth login step) but renders without the
               dashboard layout chrome */}
-          <Route
-            path="/oauth/consent"
-            element={
-              <SessionProvider fallback={<LoginForm />}>
-                <OAuthConsentPage />
-                <Toaster position="top-center" />
-              </SessionProvider>
-            }
-          />
+            <Route
+              path="/oauth/consent"
+              element={
+                <SessionProvider fallback={<LoginForm />}>
+                  <OAuthConsentPage />
+                </SessionProvider>
+              }
+            />
 
-          {/* Authenticated routes */}
-          <Route
-            path="/*"
-            element={
-              <SessionProvider fallback={<LoginForm />}>
-                <SSEProvider>
-                  <SidebarProvider
-                    style={
-                      {
-                        "--sidebar-width": "425px",
-                      } as React.CSSProperties
-                    }
-                  >
-                    <Layout>
+            {/* Authenticated routes */}
+            <Route
+              path="/*"
+              element={
+                <SessionProvider fallback={<LoginForm />}>
+                  <SSEProvider>
+                    <DashboardShell>
                       <Routes>
                         <Route index element={<HomePage />} />
                         <Route
@@ -101,14 +85,13 @@ export function App() {
                           element={<UserManagementPage />}
                         />
                       </Routes>
-                    </Layout>
-                    <Toaster position="top-center" />
-                  </SidebarProvider>
-                </SSEProvider>
-              </SessionProvider>
-            }
-          />
-        </Routes>
+                    </DashboardShell>
+                  </SSEProvider>
+                </SessionProvider>
+              }
+            />
+          </Routes>
+        </DesignSystemProvider>
       </HashRouter>
     </QueryClientProvider>
   );

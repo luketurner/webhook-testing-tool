@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingState } from "@/design-system";
 import type { Session, SessionContextValue } from "@/types/auth";
 
 const SessionContext = createContext<SessionContextValue | undefined>(
@@ -48,7 +48,7 @@ export function SessionProvider({ children, fallback }: SessionProviderProps) {
 
   return (
     <SessionContext.Provider value={contextValue}>
-      {isLoading ? <Skeleton /> : !session ? fallback : children}
+      {isLoading ? <LoadingState /> : !session ? fallback : children}
     </SessionContext.Provider>
   );
 }

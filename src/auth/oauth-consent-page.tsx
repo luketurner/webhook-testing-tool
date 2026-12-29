@@ -1,15 +1,14 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  Button,
+  DataTable,
+  ErrorMessage,
+  PublicPage,
+  Row,
+  Stack,
+  Text,
+} from "@/design-system";
 
 interface PublicClient {
   client_id: string;
@@ -102,84 +101,78 @@ export function OAuthConsentPage() {
 
   if (!clientId) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <Card className="w-full max-w-md">
-          <CardHeader>
-            <CardTitle>Invalid authorization request</CardTitle>
-            <CardDescription>
-              This page handles application authorization requests, but the
-              request parameters are missing. Start the authorization flow from
-              the application you want to connect.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      </div>
+      <PublicPage
+        title="Invalid authorization request"
+        description="This page handles application authorization requests, but the request parameters are missing. Start the authorization flow from the application you want to connect."
+      />
     );
   }
 
   const clientName = client?.client_name || clientId;
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <Card className="w-full max-w-md" data-testid="oauth-consent-card">
-        <CardHeader>
-          <CardTitle>Authorize application</CardTitle>
-          <CardDescription>
-            <span className="font-medium">{clientName}</span> is requesting
-            access to your Webhook Testing Tool account.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {client?.client_uri && (
-            <p className="text-sm text-muted-foreground break-all">
-              {client.client_uri}
-            </p>
-          )}
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Requested permissions</p>
-            {scopes.length > 0 ? (
-              <ul className="space-y-1">
-                {scopes.map((scope) => (
-                  <li key={scope} className="flex items-center gap-2 text-sm">
-                    <Badge variant="secondary">{scope}</Badge>
-                    <span className="text-muted-foreground">
-                      {SCOPE_DESCRIPTIONS[scope] ?? ""}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Full access to the connected account
-              </p>
-            )}
-          </div>
-          <p className="text-sm text-muted-foreground">
-            This grants the application access to the MCP server, including
-            captured requests, TCP connections, emails, and webhook handlers.
-          </p>
-          {error && <div className="text-sm text-red-600">{error}</div>}
-        </CardContent>
-        <CardFooter className="flex gap-2">
+    <PublicPage
+      title="Authorize application"
+      data-testid="oauth-consent-card"
+      description={
+        <>
+          <strong>{clientName}</strong> is requesting access to your Webhook
+          Testing Tool account.
+        </>
+      }
+    >
+      <Stack gap={6}>
+        {client?.client_uri && (
+          <Text tone="muted" breakAll>
+            {client.client_uri}
+          </Text>
+        )}
+        {scopes.length > 0 ? (
+          <DataTable
+            label="Requested permissions"
+            rows={scopes}
+            getKey={(scope) => scope}
+            columns={[
+              {
+                id: "scope",
+                label: "Permission",
+                mono: true,
+                shrink: true,
+                render: (scope) => scope,
+              },
+              {
+                id: "description",
+                label: "Allows the application to",
+                render: (scope) => SCOPE_DESCRIPTIONS[scope] ?? "",
+              },
+            ]}
+          />
+        ) : (
+          <Text tone="muted">Full access to the connected account</Text>
+        )}
+        <Text tone="muted">
+          This grants the application access to the MCP server, including
+          captured requests, TCP connections, emails, and webhook handlers.
+        </Text>
+        {error && <ErrorMessage error={error} />}
+        <Row gap={2}>
           <Button
-            className="flex-1"
-            disabled={isSubmitting}
-            onClick={() => submitConsent(true)}
+            variant="primary"
+            loading={isSubmitting}
+            onPress={() => submitConsent(true)}
             data-testid="oauth-consent-accept"
           >
             {isSubmitting ? "Authorizing..." : "Authorize"}
           </Button>
           <Button
-            className="flex-1"
-            variant="outline"
             disabled={isSubmitting}
-            onClick={() => submitConsent(false)}
+            onPress={() => submitConsent(false)}
             data-testid="oauth-consent-deny"
           >
             Deny
           </Button>
-        </CardFooter>
-      </Card>
-    </div>
+        </Row>
+      </Stack>
+    </PublicPage>
   );
 }

@@ -4,15 +4,19 @@ import {
   ArchiveRestore,
   ArrowLeft,
   Download,
-  Mail,
   Trash2,
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router";
-import { toast } from "sonner";
-import { EmptyState } from "@/components/empty-state";
-import { LoadingSkeleton } from "@/components/loading-skeleton";
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Button,
+  CodeBlock,
+  EmptyState,
+  ErrorMessage,
+  Page,
+  Skeleton,
+  Tabs,
+  toast,
+} from "@/design-system";
 import { useResource } from "@/dashboard/hooks";
 import { AttachmentsTable } from "@/emails/attachments-table";
 import { EmailHeadersTable } from "@/emails/email-headers-table";
@@ -55,19 +59,18 @@ export const EmailPage = () => {
       toast.error(`Failed to delete the email: ${error.message}`),
   });
 
-  if (isLoading) {
-    return <LoadingSkeleton />;
-  }
+  if (isLoading) return <Skeleton height={400} />;
 
   if (error || !email) {
     return (
-      <div className="p-6 space-y-4">
-        <Button variant="ghost" size="sm" onClick={() => navigate("/")}>
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to Home
-        </Button>
-        <div className="text-center text-muted-foreground">Email not found</div>
-      </div>
+      <Page
+        title="Email not found"
+        before={
+          <Button variant="subtle" size="sm" icon={ArrowLeft} to="/">
+            Back to Home
+          </Button>
+        }
+      />
     );
   }
 
@@ -78,98 +81,84 @@ export const EmailPage = () => {
   };
 
   return (
-    <div className="min-w-0 p-6 space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <Mail className="h-5 w-5 shrink-0 text-muted-foreground" />
-          <h1 className="text-2xl font-bold wrap-anywhere">
-            {email.subject ?? "(no subject)"}
-          </h1>
-        </div>
-        <div className="flex shrink-0 gap-2">
-          <Button variant="outline" size="sm" asChild>
-            <a href={`/api/emails/${email.id}/raw`} download>
-              <Download className="mr-2 h-4 w-4" />
-              Download .eml
-            </a>
+    <Page
+      title={email.subject ?? "(no subject)"}
+      actions={
+        <>
+          <Button
+            size="sm"
+            icon={Download}
+            href={`/api/emails/${email.id}/raw`}
+            download
+          >
+            Download .eml
           </Button>
           <Button
-            variant="outline"
             size="sm"
+            icon={email.archived_timestamp ? ArchiveRestore : Archive}
             disabled={archiveMutation.isPending}
-            onClick={() =>
+            onPress={() =>
               archiveMutation.mutate(
                 email.archived_timestamp ? null : Date.now(),
               )
             }
           >
-            {email.archived_timestamp ? (
-              <>
-                <ArchiveRestore className="mr-2 h-4 w-4" />
-                Unarchive
-              </>
-            ) : (
-              <>
-                <Archive className="mr-2 h-4 w-4" />
-                Archive
-              </>
-            )}
+            {email.archived_timestamp ? "Unarchive" : "Archive"}
           </Button>
           <Button
-            variant="destructive"
             size="sm"
+            variant="danger"
+            icon={Trash2}
             disabled={deleteMutation.isPending}
-            onClick={handleDelete}
+            onPress={handleDelete}
           >
-            <Trash2 className="mr-2 h-4 w-4" />
             Delete
           </Button>
-        </div>
-      </div>
-
+        </>
+      }
+    >
       <EmailInfo email={email} />
 
       {email.parse_error && (
-        <p className="rounded-lg bg-muted p-3 text-sm text-red-600">
-          This message could not be parsed ({email.parse_error}). Its source is
-          still available on the Raw tab.
-        </p>
+        <ErrorMessage
+          error={`This message could not be parsed (${email.parse_error}). Its source is still available on the Raw tab.`}
+        />
       )}
 
       {/* Keyed so nothing, in particular the choice to load remote content,
           carries over from one email to the next. */}
-      <Tabs key={email.id} defaultValue="rendered">
-        <TabsList>
-          <TabsTrigger value="rendered">Rendered</TabsTrigger>
-          <TabsTrigger value="text">Text</TabsTrigger>
-          <TabsTrigger value="headers">Headers</TabsTrigger>
-          <TabsTrigger value="attachments">
-            Attachments ({email.attachments.length})
-          </TabsTrigger>
-          <TabsTrigger value="raw">Raw</TabsTrigger>
-        </TabsList>
-        <TabsContent value="rendered">
-          <RenderedEmail email={email} />
-        </TabsContent>
-        <TabsContent value="text">
-          {email.text ? (
-            <pre className="rounded bg-muted p-2 text-sm whitespace-pre-wrap wrap-anywhere">
-              {email.text}
-            </pre>
-          ) : (
-            <EmptyState message="This email has no plain-text body." />
-          )}
-        </TabsContent>
-        <TabsContent value="headers">
-          <EmailHeadersTable headers={email.headers} />
-        </TabsContent>
-        <TabsContent value="attachments">
-          <AttachmentsTable email={email} />
-        </TabsContent>
-        <TabsContent value="raw" className="min-w-0">
-          <RawEmail id={email.id} />
-        </TabsContent>
-      </Tabs>
-    </div>
+      <Tabs
+        key={email.id}
+        label="Email views"
+        defaultValue="rendered"
+        items={[
+          {
+            value: "rendered",
+            label: "Rendered",
+            content: <RenderedEmail email={email} />,
+          },
+          {
+            value: "text",
+            label: "Text",
+            content: email.text ? (
+              <CodeBlock value={email.text} wrap />
+            ) : (
+              <EmptyState title="This email has no plain-text body." />
+            ),
+          },
+          {
+            value: "headers",
+            label: "Headers",
+            content: <EmailHeadersTable headers={email.headers} />,
+          },
+          {
+            value: "attachments",
+            label: `Attachments (${email.attachments.length})`,
+            content: <AttachmentsTable email={email} />,
+          },
+          { value: "raw", label: "Raw", content: <RawEmail id={email.id} /> },
+        ]}
+      />
+    </Page>
   );
 };
