@@ -22,13 +22,13 @@ The webhook server uses Express because it allows you to write code after the re
 
 ### Frontend conventions
 
-- Use components from shadcn/ui framework whenever possible. (https://ui.shadcn.com/docs/components)
-- New components can be installed with `bunx`, e.g. to install the `button` component, you'd run `bunx --bun shadcn@latest add button`.
-- If there is no existing shadcn/ui component, create reusable components in `src/components` wherever possible.
-- Use Tailwind classes for all styles.
-- Do not edit files in `src/components/ui`, those are managed by the shadcn code generator.
-- Do not edit `src/util/ui.ts`, that is required by the shadcn code generator.
-- **Use the Link or NavLink components from react-router for client-side navigation.**
+- The dashboard uses Blueprint 6 (`@blueprintjs/core`, `@blueprintjs/icons`, `@blueprintjs/select`) in its dark theme. Docs: https://blueprintjs.com/docs/
+- All framework usage lives in the design system, `src/design-system/`. Pages and feature components import UI only from `@/design-system` and never from `@blueprintjs/*` directly; `src/design-system/framework-imports.spec.ts` fails `bun test` if they do.
+- If a page needs something the design system lacks, add a small, reusable component to `src/design-system/` (one component per file, exported from `index.ts`) rather than writing a large bespoke component in the page.
+- Use Blueprint's `PopoverNext` (not `Popover`) for anything anchored to a trigger: the legacy `Popover` mispositions under React 19.
+- Tailwind is kept for layout utilities. Colours, spacing and type come from the tokens in `src/design-system/theme.css` and `tokens.ts`. Tailwind utilities are layered, so overriding a Blueprint style needs the `!` modifier.
+- `useHotkeys` re-registers when its hotkey array changes: memoize it with stable dependencies, or the page loops.
+- **Use the Link or NavLink components from react-router for client-side navigation** (or the design system's `to` props, which use them).
 
 ### Client-Server Architecture
 

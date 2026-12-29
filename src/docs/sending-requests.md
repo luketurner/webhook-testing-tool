@@ -6,7 +6,7 @@ You do not need `curl` in another terminal to exercise a handler. `wtt` can send
 
 The **Test Request** page builds a request from a method, a path, headers, query parameters, and a body. Submitting it sends the request to the local webhook server, which records it and runs the matching [handlers](./handlers.md).
 
-The body editor is disabled for `GET`, `HEAD`, and `OPTIONS`. A toast reports the status the webhook server replied with; the request itself appears in the sidebar.
+The body editor is disabled for `GET`, `HEAD`, and `OPTIONS`. A toast reports the status the webhook server replied with; the request itself appears in the request list.
 
 ## Resending a captured request
 

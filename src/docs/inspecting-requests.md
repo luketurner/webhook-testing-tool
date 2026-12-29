@@ -4,7 +4,7 @@
 
 ## Finding requests
 
-The sidebar lists captured requests newest-first and loads them in pages as you
+The request list shows captured requests newest-first and loads them in pages as you
 scroll, so a database with thousands of events stays responsive. The search box
 filters across the method, URL, status, and response code of every stored
 request — not just the ones currently loaded — and new requests appear at the
@@ -72,4 +72,4 @@ Anyone holding that link can view the request and its response without logging i
 
 ## Archiving
 
-Archiving hides a request without deleting it. Archived requests stay out of the sidebar until you ask for them, and remain readable through the API and through the [MCP server](./mcp.md), whose `list-http-requests` tool takes an `include_archived` flag.
+Archiving hides a request without deleting it. Archived requests stay out of the request list until you ask for them, and remain readable through the API and through the [MCP server](./mcp.md), whose `list-http-requests` tool takes an `include_archived` flag.
