@@ -1,19 +1,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { passwordResetSchema, type PasswordResetInput } from "./schemas";
-import { Button } from "@/components/ui/button";
-import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
-import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Button, Form, TextField, toast } from "@/design-system";
 import { useState } from "react";
 
 // T043: Password Reset Form Component
@@ -76,84 +64,43 @@ export function UpdatePasswordForm({
   }
 
   return (
-    <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-        <FormField
-          control={form.control}
-          name="currentPassword"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Current Password</FormLabel>
-              <FormControl>
-                <Input
-                  type="password"
-                  placeholder="Enter current password"
-                  {...field}
-                  disabled={isSubmitting}
-                  data-testid="current-password-input"
-                />
-              </FormControl>
-              <FormDescription>
-                Enter your current password for verification
-              </FormDescription>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
-        <FormField
-          control={form.control}
-          name="newPassword"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>New Password</FormLabel>
-              <FormControl>
-                <Input
-                  type="password"
-                  placeholder="Enter new password"
-                  {...field}
-                  disabled={isSubmitting}
-                  data-testid="new-password-input"
-                />
-              </FormControl>
-              <FormDescription>
-                Must be at least 8 characters. Supports unicode and emoji.
-              </FormDescription>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
-        <FormField
-          control={form.control}
-          name="confirmPassword"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Confirm New Password</FormLabel>
-              <FormControl>
-                <Input
-                  type="password"
-                  placeholder="Confirm new password"
-                  {...field}
-                  disabled={isSubmitting}
-                  data-testid="confirm-password-input"
-                />
-              </FormControl>
-              <FormDescription>Re-enter your new password</FormDescription>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
+    <Form form={form} onSubmit={onSubmit}>
+      <TextField
+        name="currentPassword"
+        label="Current password"
+        type="password"
+        autoComplete="current-password"
+        disabled={isSubmitting}
+        data-testid="current-password-input"
+      />
+      <TextField
+        name="newPassword"
+        label="New password"
+        type="password"
+        autoComplete="new-password"
+        description="At least 8 characters."
+        disabled={isSubmitting}
+        data-testid="new-password-input"
+      />
+      <TextField
+        name="confirmPassword"
+        label="Confirm new password"
+        type="password"
+        autoComplete="new-password"
+        disabled={isSubmitting}
+        data-testid="confirm-password-input"
+      />
+      <div>
         <Button
           type="submit"
-          disabled={isSubmitting || !form.formState.isDirty}
+          variant="primary"
+          loading={isSubmitting}
+          disabled={!form.formState.isDirty}
           data-testid="password-submit-button"
         >
-          {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          {isSubmitting ? "Updating..." : "Update Password"}
+          Update password
         </Button>
-      </form>
+      </div>
     </Form>
   );
 }

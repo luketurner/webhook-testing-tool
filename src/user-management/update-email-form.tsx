@@ -1,19 +1,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { emailUpdateSchema, type EmailUpdateInput } from "./schemas";
-import { Button } from "@/components/ui/button";
-import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
-import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Button, Form, TextField, toast } from "@/design-system";
 import { useState } from "react";
 
 // T030: Email Update Form Component
@@ -80,41 +68,27 @@ export function UpdateEmailForm({
   }
 
   return (
-    <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-        <FormField
-          control={form.control}
-          name="email"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>New Email Address</FormLabel>
-              <FormControl>
-                <Input
-                  type="email"
-                  placeholder="your.email@example.com"
-                  {...field}
-                  disabled={isSubmitting}
-                  data-testid="email-input"
-                />
-              </FormControl>
-              <FormDescription>
-                Enter your new email address. You'll use this to log in.
-              </FormDescription>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
+    <Form form={form} onSubmit={onSubmit}>
+      <TextField
+        name="email"
+        label="New email address"
+        type="email"
+        placeholder="your.email@example.com"
+        description="You'll use this to sign in."
+        disabled={isSubmitting}
+        data-testid="email-input"
+      />
+      <div>
         <Button
           type="submit"
-          disabled={isSubmitting || !form.formState.isDirty}
+          variant="primary"
+          loading={isSubmitting}
+          disabled={!form.formState.isDirty}
           data-testid="email-submit-button"
         >
-          {/* FR-019: Show loading indicator */}
-          {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          {isSubmitting ? "Updating..." : "Update Email"}
+          Update email
         </Button>
-      </form>
+      </div>
     </Form>
   );
 }
