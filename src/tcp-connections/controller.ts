@@ -70,6 +70,10 @@ export const tcpConnectionController = {
       return Response.json(connection);
     },
     PATCH: async (req) => {
+      if (!getTcpConnection(req.params.id)) {
+        return new Response(null, { status: 404 });
+      }
+
       const body = archiveBodySchema.parse(await req.json());
 
       if (body.archived_timestamp === null) {

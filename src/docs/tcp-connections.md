@@ -53,7 +53,7 @@ Handler executions do preserve order. Each chunk of received data produces one e
 
 ## In the dashboard
 
-The **TCP Connections** list shows connections as they arrive (a notice appears if live updates disconnect), and filters by client address, port, or status. Connections can be archived to hide them without deleting them; **Show archived** brings them back into view.
+The **TCP Connections** list shows connections as they arrive (a notice appears if live updates disconnect), and filters by client address, port, or status. Connections can be archived to hide them without deleting them, with the **Archive** button on a connection's page (it reads **Unarchive** on an archived connection); **Show archived** brings them back into view.
 
 Opening a connection shows its addresses and timings, its duration, the received and sent data in a viewer that toggles between UTF-8 and base64, and every handler execution that ran.
 

@@ -10,6 +10,7 @@ import {
   archiveRequestEvent,
   unarchiveRequestEvent,
   bulkArchiveRequestEvents,
+  requestEventExists,
 } from "./model";
 import { decodeRequestCursor } from "./cursor";
 import { sendWebhookRequest } from "@/webhook-server/send-request";
@@ -136,6 +137,10 @@ export const requestEventController = {
       return Response.json(request);
     },
     PATCH: async (req) => {
+      if (!requestEventExists(req.params.id)) {
+        return new Response(null, { status: 404 });
+      }
+
       const body = archiveBodySchema.parse(await req.json());
 
       if (body.archived_timestamp === null) {
