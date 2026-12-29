@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Archive,
+  ArchiveRestore,
   Copy,
   IconButton,
   Link2Off,
@@ -61,9 +62,11 @@ export function RequestActionsMenu({ request }: { request: RequestEvent }) {
           },
           { type: "separator" },
           {
-            label: "Archive request",
-            icon: Archive,
-            onSelect: () => actions.archive.mutate(),
+            label: request.archived_timestamp
+              ? "Unarchive request"
+              : "Archive request",
+            icon: request.archived_timestamp ? ArchiveRestore : Archive,
+            onSelect: () => actions.archive.mutate(!request.archived_timestamp),
             disabled: actions.archive.isPending,
           },
           {

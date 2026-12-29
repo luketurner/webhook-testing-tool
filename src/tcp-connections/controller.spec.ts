@@ -1,10 +1,10 @@
-import { test, expect } from "bun:test";
+import { describe, test, expect } from "bun:test";
 import { tcpConnectionController } from "./controller";
-import { createTcpConnection } from "./model";
+import { createTcpConnection, getTcpConnection } from "./model";
 import type { TcpConnection } from "./schema";
 import { randomUUID } from "@/util/uuid";
 import { parseBase64 } from "@/util/base64";
-import { now } from "@/util/datetime";
+import { now, type Timestamp } from "@/util/datetime";
 
 test("GET /api/tcp-connections returns all connections", async () => {
   const connections: TcpConnection[] = [
@@ -171,4 +171,56 @@ test("DELETE /api/tcp-connections clears all connections", async () => {
     await tcpConnectionController["/api/tcp-connections"].GET(listRequest);
   const listData = await listResponse.json();
   expect(listData.length).toBe(0);
+});
+
+describe("PATCH /api/tcp-connections/:id", () => {
+  const makeConnection = (
+    archived_timestamp: Timestamp | null = null,
+  ): TcpConnection =>
+    createTcpConnection({
+      id: randomUUID(),
+      client_ip: "172.16.0.1",
+      client_port: 4444,
+      server_ip: "0.0.0.0",
+      server_port: 3002,
+      received_data: null,
+      sent_data: null,
+      status: "closed",
+      open_timestamp: now(),
+      closed_timestamp: now(),
+      archived_timestamp,
+    });
+
+  const patch = (id: string, body: unknown) =>
+    tcpConnectionController["/api/tcp-connections/:id"].PATCH(
+      Object.assign(
+        new Request(`http://localhost/api/tcp-connections/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+        { params: { id } },
+      ),
+    );
+
+  test("archives a connection", async () => {
+    const connection = makeConnection();
+    const response = await patch(connection.id, { archived_timestamp: now() });
+    expect(response.status).toBe(200);
+    expect((await response.json()).archived_timestamp).toBeNumber();
+    expect(getTcpConnection(connection.id)?.archived_timestamp).toBeNumber();
+  });
+
+  test("unarchives a connection when archived_timestamp is null", async () => {
+    const connection = makeConnection(now());
+    const response = await patch(connection.id, { archived_timestamp: null });
+    expect(response.status).toBe(200);
+    expect((await response.json()).archived_timestamp).toBeNull();
+    expect(getTcpConnection(connection.id)?.archived_timestamp).toBeNull();
+  });
+
+  test("returns 404 for an unknown id", async () => {
+    const response = await patch(randomUUID(), { archived_timestamp: now() });
+    expect(response.status).toBe(404);
+  });
 });

@@ -72,4 +72,4 @@ Anyone holding that link can view the request and its response without logging i
 
 ## Archiving
 
-Archiving hides a request without deleting it. Archived requests stay out of the list until you ask for them, and remain readable through the API and through the [MCP server](./mcp.md), whose `list-http-requests` tool takes an `include_archived` flag.
+Archiving hides a request without deleting it. To archive a request, open it and choose **Archive request** from its actions menu; on an archived request the same item reads **Unarchive request**. **Archive All** in the list's actions menu archives every request at once. Archived requests stay out of the list until you ask for them, and remain readable through the API and through the [MCP server](./mcp.md), whose `list-http-requests` tool takes an `include_archived` flag.

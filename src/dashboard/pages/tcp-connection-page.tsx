@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  Archive,
+  ArchiveRestore,
   Button,
   ConfirmDialog,
   EmptyState,
@@ -13,6 +16,7 @@ import {
   Timestamp,
   Trash2,
   Mono,
+  toast,
 } from "@/design-system";
 import { PayloadDisplay } from "@/components/payload/payload-display";
 import { useResource, useTcpHandlerExecutions } from "@/dashboard/hooks";
@@ -27,6 +31,7 @@ const bytes = (data: string | null | undefined) =>
 export const TcpConnectionPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const {
     data: connection,
@@ -36,6 +41,29 @@ export const TcpConnectionPage = () => {
   const { data: executions } = useTcpHandlerExecutions<TcpHandlerExecution>(
     id || "",
   );
+
+  // Archiving uses PATCH /api/tcp-connections/:id; a null timestamp unarchives.
+  const archiveMutation = useMutation({
+    mutationFn: async (archive: boolean) => {
+      const response = await fetch(`/api/tcp-connections/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          archived_timestamp: archive ? Date.now() : null,
+        }),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return archive;
+    },
+    onSuccess: (archived) => {
+      queryClient.invalidateQueries({ queryKey: ["tcp-connections"] });
+      toast.success(archived ? "Connection archived" : "Connection unarchived");
+    },
+    onError: (e, archive) =>
+      toast.error(
+        `Failed to ${archive ? "archive" : "unarchive"} connection: ${e.message}`,
+      ),
+  });
 
   if (isLoading) return <PageSkeleton />;
   if (error || !connection) {
@@ -65,16 +93,32 @@ export const TcpConnectionPage = () => {
         </Mono>
       }
       titleAside={
-        connection.status !== "closed" && <StateTag state={connection.status} />
+        <>
+          {connection.status !== "closed" && (
+            <StateTag state={connection.status} />
+          )}
+          {connection.archived_timestamp && <StateTag state="archived" />}
+        </>
       }
       actions={
-        <Button
-          variant="danger"
-          icon={Trash2}
-          onClick={() => setConfirmDelete(true)}
-        >
-          Delete
-        </Button>
+        <>
+          <Button
+            icon={connection.archived_timestamp ? ArchiveRestore : Archive}
+            disabled={archiveMutation.isPending}
+            onClick={() =>
+              archiveMutation.mutate(!connection.archived_timestamp)
+            }
+          >
+            {connection.archived_timestamp ? "Unarchive" : "Archive"}
+          </Button>
+          <Button
+            variant="danger"
+            icon={Trash2}
+            onClick={() => setConfirmDelete(true)}
+          >
+            Delete
+          </Button>
+        </>
       }
       meta={
         <KeyValueList

@@ -40,19 +40,28 @@ export function useRequestActions(id: string | undefined) {
     onError: () => toast.error("Failed to update sharing"),
   });
 
+  // Archiving uses PATCH /api/requests/:id; a null timestamp unarchives.
   const archive = useMutation({
-    mutationFn: async () => {
-      const response = await fetch(`/api/requests/${id}/archive`, {
-        method: "POST",
+    mutationFn: async (archive: boolean) => {
+      const response = await fetch(`/api/requests/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          archived_timestamp: archive ? Date.now() : null,
+        }),
       });
-      if (!response.ok) throw new Error("Failed to archive request");
-      return response.json();
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return archive;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["requests", id] });
-      toast.success("Request archived");
+    onSuccess: (archived) => {
+      // Refresh the detail page and every request list.
+      queryClient.invalidateQueries({ queryKey: ["requests"] });
+      toast.success(archived ? "Request archived" : "Request unarchived");
     },
-    onError: () => toast.error("Failed to archive request"),
+    onError: (e, archive) =>
+      toast.error(
+        `Failed to ${archive ? "archive" : "unarchive"} request: ${e.message}`,
+      ),
   });
 
   const remove = useMutation({
