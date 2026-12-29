@@ -58,25 +58,32 @@ exec_sh() {
 # `next_cursor` (sent back as ?cursor=) or `has_more` with a numeric `page`
 # (?page=). If it says there is more but gives neither, fail rather than
 # report a missing sandbox. `|| exit 1` because $() doesn't inherit set -e.
-find_instance() { # prints the instance JSON for this PR, or nothing
-  local query="" res found next
+# Oldest first, so concurrent runs agree on which duplicate to keep.
+list_instances() { # prints a JSON array of this PR's instances
+  local query="" res found="[]" next
   for _ in $(seq 1 100); do
     res=$(api GET "/instances$query") || exit 1
-    found=$(jq -c --arg pr "$pr" \
-      '[.data[] | select(.metadata.purpose == "pr-sandbox" and .metadata.pr == $pr)] | first // empty' <<<"$res") || exit 1
-    if [ -n "$found" ]; then
-      echo "$found"
-      return 0
-    fi
+    found=$(jq -c --arg pr "$pr" --argjson found "$found" \
+      '$found + [.data[] | select(.metadata.purpose == "pr-sandbox" and .metadata.pr == $pr)]
+       | sort_by(.created_at, .id)' <<<"$res") || exit 1
     next=$(jq -r 'if (.next_cursor // "") != "" then "?cursor=\(.next_cursor | tostring | @uri)"
       elif .has_more == true and (.page | type) == "number" then "?page=\(.page + 1)"
       elif .has_more == true then "unknown"
       else "" end' <<<"$res") || exit 1
-    [ -n "$next" ] || return 0
+    if [ -z "$next" ]; then
+      echo "$found"
+      return 0
+    fi
     [ "$next" != unknown ] && [ "$next" != "$query" ] || die "cannot page through GET /instances"
     query=$next
   done
   die "too many pages from GET /instances"
+}
+
+find_instance() { # prints the instance JSON for this PR, or nothing
+  local all
+  all=$(list_instances) || exit 1
+  jq -c 'first // empty' <<<"$all"
 }
 
 wait_running() {
@@ -85,7 +92,8 @@ wait_running() {
     status=$(api GET "/instances/$id" | jq -r .status)
     case "$status" in
       running) return 0 ;;
-      sleeping | stopped) api POST "/instances/$id/start" >/dev/null ;;
+      # A repeat start may be rejected while the instance wakes; keep polling.
+      sleeping | stopped) api POST "/instances/$id/start" >/dev/null || true ;;
       failed | deleted) die "instance $id is $status" ;;
     esac
     sleep 5
@@ -125,37 +133,49 @@ deploy_script() {
 set -euo pipefail
 cd "\$HOME"
 export PATH="\$HOME/.bun/bin:\$PATH"
+# One deploy or restart at a time.
+mkdir -p "\$HOME/.wtt"
+exec 9>"\$HOME/.wtt/deploy.lock"
+flock -w 300 9
 [ -d wtt/.git ] || git clone -q https://github.com/$REPO.git wtt
 cd wtt
 git fetch -q origin "+refs/pull/$pr/head:refs/remotes/origin/pr-$pr"
 git checkout -q -f --detach "origin/pr-$pr"
-if ! command -v bun >/dev/null; then
-  v=\$(awk '\$1 == "bun" {print \$2}' .tool-versions)
-  # "1.5" means the newest 1.5.x, as in .github/actions/setup-bun.
-  case \$v in *.*.*) ;; *)
-    v=\$(git ls-remote --tags https://github.com/oven-sh/bun "bun-v\$v.*" |
-      sed -n 's|.*refs/tags/bun-v\([0-9.]*\)$|\1|p' | sort -V | tail -n 1) ;;
-  esac
+v=\$(awk '\$1 == "bun" {print \$2}' .tool-versions)
+# "1.5" means the newest 1.5.x, as in .github/actions/setup-bun.
+case \$v in *.*.*) ;; *)
+  v=\$(git ls-remote --tags https://github.com/oven-sh/bun "bun-v\$v.*" |
+    sed -n 's|.*refs/tags/bun-v\([0-9.]*\)$|\1|p' | sort -V | tail -n 1) ;;
+esac
+if [ "\$(bun --version 2>/dev/null)" != "\$v" ]; then
   curl -fsSL https://bun.sh/install | bash -s "bun-v\$v" >/dev/null
 fi
 bun install --frozen-lockfile >/dev/null 2>&1 || bun install >/dev/null
 # Branches that still use Tailwind need the compiled CSS the dashboard imports.
 if grep -q '"build:tailwind"' package.json; then bun run build:tailwind >/dev/null 2>&1; fi
-mkdir -p "\$HOME/.wtt" "\$HOME/wtt-data" "\$HOME/.agent37/hooks"
+mkdir -p "\$HOME/wtt-data" "\$HOME/.agent37/hooks"
 if [ ! -f "\$HOME/.wtt/env" ]; then
-  umask 077
-  {
-    echo "export NODE_ENV=production"
-    echo "export BETTER_AUTH_SECRET=\$(openssl rand -hex 32)"
-    echo "export WTT_ADMIN_PASSWORD=\$(openssl rand -base64 18 | tr -d '/+=')"
-    echo "export WTT_DATA_DIR=\$HOME/wtt-data"
-  } > "\$HOME/.wtt/env"
+  secret=\$(openssl rand -hex 32)
+  password=\$(openssl rand -base64 18 | tr -d '/+=')
+  [ -n "\$secret" ] && [ -n "\$password" ] || { echo "could not generate secrets" >&2; exit 1; }
+  (
+    umask 077
+    {
+      echo "export NODE_ENV=production"
+      echo "export BETTER_AUTH_SECRET=\$secret"
+      echo "export WTT_ADMIN_PASSWORD=\$password"
+      echo "export WTT_DATA_DIR=\$HOME/wtt-data"
+    } > "\$HOME/.wtt/env.tmp"
+  )
+  mv "\$HOME/.wtt/env.tmp" "\$HOME/.wtt/env"
 fi
 # Agent37's port URL scheme. Rewritten on every deploy so it is never stale.
 sed -i '/^export WTT_BASE_URL=/d' "\$HOME/.wtt/env"
 echo "export WTT_BASE_URL=https://\$AGENT37_INSTANCE_ID-$DASHBOARD_PORT.agent37.app" >> "\$HOME/.wtt/env"
 cat > "\$HOME/.wtt/start.sh" <<'START'
 #!/usr/bin/env bash
+exec 9>"\$HOME/.wtt/deploy.lock"
+flock -w 300 9 || exit 1
 # Wait for the old server to release its ports; force it after 10 seconds.
 pkill -f 'bun src/server.ts' 2>/dev/null || true
 for i in \$(seq 1 30); do
@@ -166,7 +186,7 @@ done
 . "\$HOME/.wtt/env"
 cd "\$HOME/wtt"
 export PATH="\$HOME/.bun/bin:\$PATH"
-nohup setsid bun src/server.ts >> "\$HOME/wtt.log" 2>&1 < /dev/null &
+nohup setsid bun src/server.ts >> "\$HOME/wtt.log" 2>&1 < /dev/null 9>&- &
 START
 chmod 700 "\$HOME/.wtt/start.sh"
 hook="\$HOME/.agent37/hooks/post-restart.sh"
@@ -194,6 +214,12 @@ case "$cmd" in
         idle_timeout_seconds: 900,
         auto_delete_seconds: 1209600
       }')")
+      # A concurrent run may have created one too: keep the oldest.
+      all=$(list_instances)
+      inst=$(jq -c --argjson mine "$inst" 'first // $mine' <<<"$all")
+      for extra in $(jq -r '.[1:][].id' <<<"$all"); do
+        api DELETE "/instances/$extra" >/dev/null || true # the other run may have
+      done
     fi
     # "created" stays true until one run has completed the whole first deploy,
     # so a failed first `up` still hands out the password on the retry.
@@ -203,10 +229,10 @@ case "$cmd" in
     # The base image's env may not carry the id; pin it for the env file.
     deployed_sha=$(exec_sh "$id" "export AGENT37_INSTANCE_ID=$id; $(deploy_script)" 600 |
       grep -E '^[0-9a-f]{40}$' | tail -n 1)
-    exec_sh "$id" '"$HOME/.wtt/start.sh"' 30 >/dev/null
+    exec_sh "$id" '"$HOME/.wtt/start.sh"' 330 >/dev/null # may wait for the lock
     ok=false
     for _ in $(seq 1 30); do
-      # Subshell: exec_sh exits on failure, and a probe may fail while the app boots.
+      # Subshell: exec_sh exits on failure, even inside `if` or before `||`.
       if (exec_sh "$id" "curl -fsS -o /dev/null http://localhost:$DASHBOARD_PORT/" 15) >/dev/null 2>&1; then
         ok=true
         break
