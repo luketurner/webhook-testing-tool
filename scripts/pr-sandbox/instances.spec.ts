@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { FakeAgent37, type FakeInstance } from "./fake-agent37";
-import { listInstances, patchMetadata } from "./instances";
+import { listInstances, patchMetadata, waitRunning } from "./instances";
 
 describe("listInstances", () => {
   test("keeps only this PR's sandboxes, oldest first", async () => {
@@ -90,6 +90,21 @@ describe("listInstances", () => {
     expect(found.map((i) => i.id)).toEqual(ids);
   });
 
+  test.each([
+    { has_more: false, page: null },
+    { has_more: null, page: null, next_cursor: null },
+  ])("treats null paging fields as absent: %o", async (paging) => {
+    const fake = new FakeAgent37();
+    fake.failures.push({
+      match: /^\/instances$/,
+      status: 200,
+      body: JSON.stringify({ data: [], ...paging }),
+      times: 1,
+    });
+    expect(await listInstances(fake.context(), 7)).toEqual([]);
+    expect(fake.calls()).toEqual(["GET /instances"]);
+  });
+
   test("fails when it can't tell how to page", async () => {
     const fake = new FakeAgent37();
     fake.pageSize = 1;
@@ -99,6 +114,31 @@ describe("listInstances", () => {
     await expect(listInstances(fake.context(), 7)).rejects.toThrow(
       "cannot page through GET /instances",
     );
+  });
+});
+
+describe("waitRunning", () => {
+  const answerOnce = (status: number, body: string, times = 1) => {
+    const fake = new FakeAgent37();
+    const inst = fake.addInstance(7);
+    fake.failures.push({ match: /^\/instances\//, status, body, times });
+    return { fake, inst };
+  };
+
+  test("polls again after a transient error", async () => {
+    // Not retried by the client, so the error reaches waitRunning.
+    const { fake, inst } = answerOnce(500, "oops");
+    await waitRunning(fake.context(), inst.id);
+    expect(fake.calls()).toHaveLength(2);
+  });
+
+  test.each([
+    [200, '{"id": "abc"}', "unexpected shape"],
+    [401, '{"error": "unauthorized"}', "answered 401"],
+  ])("rethrows other errors (%i %s)", async (status, body, message) => {
+    const { fake, inst } = answerOnce(status, body);
+    await expect(waitRunning(fake.context(), inst.id)).rejects.toThrow(message);
+    expect(fake.calls()).toHaveLength(1);
   });
 });
 

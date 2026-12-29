@@ -23,6 +23,42 @@ async function hungRunCommands(script: string) {
   };
 }
 
+/** A context whose first `times` exit-code polls throw. */
+function failingPolls(fake: FakeAgent37, times: number) {
+  const ctx = fake.context();
+  const exec = ctx.client.exec;
+  ctx.client.exec = async (id, req) => {
+    if (req.command.includes(".code") && times-- > 0) {
+      throw new Error("poll boom");
+    }
+    return exec(id, req);
+  };
+  return ctx;
+}
+
+describe("runLong poll errors", () => {
+  test("keeps polling until the run finishes", async () => {
+    const fake = new FakeAgent37();
+    const inst = fake.addInstance(7);
+    const ctx = failingPolls(fake, 2);
+    expect(await runLong(ctx, inst.id, "true", 60)).toBe("");
+  });
+
+  test("kills the run at the deadline if polls keep failing", async () => {
+    const fake = new FakeAgent37();
+    const inst = fake.addInstance(7);
+    const ctx = failingPolls(fake, Infinity);
+    await expect(runLong(ctx, inst.id, "true", 10)).rejects.toThrow(
+      "did not finish in 10 s (last poll failed: poll boom)",
+    );
+    expect(
+      fake.requests.some((r) =>
+        (r.body as { command: string }).command.includes("kill "),
+      ),
+    ).toBe(true);
+  });
+});
+
 describe("runLong timeout", () => {
   test("starts the run in its own group and kills that group", async () => {
     const { start, kill } = await hungRunCommands("sleep 60");

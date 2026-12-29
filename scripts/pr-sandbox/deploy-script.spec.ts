@@ -59,6 +59,23 @@ describe("deployScript", () => {
 });
 
 describe("deploy script on a real shell", () => {
+  test.each([
+    [2, "fetch fetch fetch"],
+    [3, "fetch fetch fetch clone fetch"],
+  ])("with %i failed fetches runs: %s", async (failures, expected) => {
+    // Runs only the fetch block, with git, sleep and the re-clone stubbed.
+    const lines = deployScript("ab12cd34ef", 53).split("\n");
+    const start = lines.findIndex((l) => l.startsWith("if ! git -C"));
+    const block = lines.slice(start, lines.indexOf("fi", start) + 1);
+    const stubs = `n=0
+git() { echo fetch; n=$((n + 1)); [ "$n" -gt ${failures} ]; }
+sleep() { :; }
+fresh_clone() { echo clone; }`;
+    const res =
+      await $`bash -euo pipefail -c ${[stubs, ...block].join("\n")}`.quiet();
+    expect(res.stdout.toString().trim().split("\n").join(" ")).toBe(expected);
+  });
+
   test("re-clones when wtt is a broken repository", async () => {
     // Runs only the clone guard, against a local repository, in a temp HOME.
     const home = await mkdtemp(join(tmpdir(), "pr-sandbox-home-"));

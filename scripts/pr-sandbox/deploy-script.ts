@@ -62,11 +62,14 @@ fresh_clone() {
   mv "${H}/wtt.tmp" "${H}/wtt"
 }
 # Re-clone when wtt isn't a working repository of its own (missing, or broken
-# by an earlier cut-off deploy), or when fetching into it fails.
+# by an earlier cut-off deploy), or when fetching into it fails three times: a
+# network blip must not delete the checkout the server is running from.
 if [ "$(git -C "${H}/wtt" rev-parse --show-toplevel 2>/dev/null)" != "${H}/wtt" ]; then
   fresh_clone
 fi
-if ! git -C "${H}/wtt" fetch -q origin "${ref}"; then
+if ! git -C "${H}/wtt" fetch -q origin "${ref}" &&
+  ! { sleep 3; git -C "${H}/wtt" fetch -q origin "${ref}"; } &&
+  ! { sleep 3; git -C "${H}/wtt" fetch -q origin "${ref}"; }; then
   echo "fetch failed; cloning again" >&2
   fresh_clone
   git -C "${H}/wtt" fetch -q origin "${ref}"

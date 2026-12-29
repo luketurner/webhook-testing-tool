@@ -1,5 +1,6 @@
 /** Finding, waiting for and labelling this PR's sandbox instances. */
 import { z } from "zod";
+import { isTransient } from "./agent37-client";
 import type { SandboxContext } from "./context";
 
 /**
@@ -38,8 +39,8 @@ export type Instance = z.infer<typeof instanceSchema>;
 const listPageSchema = z.object({
   data: z.array(z.unknown()),
   next_cursor: z.union([z.string(), z.number()]).nullish(),
-  has_more: z.boolean().optional(),
-  page: z.number().optional(),
+  has_more: z.boolean().nullish(),
+  page: z.number().nullish(),
 });
 
 const MAX_PAGES = 100;
@@ -97,7 +98,7 @@ export async function listInstances(
       page.next_cursor !== ""
     ) {
       next = `?cursor=${encodeURIComponent(String(page.next_cursor))}`;
-    } else if (page.has_more === true && page.page !== undefined) {
+    } else if (page.has_more === true && typeof page.page === "number") {
       next = `?page=${page.page + 1}`;
     } else if (page.has_more === true) {
       throw new Error("cannot page through GET /instances");
@@ -134,8 +135,9 @@ export async function waitRunning(
     try {
       status = (await ctx.client.api("GET", `/instances/${id}`, instanceSchema))
         .status;
-    } catch {
+    } catch (err) {
       // A transient API error just means poll again.
+      if (!isTransient(err)) throw err;
     }
     if (status === "running") return;
     if (status === "failed" || status === "deleted") {

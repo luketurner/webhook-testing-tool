@@ -35,6 +35,16 @@ export class Agent37Error extends Error {
   }
 }
 
+/**
+ * Whether the same call may well succeed later: a network error (no status), a
+ * 5xx, or a retryable code.
+ */
+export const isTransient = (err: unknown) =>
+  err instanceof Agent37Error &&
+  (err.status === undefined ||
+    err.status >= 500 ||
+    (err.code !== undefined && RETRYABLE_CODES.has(err.code)));
+
 const errorBodySchema = z.object({
   error: z.union([z.string(), z.object({ code: z.string() })]),
 });
@@ -63,6 +73,11 @@ export type ExecResult = z.infer<typeof execResultSchema>;
 
 const backgroundResultSchema = z.object({ pid: z.number().int().positive() });
 
+/**
+ * The exec body takes no `timeout`: a foreground call waits up to 900 s, and a
+ * background command has no time limit, so exec.ts enforces its own.
+ * https://www.agent37.com/docs/agents-api/exec.md
+ */
 export interface ExecRequest {
   command: string;
   /**
@@ -106,6 +121,7 @@ export function createAgent37Client(options: Agent37ClientOptions) {
     for (let attempt = 1; ; attempt++) {
       const last = retry === "unsafe" || attempt >= MAX_ATTEMPTS;
       let res: Response;
+      let text: string;
       try {
         res = await options.fetch(url, {
           method,
@@ -113,6 +129,7 @@ export function createAgent37Client(options: Agent37ClientOptions) {
           body: body === undefined ? undefined : JSON.stringify(body),
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
+        text = await res.text();
       } catch (err) {
         if (last) {
           const reason = err instanceof Error ? err.message : String(err);
@@ -125,7 +142,6 @@ export function createAgent37Client(options: Agent37ClientOptions) {
         await options.sleep(backoffMs(attempt));
         continue;
       }
-      const text = await res.text();
       if (!res.ok) {
         const code = errorCode(text);
         if (!last && code !== undefined && RETRYABLE_CODES.has(code)) {

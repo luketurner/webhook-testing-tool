@@ -85,13 +85,22 @@ export async function runLong(
 
   const deadline = ctx.now() + timeoutSeconds;
   let code: number | undefined;
+  let pollError: string | undefined;
   while (code === undefined) {
     await ctx.sleep(POLL_MS);
-    const res = await ctx.client.exec(id, {
-      command: `cat ${run}.code 2>/dev/null`,
-      name: `pr-sandbox-${ctx.randomId()}`,
-    });
-    if (res.exit_code === 0 && /^\d+$/.test(res.stdout.trim())) {
+    // A failed poll says nothing about the run, which goes on and holds the
+    // deploy lock: keep polling, and leave giving up to the deadline.
+    const res = await ctx.client
+      .exec(id, {
+        command: `cat ${run}.code 2>/dev/null`,
+        name: `pr-sandbox-${ctx.randomId()}`,
+      })
+      .catch((err: unknown) => {
+        pollError = err instanceof Error ? err.message : String(err);
+        return undefined;
+      });
+    if (res) pollError = undefined;
+    if (res?.exit_code === 0 && /^\d+$/.test(res.stdout.trim())) {
       code = Number(res.stdout.trim());
     } else if (ctx.now() > deadline) {
       const output = await readOutput(ctx, id, run).catch(() => "");
@@ -102,7 +111,8 @@ export async function runLong(
         })
         .catch(() => undefined);
       throw new RemoteScriptError(
-        `command on ${id} did not finish in ${timeoutSeconds} s`,
+        `command on ${id} did not finish in ${timeoutSeconds} s` +
+          (pollError === undefined ? "" : ` (last poll failed: ${pollError})`),
         tailLines(output),
       );
     }
