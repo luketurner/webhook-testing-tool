@@ -24,10 +24,10 @@ export HOME=${H}
 exec 9>"${H}/.wtt/deploy.lock"
 flock -w 300 9 || exit 1
 # Wait for the old server to release its ports; force it after 10 seconds.
-pkill -f 'bun src/server.ts' 2>/dev/null || true
+pkill -f '^bun src/server.ts' 2>/dev/null || true
 for i in $(seq 1 30); do
-  pgrep -f 'bun src/server.ts' >/dev/null || break
-  [ "$i" -lt 20 ] || pkill -9 -f 'bun src/server.ts' 2>/dev/null || true
+  pgrep -f '^bun src/server.ts' >/dev/null || break
+  [ "$i" -lt 20 ] || pkill -9 -f '^bun src/server.ts' 2>/dev/null || true
   sleep 0.5
 done
 . "${ENV_PATH}"
