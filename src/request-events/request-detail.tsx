@@ -107,6 +107,7 @@ export function RequestDetail({
               )}
               <Section title="Body">
                 <PayloadDisplay
+                  key={request.id}
                   content={requestBody}
                   title="request body"
                   requestId={request.id}
@@ -122,6 +123,7 @@ export function RequestDetail({
               </Section>
               <Section title="Body">
                 <PayloadDisplay
+                  key={request.id}
                   content={responseBody}
                   title="response body"
                   requestId={request.id}

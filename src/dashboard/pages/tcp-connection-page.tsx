@@ -119,6 +119,7 @@ export const TcpConnectionPage = () => {
       {connection.received_data && (
         <Section title="Received data" level={2}>
           <PayloadDisplay
+            key={connection.id}
             content={connection.received_data}
             title="Received data"
             requestId={connection.id}
@@ -129,6 +130,7 @@ export const TcpConnectionPage = () => {
       {connection.sent_data && (
         <Section title="Sent data" level={2}>
           <PayloadDisplay
+            key={connection.id}
             content={connection.sent_data}
             title="Sent data"
             requestId={connection.id}
