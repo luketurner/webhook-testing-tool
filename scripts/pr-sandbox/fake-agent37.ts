@@ -12,7 +12,8 @@ export interface FakeInstance {
   id: string;
   status: string;
   metadata: Record<string, unknown> | null;
-  created: number;
+  created?: number | string;
+  created_at?: number | string;
 }
 
 export interface RecordedRequest {
@@ -31,6 +32,8 @@ export class FakeAgent37 {
   deployOutput = `Cloning...\n${"a".repeat(40)}\n`;
   /** Exit code of background runs. */
   backgroundExitCode = 0;
+  /** Background runs never finish. */
+  backgroundHangs = false;
   /** Fails the first N requests whose path matches with this status/body. */
   failures: { match: RegExp; status: number; body: string; times: number }[] =
     [];
@@ -182,7 +185,9 @@ export class FakeAgent37 {
       const out = script.includes("git rev-parse HEAD")
         ? this.deployOutput
         : "";
-      this.runs.set(run, { out, code: this.backgroundExitCode });
+      if (!this.backgroundHangs) {
+        this.runs.set(run, { out, code: this.backgroundExitCode });
+      }
       return this.json({ pid: 4242 });
     }
     const code = /cat \S+\/runs\/([\w-]+)\.code/.exec(req.command)?.[1];

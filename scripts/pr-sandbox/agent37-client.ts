@@ -61,7 +61,7 @@ export const execResultSchema = z.object({
 });
 export type ExecResult = z.infer<typeof execResultSchema>;
 
-const backgroundResultSchema = z.object({ pid: z.number().int() });
+const backgroundResultSchema = z.object({ pid: z.number().int().positive() });
 
 export interface ExecRequest {
   command: string;

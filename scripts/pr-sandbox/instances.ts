@@ -2,16 +2,41 @@
 import { z } from "zod";
 import type { SandboxContext } from "./context";
 
-export const instanceSchema = z.object({
-  id: z.string().regex(/^[a-z0-9]+$/),
-  status: z.string(),
-  metadata: z.record(z.string(), z.unknown()).nullish(),
-  created: z.number().optional(),
-});
+/**
+ * A creation time as epoch milliseconds, from epoch seconds or milliseconds
+ * (a number or numeric string) or an ISO-8601 string.
+ */
+function toEpochMs(value: number | string | null | undefined) {
+  if (value === null || value === undefined || value === "") return undefined;
+  const n = Number(value);
+  // Epoch seconds stay below 1e12 until the year 33658.
+  if (Number.isFinite(n)) return n < 1e12 ? n * 1000 : n;
+  const ms = Date.parse(String(value));
+  return Number.isNaN(ms) ? undefined : ms;
+}
+
+const timestampSchema = z.union([z.number(), z.string()]).nullish();
+
+export const instanceSchema = z
+  .object({
+    id: z.string().regex(/^[a-z0-9]+$/),
+    status: z.string(),
+    metadata: z.record(z.string(), z.unknown()).nullish(),
+    // Agent37 documents `created` (epoch seconds); the shell version of this
+    // tool sorted on `created_at`, so either is accepted.
+    created: timestampSchema,
+    created_at: timestampSchema,
+  })
+  .transform(({ created, created_at, ...rest }) => ({
+    ...rest,
+    createdMs: toEpochMs(created) ?? toEpochMs(created_at),
+  }));
 export type Instance = z.infer<typeof instanceSchema>;
 
+// Entries stay unparsed here: the list holds every instance in the account,
+// and an unrelated one with an odd shape must not break the commands.
 const listPageSchema = z.object({
-  data: z.array(instanceSchema),
+  data: z.array(z.unknown()),
   next_cursor: z.union([z.string(), z.number()]).nullish(),
   has_more: z.boolean().optional(),
   page: z.number().optional(),
@@ -28,10 +53,22 @@ export function metadataString(
   return typeof value === "string" ? value : undefined;
 }
 
-const isSandboxFor = (pr: number) => (inst: Instance) =>
-  metadataString(inst, "purpose") === "pr-sandbox" &&
-  metadataString(inst, "pr") === String(pr) &&
-  inst.status !== "deleted";
+/** This PR's live sandboxes among raw list entries, strictly parsed. */
+function sandboxesFor(pr: number, entries: unknown[]): Instance[] {
+  const ours = z.object({
+    status: z.unknown(),
+    metadata: z.object({
+      purpose: z.literal("pr-sandbox"),
+      pr: z.literal(String(pr)),
+    }),
+  });
+  return entries
+    .filter((entry) => {
+      const parsed = ours.safeParse(entry);
+      return parsed.success && parsed.data.status !== "deleted";
+    })
+    .map((entry) => instanceSchema.parse(entry));
+}
 
 /**
  * Every live sandbox instance for this PR, oldest first, so concurrent runs
@@ -52,7 +89,7 @@ export async function listInstances(
       `/instances${query}`,
       listPageSchema,
     );
-    found.push(...page.data.filter(isSandboxFor(pr)));
+    found.push(...sandboxesFor(pr, page.data));
     let next: string;
     if (
       page.next_cursor !== undefined &&
@@ -67,7 +104,7 @@ export async function listInstances(
     } else {
       return found.sort(
         (a, b) =>
-          (a.created ?? 0) - (b.created ?? 0) || a.id.localeCompare(b.id),
+          (a.createdMs ?? 0) - (b.createdMs ?? 0) || a.id.localeCompare(b.id),
       );
     }
     if (next === query) throw new Error("cannot page through GET /instances");

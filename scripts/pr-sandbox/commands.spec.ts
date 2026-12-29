@@ -55,8 +55,7 @@ describe("up", () => {
       if (path.endsWith("/signed-url")) minted = true;
       return realApi(method, path, schema, body, retry);
     };
-    expect(up(ctx, 7, { create: true })).rejects.toThrow("exec broke");
-    await Bun.sleep(0);
+    await expect(up(ctx, 7, { create: true })).rejects.toThrow("exec broke");
     expect(fake.patches()).toEqual([]);
     const [inst] = fake.instances.values();
     expect(inst!.metadata?.link_expires_at).toBeUndefined();
@@ -133,7 +132,7 @@ describe("up", () => {
     const fake = new FakeAgent37();
     fake.addInstance(7);
     fake.deployOutput = "done\r\n";
-    expect(up(fake.context(), 7, { create: false })).rejects.toThrow(
+    await expect(up(fake.context(), 7, { create: false })).rejects.toThrow(
       "deploy printed no commit sha",
     );
   });
@@ -143,7 +142,7 @@ describe("up", () => {
     fake.addInstance(7);
     fake.deployOutput = "error: lockfile had changes\n";
     fake.backgroundExitCode = 1;
-    expect(up(fake.context(), 7, { create: false })).rejects.toThrow(
+    await expect(up(fake.context(), 7, { create: false })).rejects.toThrow(
       /exited with 1\nerror: lockfile had changes/,
     );
   });
@@ -163,7 +162,7 @@ describe("link", () => {
   });
 
   test("fails without a sandbox", async () => {
-    expect(link(new FakeAgent37().context(), 7)).rejects.toThrow(
+    await expect(link(new FakeAgent37().context(), 7)).rejects.toThrow(
       "no sandbox for PR 7",
     );
   });

@@ -81,19 +81,17 @@ describe("createAgent37Client", () => {
       fail(503, { error: { code: "try_again" } }),
       ok({}),
     ]);
-    expect(
+    await expect(
       client.api("POST", "/instances", z.unknown(), {}, "unsafe"),
     ).rejects.toThrow("answered 503");
-    await Bun.sleep(0);
     expect(calls()).toBe(1);
   });
 
   test("does not retry other errors", async () => {
     const { client, calls } = clientWith([fail(404, { error: "not_found" })]);
-    expect(client.api("GET", "/instances/x", z.unknown())).rejects.toThrow(
-      "answered 404",
-    );
-    await Bun.sleep(0);
+    await expect(
+      client.api("GET", "/instances/x", z.unknown()),
+    ).rejects.toThrow("answered 404");
     expect(calls()).toBe(1);
   });
 
@@ -101,18 +99,17 @@ describe("createAgent37Client", () => {
     const { client, calls } = clientWith([
       fail(503, { error: { code: "try_again" } }),
     ]);
-    expect(client.api("GET", "/instances", z.unknown())).rejects.toThrow(
+    await expect(client.api("GET", "/instances", z.unknown())).rejects.toThrow(
       "answered 503",
     );
-    await Bun.sleep(10);
     expect(calls()).toBe(5);
   });
 
   test("rejects a response of the wrong shape", async () => {
     const { client } = clientWith([ok({ exit_code: "0" })]);
-    expect(client.exec("abc", { command: "true", name: "n" })).rejects.toThrow(
-      "unexpected shape",
-    );
+    await expect(
+      client.exec("abc", { command: "true", name: "n" }),
+    ).rejects.toThrow("unexpected shape");
   });
 
   test("sends the key and a name with every exec", async () => {

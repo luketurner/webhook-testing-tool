@@ -69,11 +69,15 @@ export async function runLong(
   timeoutSeconds: number,
 ): Promise<string> {
   const run = `${RUNS_DIR}/${ctx.randomId()}`;
-  // The exit code lands in place with mv, so a poll never reads half of it.
+  // `setsid` makes the run lead its own process group and records its id, so
+  // a timeout can kill everything it started; `-w` waits for it. The exit code
+  // lands in place with mv, so a poll never reads half of it. The quoted part
+  // holds only base64 and paths built from constants and the run's random id.
   const command =
     `mkdir -p ${RUNS_DIR} && cd ${INSTANCE_HOME} && ` +
-    `{ ${bashCommand(script)} > ${run}.out 2>&1; ` +
-    `echo $? > ${run}.code.tmp; mv ${run}.code.tmp ${run}.code; }`;
+    `setsid -w bash -c 'echo $$ > ${run}.pid; ` +
+    `${bashCommand(script)} > ${run}.out 2>&1; ` +
+    `echo $? > ${run}.code.tmp; mv ${run}.code.tmp ${run}.code'`;
   const pid = await ctx.client.execBackground(id, {
     command,
     name: `pr-sandbox-${ctx.randomId()}`,
@@ -93,7 +97,7 @@ export async function runLong(
       const output = await readOutput(ctx, id, run).catch(() => "");
       await ctx.client
         .exec(id, {
-          command: `kill -- -${pid} 2>/dev/null; kill ${pid} 2>/dev/null; true`,
+          command: killCommand(run, pid),
           name: `pr-sandbox-${ctx.randomId()}`,
         })
         .catch(() => undefined);
@@ -107,7 +111,7 @@ export async function runLong(
   const output = await readOutput(ctx, id, run);
   await ctx.client
     .exec(id, {
-      command: `rm -f ${run}.out ${run}.code`,
+      command: `rm -f ${run}.out ${run}.code ${run}.pid`,
       name: `pr-sandbox-${ctx.randomId()}`,
     })
     .catch(() => undefined);
@@ -119,6 +123,16 @@ export async function runLong(
   }
   return output;
 }
+
+/**
+ * Kills the run's process group (the id in its .pid file, used only if it is
+ * a number above 1), then the group and process Agent37 reported.
+ */
+const killCommand = (run: string, pid: number) =>
+  `p=$(cat ${run}.pid 2>/dev/null); ` +
+  `[ "$p" -gt 1 ] 2>/dev/null && kill -- -"$p" 2>/dev/null; ` +
+  (pid > 1 ? `kill -- -${pid} 2>/dev/null; kill ${pid} 2>/dev/null; ` : "") +
+  "true";
 
 async function readOutput(
   ctx: SandboxContext,
