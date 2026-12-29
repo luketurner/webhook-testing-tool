@@ -63,4 +63,13 @@ Logs: `/home/node/wtt.log` on the instance. A fresh create takes about 30 second
 
 **Failure**: if a command fails, say in the thread what failed with the last lines of its error output (with any secret removed), and leave the label as it was. Don't retry more than once.
 
+## Notifying Luke
+
+Luke asks for a sandbox on GitHub and then waits for Claude to tell him it's ready, so every run that started from his `/sandbox` comment ends with a notification:
+
+- Post the thread reply with `post_message` and `update_type: "ready"` (or `"needs_you"` on failure), so it shows as waiting on him.
+- Then call `PushNotification` (load it with `ToolSearch` `select:PushNotification` if it's deferred), with no URL, password or instance id in it, for example `Sandbox for PR #<n> is ready: link in your Claude thread` or `Sandbox for PR #<n> failed: <short reason>`. If it says it wasn't sent, carry on.
+
+Refreshes from pushes and destroys from closing a PR don't send a push notification, unless a refresh failed or minted a new link.
+
 A run started by a sandbox event does nothing else: no review round, no fixer, no takeover comment, no approval review, no merge, and no `subscribe_pr_activity`. Resolve the thread once the reply is posted.
