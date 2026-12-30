@@ -76,8 +76,12 @@ export function useRequestActions(id: string | undefined) {
     onError: () => toast.error("Failed to delete request"),
   });
 
+  // The body as sent, so that it matches the recorded Content-Encoding.
   const resend = (request: RequestEvent) =>
-    sendRequest.mutate(requestEventToHandlerRequest(request));
+    sendRequest.mutate({
+      ...requestEventToHandlerRequest(request),
+      body: request.request_body_encoded ?? request.request_body,
+    });
 
   const createHandler = (request: RequestEvent) => {
     const params = new URLSearchParams();

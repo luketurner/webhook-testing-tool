@@ -6,7 +6,6 @@
 import "@/server-only";
 import express from "express";
 import morgan from "morgan";
-import bodyParser from "body-parser";
 import https from "https";
 import http from "http";
 import fs from "fs";
@@ -19,6 +18,7 @@ import { ACME_ENABLED } from "@/config";
 import { createAcmeChallengeHandler } from "./acme-challenge";
 import { groupHeaderValues } from "./header-values";
 import { parseRequestTarget } from "./request-target";
+import { getRequestBody, readRequestBody } from "./read-request-body";
 import { extractClientCertChain, extractTlsInfo } from "./tls-info";
 import {
   processRequestSafely,
@@ -38,7 +38,7 @@ import { toTlsServerOptions, type MtlsOptions } from "./mtls-options";
 const app = express();
 
 app.use(morgan("combined"));
-app.use(bodyParser.raw({ type: (_req) => true }));
+app.use(readRequestBody);
 
 // Handle ACME HTTP-01 challenges
 if (ACME_ENABLED) {
@@ -71,13 +71,15 @@ function normalizeExpressRequest(req: express.Request): NormalizedRequest {
   }
 
   const url = parseRequestTarget(req.originalUrl);
+  const body = getRequestBody(req);
 
   return {
     method: req.method as HttpMethod,
     url: url.pathname,
     headers: fromObject(headers as Record<string, string | string[]>),
     queryParams: [...url.searchParams.entries()],
-    body: Buffer.isBuffer(req.body) ? fromBufferLike(req.body) : null,
+    body: body ? fromBufferLike(body.decoded) : null,
+    bodyEncoded: body ? fromBufferLike(body.encoded) : null,
     httpVersion: req.httpVersion,
     tlsInfo: extractTlsInfo(req.socket, { clientCertRequested }),
     http2Info: null,

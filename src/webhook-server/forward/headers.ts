@@ -1,10 +1,9 @@
 import "@/server-only";
-import { gunzipSync, inflateSync } from "node:zlib";
 import type { RequestEvent } from "@/request-events/schema";
 import type { KVList } from "@/util/kv-list";
 import { keepLastSingleValues } from "../header-values";
 import type { ForwardOptions, ForwardRequest } from "./arguments";
-import { isTooLargeError, MAX_DECOMPRESSED_SIZE } from "./decompress";
+import { decodeContentEncoding } from "@/util/decode-body";
 
 // RFC 9110 section 7.6.1: these describe a single connection, so a proxy must
 // not pass them on.
@@ -16,11 +15,6 @@ const HOP_BY_HOP_HEADERS: ReadonlySet<string> = new Set([
   "trailer",
   "transfer-encoding",
   "upgrade",
-]);
-
-const DECOMPRESSORS = new Map([
-  ["gzip", gunzipSync],
-  ["deflate", inflateSync],
 ]);
 
 function findHeader(headers: KVList<string>, name: string): string | undefined {
@@ -80,17 +74,11 @@ function isCompressedAs(
   body: string | null | undefined,
   encoding: string,
 ): boolean {
-  const decompress = DECOMPRESSORS.get(encoding.toLowerCase());
-  if (!decompress) return false;
-  try {
-    decompress(Buffer.from(body ?? "", "base64"), {
-      maxOutputLength: MAX_DECOMPRESSED_SIZE,
-    });
-    return true;
-  } catch (e) {
-    // Only data that decompresses can outgrow the limit.
-    return isTooLargeError(e);
-  }
+  const result = decodeContentEncoding(Buffer.from(body ?? "", "base64"), [
+    ["content-encoding", encoding],
+  ]);
+  // Only data that decompresses can outgrow the limit.
+  return result.kind === "decoded" || result.kind === "too-large";
 }
 
 /** The exact headers to send downstream, in order. */
@@ -114,17 +102,18 @@ export function buildForwardedRequestHeaders(
     withoutClientHopByHop(request.headers, event.request_headers),
   );
 
-  // AIDEV-NOTE: On HTTP/1.x, body-parser has already decompressed the body the
-  // handler sees, but the original Content-Encoding header is still there.
-  // Passing it on would describe a body we aren't sending, unless the handler
-  // replaced the body with one it compressed itself.
+  // AIDEV-NOTE: WTT decodes the request body before handlers see it, but the
+  // client's Content-Encoding header is still there. Passing it on would
+  // describe a body we aren't sending, unless the handler replaced the body
+  // with one it compressed itself. A body WTT couldn't decode is still as sent,
+  // so it keeps the header.
   const contentEncoding = findHeader(given, "content-encoding");
   if (
     contentEncoding !== undefined &&
-    !event.http2_info &&
     contentEncoding === findHeader(event.request_headers, "content-encoding") &&
-    (request.body === event.request_body ||
-      !isCompressedAs(request.body, contentEncoding))
+    (request.body === event.request_body
+      ? !!event.request_body_encoded
+      : !isCompressedAs(request.body, contentEncoding))
   ) {
     dropped.add("content-encoding");
   }

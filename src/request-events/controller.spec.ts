@@ -156,6 +156,19 @@ describe("request-events/controller", () => {
       expect(data).toHaveProperty("response_body");
     });
 
+    test("returns the encoded bodies", async () => {
+      const created = createRequestEvent({
+        ...testRequestEvent,
+        request_body_encoded: parseBase64("H4sIAAAAAAAAAw=="),
+      });
+      const response = requestEventController["/api/requests/:id"].GET({
+        params: { id: created.id },
+      } as any);
+      const data = await response.json();
+      expect(data.request_body_encoded).toBe("H4sIAAAAAAAAAw==");
+      expect(data.response_body_encoded).toBeNull();
+    });
+
     test("should return 404 for non-existent request ID", () => {
       const nonExistentId = randomUUID();
       const mockReq = {

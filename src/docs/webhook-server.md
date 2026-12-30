@@ -24,10 +24,12 @@ Every request becomes a **request event**, stored in SQLite and streamed to the 
 | `request_method`, `request_url` | The method and path. Repeated slashes are kept, including at the start (`//a/b`). |
 | `request_query_params` | Query string, parsed into name/value pairs. |
 | `request_headers` | Request headers, minus any you excluded. |
-| `request_body` | The raw body, stored base64-encoded. |
+| `request_body` | The body, stored base64-encoded. A body sent with a `Content-Encoding` (`gzip`, `deflate`, `br`, `zstd`) is stored decoded. |
+| `request_body_encoded` | The body as sent, base64-encoded, only when `request_body` is it decoded. Otherwise null. |
 | `request_timestamp` | When the request arrived. |
 | `response_status`, `response_status_message` | What was sent back. HTTP/2 carries no reason phrase, so the message is always empty there. |
-| `response_headers`, `response_body` | What was actually transmitted, not merely what a handler asked for. Express adds `content-length` and `etag` on its own, and those appear here. |
+| `response_headers`, `response_body` | What was actually transmitted, not merely what a handler asked for. Express adds `content-length` and `etag` on its own, and those appear here. A compressed body, such as one passed on from `forward()`, is stored decoded. |
+| `response_body_encoded` | The response body as sent, only when `response_body` is it decoded. The client always gets the bytes as sent. |
 | `response_timestamp` | When the response was sent. |
 | `http_version` | `1.1` or `2.0`. |
 | `tls_info` | Negotiated TLS version and cipher, session reuse, SNI server name, ALPN protocol, and the server certificate the connection used. Populated for every request on the HTTPS port, HTTP/1.1 or HTTP/2; see [TLS](./tls.md). |

@@ -22,6 +22,12 @@ Two content types get their own treatment. `application/x-www-form-urlencoded` b
 
 Every payload can be copied, maximized into a full-screen view, or downloaded. Downloads take their file extension from the `Content-Type` header.
 
+### Compressed bodies
+
+A body sent with a `Content-Encoding` (`gzip`, `deflate`, `br` or `zstd`, up to three of them) is stored decoded, so the viewer, search and handlers see the real content. The bytes as they were sent are kept alongside it. This applies to every request and response: inbound and outbound, HTTP/1.1 and HTTP/2, and responses that a handler passed on from `forward()`.
+
+When a body was decoded, its panel has a **Decoded** / **As sent (gzip)** toggle, named after its `Content-Encoding`. The as-sent view opens in Hex, since compressed data isn't text, and its download is the compressed bytes. A body that couldn't be decoded (an unknown encoding, or corrupt data) is stored as it was sent, with no toggle. Requests recorded before this was added keep the body they were stored with.
+
 ## Copying a request
 
 **Copy request as…** re-expresses a captured request as something you can paste elsewhere:
@@ -31,6 +37,13 @@ Every payload can be copied, maximized into a full-screen view, or downloaded. D
 - **Raw** — the HTTP/1.1 request text.
 
 **Copy response as…** offers Raw HTTP.
+
+For a compressed body, both dialogs ask which **Body** to copy:
+
+- **Editable** (the default) — the decoded body, without the `Content-Encoding` and `Content-Length` headers, so you can change it and send it as it is.
+- **As sent** — the exact compressed bytes with the original headers. cURL pipes them in with `printf`, Fetch passes them as a `Buffer`, and Raw HTTP shows bytes that aren't printable as `\xNN` escapes.
+
+**Resend request** sends the body as it was sent, so that it matches its `Content-Encoding`.
 
 Generated URLs use the public host and port from your [configuration](./configuration.md), so a command copied from a deployed instance points at the deployed instance.
 

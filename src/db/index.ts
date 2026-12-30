@@ -35,6 +35,7 @@ import * as migration18 from "./migrations/1785000000000_add_requests_timestamp_
 import * as migration19 from "./migrations/1786000000000_add_mtls_ca_to_handlers";
 import * as migration20 from "./migrations/1787000000000_add_emails_table";
 import * as migration21 from "./migrations/1788000000000_add_parent_request_id_to_requests";
+import * as migration22 from "./migrations/1789000000000_add_encoded_body_columns";
 
 // Load all migrations
 const migrations: MigrationDefn[] = [
@@ -65,6 +66,7 @@ const migrations: MigrationDefn[] = [
     name: "1788000000000_add_parent_request_id_to_requests",
     ...migration21,
   },
+  { name: "1789000000000_add_encoded_body_columns", ...migration22 },
 ];
 
 await mkdir(dirname(DB_FILE), { recursive: true });

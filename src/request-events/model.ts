@@ -37,6 +37,8 @@ export function requestEventToSql(
     ...jsonFieldToSql(event, "http2_info"),
     ...base64FieldToSql(event, "request_body"),
     ...base64FieldToSql(event, "response_body"),
+    ...base64FieldToSql(event, "request_body_encoded"),
+    ...base64FieldToSql(event, "response_body_encoded"),
   };
 }
 

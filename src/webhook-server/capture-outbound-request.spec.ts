@@ -2,6 +2,8 @@ import { describe, test, expect, afterAll } from "bun:test";
 import { captureOutboundRequest } from "./capture-outbound-request";
 import { getRequestEvent } from "@/request-events/model";
 import type { HandlerRequest } from "./schema";
+import { gzipSync } from "node:zlib";
+import { parseBase64 } from "@/util/base64";
 
 describe("captureOutboundRequest", () => {
   const server = Bun.serve({
@@ -58,5 +60,66 @@ describe("captureOutboundRequest", () => {
     expect(stored.type).toBe("outbound");
     expect(stored.status).toBe("error");
     expect(stored.response_status ?? null).toBeNull();
+  });
+
+  describe("compressed bodies", () => {
+    const text = "compressed pong ".repeat(20);
+    let acceptEncoding: string | null = null;
+    const gzipServer = Bun.serve({
+      port: 0,
+      fetch: (req) => {
+        acceptEncoding = req.headers.get("accept-encoding");
+        return new Response(gzipSync(text), {
+          headers: { "content-encoding": "gzip" },
+        });
+      },
+    });
+    afterAll(() => gzipServer.stop(true));
+
+    const request = (
+      headers: [string, string][] = [],
+      body: string | null = null,
+    ): HandlerRequest => ({
+      method: body ? "POST" : "GET",
+      url: `http://localhost:${gzipServer.port}/gzip`,
+      external: true,
+      headers,
+      query: [],
+      body,
+    });
+
+    test("keeps the response body both decoded and as sent", async () => {
+      const { event, body } = await captureOutboundRequest(request());
+      // Callers still get the decoded body.
+      expect(Buffer.from(body!, "base64").toString()).toBe(text);
+      expect(acceptEncoding).toBe("gzip, deflate, br, zstd");
+
+      const stored = getRequestEvent(event.id);
+      expect(Buffer.from(stored.response_body!, "base64").toString()).toBe(
+        text,
+      );
+      expect(stored.response_body_encoded).toBe(
+        parseBase64(gzipSync(text).toString("base64")),
+      );
+      // The request records only the headers that were asked for.
+      expect(stored.request_headers).toEqual([]);
+    });
+
+    test("sends the request's own Accept-Encoding", async () => {
+      await captureOutboundRequest(request([["accept-encoding", "gzip"]]));
+      expect(acceptEncoding).toBe("gzip");
+    });
+
+    test("keeps a compressed request body both decoded and as sent", async () => {
+      const sent = parseBase64(gzipSync("request text").toString("base64"));
+      const { event } = await captureOutboundRequest(
+        request([["content-encoding", "gzip"]], sent),
+      );
+      const stored = getRequestEvent(event.id);
+      expect(Buffer.from(stored.request_body!, "base64").toString()).toBe(
+        "request text",
+      );
+      expect(stored.request_body_encoded).toBe(sent);
+    });
   });
 });

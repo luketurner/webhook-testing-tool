@@ -23,6 +23,9 @@ export const requestEventSchema = z.object({
   request_headers: z.preprocess(fromJSONString, kvListSchema(z.string())),
   request_query_params: z.preprocess(fromJSONString, kvListSchema(z.string())),
   request_body: z.preprocess(fromBufferLike, base64Schema).nullish(),
+  // The body as sent, only when it had a Content-Encoding that was undone to
+  // get request_body.
+  request_body_encoded: z.preprocess(fromBufferLike, base64Schema).nullish(),
   request_timestamp: timestampSchema,
   // HTTP/1.1 can send any three digits, from a handler or a forwarded server.
   response_status: z.number().min(100).max(999).nullish(),
@@ -31,6 +34,8 @@ export const requestEventSchema = z.object({
     .preprocess(fromJSONString, kvListSchema(z.string()))
     .nullish(),
   response_body: z.preprocess(fromBufferLike, base64Schema).nullish(),
+  // As request_body_encoded, for response_body.
+  response_body_encoded: z.preprocess(fromBufferLike, base64Schema).nullish(),
   response_timestamp: timestampSchema.nullish(),
   tls_info: z.preprocess(fromJSONString, tlsInfoSchema.nullish()).nullish(),
   http_version: z.string().nullish(),
@@ -49,8 +54,10 @@ export const requestEventMetaSchema = requestEventSchema.omit({
   request_headers: true,
   request_query_params: true,
   request_body: true,
+  request_body_encoded: true,
   response_headers: true,
   response_body: true,
+  response_body_encoded: true,
   tls_info: true,
   http2_info: true,
 });

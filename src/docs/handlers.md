@@ -55,7 +55,8 @@ req.query.forEach(([key, value]) => {
   console.log(`${key}=${value}`);
 });
 
-// Access request body (a base64 string, or null if there is none)
+// Access request body (a base64 string, or null if there is none).
+// A compressed body (gzip, deflate, br, zstd) has already been decoded.
 if (req.body) {
   console.log(atob(req.body));
 }
@@ -352,7 +353,7 @@ data.patched = true;
 resp.body_raw = btoa(JSON.stringify(data));
 ```
 
-Compressed responses are passed on as they are. The request log shows the response body of the forwarded request decoded (`gzip`, `deflate`, `br` and `zstd`, up to three encodings and 10 MB), while the client gets it as the server sent it. If you want to edit the body, remove `accept-encoding` from the request headers so that the server doesn't compress it. `atob` and `btoa` work on bytes, so take care when editing text that isn't ASCII.
+Compressed responses are passed on as they are: `resp.body_raw` holds the bytes as the server sent them, and the client gets them that way. The request log stores both the forwarded request's response and the response your handler sent decoded (`gzip`, `deflate`, `br` and `zstd`, up to three encodings and 10 MB), with the compressed bytes kept alongside (see [Inspecting requests](./inspecting-requests.md)). If you want to edit the body, remove `accept-encoding` from the request headers so that the server doesn't compress it. `atob` and `btoa` work on bytes, so take care when editing text that isn't ASCII.
 
 Over HTTP/1.1, `wtt` turns a 200 into an empty 304 if the client's `If-None-Match` matches the `ETag`, or its `If-Modified-Since` is no older than `Last-Modified`, even when those came from the server. The server can also answer 304 itself. If you edit the body, the client could then keep its old copy, so remove these headers:
 
@@ -434,9 +435,9 @@ An invalid argument, such as an object for `headers`, is an ordinary error: the 
 
 - **Don't forward to `wtt` itself** in a way that matches the same handler again. Nothing detects the loop.
 - Responses are buffered, so endless streams (such as server-sent events) end in a timeout. WebSockets aren't supported.
-- Request bodies over 100 KB are rejected with a 413 before any handler runs.
+- Request bodies over 100 KB are rejected with a 413 before any handler runs. The limit applies both as sent and once decoded.
 - Query strings are re-encoded: `%20` becomes `+`, and `?flag` becomes `?flag=`. A signature over the exact URL won't match.
-- A gzip or deflate request body sent over HTTP/1.1 is decompressed when `wtt` receives it, so it's forwarded uncompressed, without its `Content-Encoding`. The header is kept if your handler replaces the body with one in that encoding. Over HTTP/2 it's forwarded as sent.
+- A compressed request body (`gzip`, `deflate`, `br` or `zstd`) is decoded when `wtt` receives it, over HTTP/1.1 and HTTP/2, so it's forwarded uncompressed, without its `Content-Encoding`. The header is kept if your handler replaces the body with one in that encoding, or if `wtt` couldn't decode the body (it's then forwarded as sent).
 - Over HTTP/1.1, some response headers are added or completed: `X-Powered-By`, an `ETag` if there is none, a `Content-Type` if there is none, and `; charset=utf-8` on text and JSON types without a charset. The status message isn't passed on.
 - HTTP/2 has no statuses above 599. If the server sends one to an HTTP/2 client, the client gets a 500.
 

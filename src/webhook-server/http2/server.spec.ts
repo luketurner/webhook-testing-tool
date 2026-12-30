@@ -7,6 +7,8 @@ import { describe, expect, test } from "bun:test";
 import http2 from "node:http2";
 import { createHandler } from "@/handlers/model";
 import { randomUUID } from "@/util/uuid";
+import { parseBase64 } from "@/util/base64";
+import { brotliCompressSync, gzipSync } from "node:zlib";
 
 // AIDEV-NOTE: We use a raw node:http2 client rather than fetch() because Bun's
 // fetch does not let us assert on HTTP/2-specific behavior (stream ids, pseudo-headers).
@@ -20,7 +22,7 @@ async function h2Request(
   path: string,
   options: {
     method?: string;
-    body?: string;
+    body?: string | Buffer;
     headers?: Record<string, string>;
   } = {},
 ): Promise<H2Result> {
@@ -474,5 +476,50 @@ describe("HTTP/2 targets with another scheme", () => {
     } finally {
       backend.stop(true);
     }
+  });
+
+  describe("compressed request bodies", () => {
+    const text = "hello over h2 ".repeat(50);
+
+    test.each<[string, Buffer]>([
+      ["gzip", gzipSync(text)],
+      ["br", brotliCompressSync(text)],
+    ])("are decoded for handlers and the log: %s", async (encoding, body) => {
+      const path = `/h2-compressed/${encoding}`;
+      createHandler({
+        id: randomUUID(),
+        version_id: "1",
+        name: "echo body",
+        method: "*",
+        path,
+        code: `resp.body_raw = req.body;`,
+        order: 0,
+      });
+      const result = await h2Request(path, {
+        method: "POST",
+        headers: { "content-encoding": encoding },
+        body,
+      });
+      expect(result.status).toBe(200);
+      expect(result.body).toBe(text);
+
+      const event = getAllRequestEvents().find((e) => e.request_url === path);
+      expect(event?.request_body).toBe(parseBase64(btoa(text)));
+      expect(event?.request_body_encoded).toBe(
+        parseBase64(body.toString("base64")),
+      );
+    });
+
+    test("are stored as sent when they can't be decoded", async () => {
+      const path = "/h2-compressed/corrupt";
+      await h2Request(path, {
+        method: "POST",
+        headers: { "content-encoding": "gzip" },
+        body: "not gzip",
+      });
+      const event = getAllRequestEvents().find((e) => e.request_url === path);
+      expect(event?.request_body).toBe(parseBase64(btoa("not gzip")));
+      expect(event?.request_body_encoded).toBeNull();
+    });
   });
 });

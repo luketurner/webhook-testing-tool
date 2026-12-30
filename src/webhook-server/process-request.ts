@@ -12,6 +12,7 @@ import { isAbortSocketError } from "./errors";
 import { randomUUID } from "@/util/uuid";
 import { now } from "@/util/datetime";
 import { fromBufferLike, type Base64 } from "@/util/base64";
+import { toLoggedBody } from "@/util/decode-body";
 import type { KVList } from "@/util/kv-list";
 import type { HttpMethod } from "@/util/http";
 
@@ -20,7 +21,10 @@ export interface NormalizedRequest {
   url: string;
   headers: KVList<string>;
   queryParams: KVList<string>;
+  /** Decoded, if it had a Content-Encoding that could be undone. */
   body: Base64 | null;
+  /** The body as sent, only when `body` is it decoded. */
+  bodyEncoded?: Base64 | null;
   httpVersion: string;
   tlsInfo: TLSInfo | null;
   http2Info: Http2Info | null;
@@ -82,6 +86,7 @@ export async function processRequest(
     request_method: normalized.method,
     request_timestamp: now(),
     request_body: normalized.body,
+    request_body_encoded: normalized.bodyEncoded ?? null,
     request_headers: normalized.headers,
     request_query_params: normalized.queryParams,
     tls_info: normalized.tlsInfo,
@@ -105,6 +110,13 @@ export async function processRequest(
     sent = await sendErrorResponse(responder);
   }
 
+  // AIDEV-NOTE: A handler can send a compressed body, e.g. one from
+  // forward(). The client got it as sent, but the log stores it decoded too.
+  const { decoded, encoded } = toLoggedBody(
+    sent.body ?? Buffer.alloc(0),
+    sent.headers,
+  );
+
   // AIDEV-NOTE: The event can be deleted from the dashboard while its handlers
   // run, so only log a failure to update it.
   try {
@@ -114,8 +126,8 @@ export async function processRequest(
       response_status: sent.status,
       response_status_message: sent.statusMessage,
       response_headers: sent.headers,
-      response_body:
-        sent.body && sent.body.length > 0 ? fromBufferLike(sent.body) : null,
+      response_body: decoded.length > 0 ? fromBufferLike(decoded) : null,
+      response_body_encoded: fromBufferLike(encoded),
       response_timestamp: now(),
     });
     appEvents.emit("request:updated", updatedEvent);

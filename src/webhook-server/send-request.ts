@@ -4,6 +4,17 @@ import { requestSchema, type HandlerRequest } from "./schema";
 
 export const LOCAL_WEBHOOK_URL = `http://localhost:${WEBHOOK_PORT}`;
 
+// What Bun's fetch() asks for when it decompresses responses itself.
+const DEFAULT_ACCEPT_ENCODING = "gzip, deflate, br, zstd";
+
+export interface SendWebhookRequestOptions {
+  /**
+   * Whether fetch() undoes the response's Content-Encoding (the default). With
+   * false the body comes back as sent, and Accept-Encoding is still sent.
+   */
+  decompress?: boolean;
+}
+
 export function resolveTargetUrl(
   url: string,
   external: boolean,
@@ -26,6 +37,7 @@ export async function sendWebhookRequest(
   // Injectable for tests, so internal sends can target a throwaway server
   // instead of the real LOCAL_WEBHOOK_URL port.
   localBaseUrl: string = LOCAL_WEBHOOK_URL,
+  { decompress = true }: SendWebhookRequestOptions = {},
 ) {
   const { url, method, body, headers, query, external } = requestSchema.parse(
     opts,
@@ -51,9 +63,18 @@ export async function sendWebhookRequest(
     }
   }
 
+  // AIDEV-NOTE: fetch() only adds its Accept-Encoding when it decompresses,
+  // so add the same one, unless the request has its own.
+  const hasAcceptEncoding = headers.some(
+    ([name]) => name.toLowerCase() === "accept-encoding",
+  );
   return await fetch(absoluteUrl, {
     method,
     body: requestBody,
-    headers,
+    headers:
+      decompress || hasAcceptEncoding
+        ? headers
+        : [...headers, ["accept-encoding", DEFAULT_ACCEPT_ENCODING]],
+    decompress,
   });
 }

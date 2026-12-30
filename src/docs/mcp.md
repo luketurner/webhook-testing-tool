@@ -46,4 +46,6 @@ If the dashboard is deployed behind a reverse proxy, set the `WTT_BASE_URL` envi
 | `list-manual-pages` | List the built-in manual pages. |
 | `get-manual-page` | Read a manual page as markdown. |
 
+Request bodies in `get-http-request` results are decoded. When a body was sent with a `Content-Encoding`, `request_body_encoded` or `response_body_encoded` holds it as sent (base64); otherwise they are null.
+
 Requests that a handler sent with `forward()` are outbound events. Their `parent_request_id` is the ID of the inbound request that the handler was processing.
