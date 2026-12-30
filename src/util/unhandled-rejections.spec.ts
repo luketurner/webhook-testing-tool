@@ -34,6 +34,16 @@ test("an unhandled rejection is logged and the process keeps running", async () 
   expect(exitCode).toBe(0);
 });
 
+test("calling it again doesn't log a rejection twice", async () => {
+  const { stderr } = await runScript(`
+    import { logUnhandledRejections } from "@/util/unhandled-rejections";
+    logUnhandledRejections();
+    logUnhandledRejections();
+    ${REJECT_THEN_CONTINUE}
+  `);
+  expect(stderr.split("Unhandled promise rejection:")).toHaveLength(2);
+});
+
 test("without the listener, the process stops", async () => {
   const { stdout, exitCode } = await runScript(REJECT_THEN_CONTINUE);
   expect(stdout).not.toContain("still running");

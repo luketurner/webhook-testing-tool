@@ -1,4 +1,7 @@
-import { getAllRequestEvents } from "@/request-events/model";
+import {
+  clearRequestEvents,
+  getAllRequestEvents,
+} from "@/request-events/model";
 import { TEST_SSL_PORT } from "@/test-config";
 import { describe, expect, test } from "bun:test";
 import http2 from "node:http2";
@@ -68,6 +71,24 @@ describe("HTTP/2 webhook server", () => {
       ["a", "1"],
       ["b", "two"],
     ]);
+  });
+
+  test("records and handles the whole of a path starting with //", async () => {
+    createHandler({
+      id: randomUUID(),
+      version_id: "1",
+      name: "echo path",
+      method: "*",
+      path: "/",
+      code: `resp.body = req.url;`,
+      order: 0,
+    });
+    const result = await h2Request("//realms/x?q=1");
+    expect(result.body).toBe("//realms/x");
+    expect(getAllRequestEvents()[0]).toMatchObject({
+      request_url: "//realms/x",
+      request_query_params: [["q", "1"]],
+    });
   });
 
   test("POST request body is captured", async () => {
@@ -291,5 +312,167 @@ describe("HTTP/2 abort and raw-socket handling", () => {
     expect(event).toBeDefined();
     expect(event?.status).toBe("complete");
     expect(event?.response_status ?? null).toBeNull();
+  });
+});
+
+describe("HTTP/2 repeated response headers", () => {
+  const defineHandler = (path: string, code: string) =>
+    createHandler({
+      id: randomUUID(),
+      version_id: "1",
+      name: "h2 headers",
+      method: "*",
+      path,
+      code,
+      order: 0,
+    });
+
+  test("sends and records every Set-Cookie", async () => {
+    defineHandler(
+      "/h2-cookies",
+      `resp.headers = [
+        ["Set-Cookie", "a=1"],
+        ["Set-Cookie", "b=2"],
+        ["Content-Type", "text/plain"],
+        ["Content-Type", "text/csv"],
+      ];
+      resp.body = "x";`,
+    );
+    const result = await h2Request("/h2-cookies");
+    expect(result.headers["set-cookie"]).toEqual(["a=1", "b=2"]);
+    expect(result.headers["content-type"]).toBe("text/csv");
+
+    const event = getAllRequestEvents().find(
+      (e) => e.request_url === "/h2-cookies",
+    );
+    expect(event?.response_headers).toEqual([
+      ["set-cookie", "a=1"],
+      ["set-cookie", "b=2"],
+      ["content-type", "text/csv"],
+    ]);
+  });
+
+  test("a handler can set Date in any case", async () => {
+    const date = "Thu, 01 Jan 2026 00:00:00 GMT";
+    defineHandler("/h2-date", `resp.headers = [["Date", "${date}"]];`);
+    const result = await h2Request("/h2-date");
+    expect(result.status).toBe(200);
+    expect(result.headers.date).toBe(date);
+  });
+
+  test("a HEAD response can carry a Content-Length", async () => {
+    defineHandler(
+      "/h2-head",
+      `resp.headers = [["Content-Length", "1234"]]; resp.body_raw = "";`,
+    );
+    const result = await h2Request("/h2-head", { method: "HEAD" });
+    expect(result.status).toBe(200);
+    expect(result.headers["content-length"]).toBe("1234");
+  });
+
+  test("adds no Content-Length to an empty HEAD response", async () => {
+    defineHandler("/h2-head-unknown", `resp.body_raw = "";`);
+    const result = await h2Request("/h2-head-unknown", { method: "HEAD" });
+    expect(result.status).toBe(200);
+    expect(result.headers["content-length"]).toBeUndefined();
+  });
+});
+
+describe("HTTP/2 failures while processing", () => {
+  const defineHandler = (path: string, code: string) =>
+    createHandler({
+      id: randomUUID(),
+      version_id: "1",
+      name: "h2 failures",
+      method: "*",
+      path,
+      code,
+      order: 0,
+    });
+
+  test("answers a request that is deleted while its handler runs", async () => {
+    defineHandler("/h2-deleted", `await sleep(200); resp.status = 201;`);
+    const result = h2Request("/h2-deleted");
+    await Bun.sleep(100);
+    clearRequestEvents();
+    expect((await result).status).toBe(201);
+  });
+
+  const recorded = (path: string) =>
+    getAllRequestEvents().find((event) => event.request_url === path);
+
+  test("answers 500 for a response that can't be sent", async () => {
+    defineHandler("/h2-invalid", `resp.status = "teapot";`);
+    const result = await h2Request("/h2-invalid");
+    expect(result.status).toBe(500);
+    expect(JSON.parse(result.body)).toEqual({
+      error:
+        "Error running responder script. See application logs for more details.",
+    });
+    expect(recorded("/h2-invalid")).toMatchObject({
+      status: "complete",
+      response_status: 500,
+    });
+  });
+
+  test("sends none of a failed response's headers with the 500", async () => {
+    defineHandler(
+      "/h2-bad-header",
+      `resp.headers = [["Content-Encoding", "gzip"], ["Set-Cookie", "a=1"], ["bad header", "v"]];`,
+    );
+    const result = await h2Request("/h2-bad-header");
+    expect(result.status).toBe(500);
+    expect(result.headers["content-encoding"]).toBeUndefined();
+    expect(result.headers["set-cookie"]).toBeUndefined();
+    expect(recorded("/h2-bad-header")?.status).toBe("error");
+  });
+});
+
+describe("HTTP/2 targets with another scheme", () => {
+  // Every one of these would be "/admin/users" if it were read as an http URL.
+  test.each([
+    "foo://h/x\\..\\admin/users",
+    "foo://h/x/%2e%2e\\admin/users",
+    "foo:x\\..\\admin\\users",
+  ])("a guard sees the path that is forwarded: %s", async (target) => {
+    const received: string[] = [];
+    const backend = Bun.serve({
+      port: 0,
+      fetch: (req) => {
+        received.push(new URL(req.url).pathname);
+        return new Response("secret");
+      },
+    });
+    const handlers = [
+      ["/admin", `throw new UnauthorizedError("no");`],
+      [
+        "/",
+        `Object.assign(resp, await forward("http://localhost:${backend.port}"));`,
+      ],
+    ];
+    handlers.forEach(([path, code], order) =>
+      createHandler({
+        id: randomUUID(),
+        version_id: "1",
+        name: path,
+        method: "*",
+        path,
+        code,
+        order,
+      }),
+    );
+    try {
+      // nghttp2 only allows such a :path if :scheme isn't http or https
+      const result = await h2Request(target, {
+        headers: { ":scheme": "foo" },
+      });
+      expect(result.status).toBe(401);
+      expect(received).toEqual([]);
+      expect(getAllRequestEvents()).toMatchObject([
+        { request_url: "/admin/users" },
+      ]);
+    } finally {
+      backend.stop(true);
+    }
   });
 });

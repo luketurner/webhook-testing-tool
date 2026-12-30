@@ -45,3 +45,5 @@ If the dashboard is deployed behind a reverse proxy, set the `WTT_BASE_URL` envi
 | `verify-jwt` | Verify a JWT's signature and claims against a key, JWKS, or JWKS URL. |
 | `list-manual-pages` | List the built-in manual pages. |
 | `get-manual-page` | Read a manual page as markdown. |
+
+Requests that a handler sent with `forward()` are outbound events. Their `parent_request_id` is the ID of the inbound request that the handler was processing.

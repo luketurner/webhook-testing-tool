@@ -1,12 +1,10 @@
 import type { ReactNode } from "react";
 import { CodeEditor, configureMonaco } from "@/design-system";
 import { loadEsToolkitTypes } from "@/handler-runtime/load-es-toolkit-types";
+import { useEditorTypes } from "@/handler-runtime/use-editor-types";
 import { HANDLER_TYPE_DECLARATIONS } from "./handler-type-declarations";
 
 configureMonaco((monaco) => {
-  monaco.languages.typescript.typescriptDefaults.addExtraLib(
-    HANDLER_TYPE_DECLARATIONS,
-  );
   monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
     ...monaco.languages.typescript.typescriptDefaults.getCompilerOptions(),
     target: monaco.languages.typescript.ScriptTarget.ES2020,
@@ -30,6 +28,11 @@ export function HandlerCodeEditor({
   description,
   language = "typescript",
 }: HandlerCodeEditorProps) {
+  const addTypes = useEditorTypes(
+    HANDLER_TYPE_DECLARATIONS,
+    "file:///http-handler.d.ts",
+  );
+
   return (
     <CodeEditor
       name={name}
@@ -38,7 +41,9 @@ export function HandlerCodeEditor({
       language={language}
       aria-label={typeof label === "string" ? label : undefined}
       onMount={(monaco) => {
-        if (language === "typescript") loadEsToolkitTypes(monaco);
+        if (language !== "typescript") return;
+        addTypes(monaco);
+        loadEsToolkitTypes(monaco);
       }}
     />
   );

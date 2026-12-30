@@ -88,7 +88,7 @@ export function registerHttpRequestTools(server: McpServer) {
     {
       title: "List HTTP requests",
       description:
-        "Returns metadata for captured HTTP request events, most recent first. Payloads and headers are omitted; use get-http-request for full details.",
+        "Returns metadata for captured HTTP request events, most recent first. Payloads and headers are omitted; use get-http-request for full details. An outbound request that a handler sent with forward() has the id of the inbound request in parent_request_id.",
       inputSchema: {
         include_archived: z
           .boolean()

@@ -265,6 +265,32 @@ describe("request-events/controller", () => {
       expect(stored.response_status).toBe(202);
     });
 
+    // "//evil.test/x" must never be read as a path on the host "evil.test"
+    test.each(["//evil.test/x", "//realms/x"])(
+      "rejects a resend of %s with a clear error (400)",
+      async (url) => {
+        const mockReq = {
+          json: async () => ({
+            method: "GET",
+            url,
+            external: false,
+            headers: [],
+            query: [],
+            body: null,
+          }),
+        } as any;
+
+        const response =
+          await requestEventController["/api/requests/send"].POST(mockReq);
+        expect(response.status).toBe(400);
+        expect(await response.json()).toEqual({
+          status: "error",
+          message:
+            'wtt can\'t send a path that starts with //. Use "Copy as…" to send it with cURL.',
+        });
+      },
+    );
+
     test("captures a failed external send as an error event (502)", async () => {
       const mockReq = {
         json: async () => ({
@@ -349,6 +375,34 @@ describe("request-events/controller", () => {
       expect(() => {
         requestEventController["/api/requests/:id"].GET(mockReq);
       }).toThrow();
+    });
+  });
+
+  describe("GET /api/requests/:id/forwarded", () => {
+    const getForwarded = async (id: string) => {
+      const mockReq = { params: { id } } as any;
+      const response =
+        requestEventController["/api/requests/:id/forwarded"].GET(mockReq);
+      return await response.json();
+    };
+
+    test("returns metadata for the requests forwarded from a request", async () => {
+      const parent = createRequestEvent(testRequestEvent);
+      const child = createRequestEvent({
+        ...testRequestEvent,
+        id: randomUUID(),
+        type: "outbound",
+        parent_request_id: parent.id,
+      });
+
+      const data = await getForwarded(parent.id);
+      expect(data).toHaveLength(1);
+      expect(data[0].id).toBe(child.id);
+      expect(data[0]).not.toHaveProperty("request_body");
+    });
+
+    test("returns an empty list when nothing was forwarded", async () => {
+      expect(await getForwarded(randomUUID())).toEqual([]);
     });
   });
 });

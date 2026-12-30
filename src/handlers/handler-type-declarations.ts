@@ -21,6 +21,25 @@ export const HANDLER_TYPE_DECLARATIONS = `
 
     declare type KVList<T> = [string, T][];
 
+    declare interface ForwardOptions {
+      /** Send the client's Host header instead of the target's. */
+      preserveHost?: boolean;
+      /** Forward the path without the handler's mount prefix. */
+      stripPrefix?: boolean;
+      /** Milliseconds to wait for the complete response (default 30000). */
+      timeout?: number;
+      /** Skip TLS certificate verification. */
+      insecure?: boolean;
+    }
+
+    declare interface ForwardResponse {
+      status: number;
+      statusMessage: string | null;
+      headers: KVList<string>;
+      /** Base64-encoded */
+      body_raw: string;
+    }
+
     declare interface TLSCertificate {
       subject?: Record<string, string | string[]> | null;
       issuer?: Record<string, string | string[]> | null;
@@ -130,6 +149,16 @@ export const HANDLER_TYPE_DECLARATIONS = `
     // Promise-related helpers
     declare var sleep: (ms: number) => Promise<void>;
 
+    /**
+     * Sends a request (by default, req) to another server and returns its response.
+     * Throws BadGatewayError if the response body is over 10 MB or cut off.
+     */
+    declare function forward(
+      baseUrl: string,
+      request?: HandlerRequest,
+      options?: ForwardOptions,
+    ): Promise<ForwardResponse>;
+
     // Base64 encoding/decoding functions
     declare function btoa(data: string): string;
     declare function atob(data: string): string;
@@ -182,6 +211,10 @@ export const HANDLER_TYPE_DECLARATIONS = `
 
     declare class NotImplementedError extends HandlerError {
       readonly statusCode: 501;
+    }
+
+    declare class BadGatewayError extends HandlerError {
+      readonly statusCode: 502;
     }
 
     declare class ServiceUnavailableError extends HandlerError {

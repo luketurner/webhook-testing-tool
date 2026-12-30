@@ -12,6 +12,8 @@ The body editor is disabled for `GET`, `HEAD`, and `OPTIONS`. A toast reports th
 
 Any request in the log can be sent again. Open it and choose **Resend request**. `wtt` rebuilds the request from what it recorded — method, path, query, headers, body — and sends it fresh, producing a second entry in the log rather than overwriting the first.
 
+A recorded path that starts with `//` can't be resent, because `wtt` would lose the extra slash. Use **Copy as…** and send it with cURL instead.
+
 This is the fastest way to iterate on a handler: capture a real webhook once from the service you are integrating with, then replay it as you edit.
 
 ## Sending to other hosts

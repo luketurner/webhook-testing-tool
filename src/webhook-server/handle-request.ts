@@ -31,11 +31,84 @@ import {
 } from "@/util/client-cert-verification";
 import { isBlank } from "@/util/pem";
 import { runHandlerCode } from "@/handler-runtime/run-handler-code";
+import { createForward } from "./forward/forward";
 
 type NextFunction = (error?: Error) => void;
 
 const SCRIPT_ERROR_MESSAGE =
   "Error running responder script. See application logs for more details.";
+
+// Headers that describe a forwarded body, or say how to cache it
+const FORWARDED_BODY_HEADERS: ReadonlySet<string> = new Set([
+  "accept-ranges",
+  "age",
+  "cache-control",
+  "cdn-cache-control",
+  "content-disposition",
+  "content-digest",
+  "content-encoding",
+  "content-language",
+  "content-length",
+  "content-location",
+  "content-md5",
+  "content-range",
+  "content-type",
+  "digest",
+  "etag",
+  "expires",
+  "last-modified",
+  "pragma",
+  "repr-digest",
+  "surrogate-control",
+]);
+
+// Without these the error message couldn't be decoded.
+const ENCODING_HEADERS: ReadonlySet<string> = new Set([
+  "content-encoding",
+  "content-length",
+]);
+
+/** Replaces whatever body the handler had prepared with an error message. */
+function setErrorResponse(
+  resp: HandlerResponse,
+  status: number,
+  message: string,
+): void {
+  resp.status = status;
+  resp.body = { error: message };
+
+  // AIDEV-NOTE: `body_raw` takes precedence over `body`, so a response assigned
+  // from forward() would otherwise be sent with the error status.
+  const dropped =
+    resp.body_raw === undefined ? ENCODING_HEADERS : FORWARDED_BODY_HEADERS;
+  delete resp.body_raw;
+  if (Array.isArray(resp.headers)) {
+    resp.headers = resp.headers.filter(
+      (header) => !dropped.has(String(header?.[0]).toLowerCase()),
+    );
+  }
+}
+
+// AIDEV-NOTE: The request can be deleted from the dashboard while its handlers
+// run, which takes its executions with it. That must not change the response,
+// so only log it.
+function recordExecution(record: () => unknown): void {
+  try {
+    record();
+  } catch (error) {
+    console.error("Failed to record handler execution:", error);
+  }
+}
+
+// AIDEV-NOTE: For recording a failure, where whatever the handler left behind
+// may not convert to a string (BigInt, circular references).
+function stringOrNull(stringify: () => string): string | null {
+  try {
+    return stringify();
+  } catch {
+    return null;
+  }
+}
 
 async function performJWTVerification(
   req: HandlerRequest,
@@ -146,7 +219,7 @@ async function runHandlers(
         };
 
         // Create the execution record with "running" status
-        createHandlerExecution(handlerExecution);
+        recordExecution(() => createHandlerExecution(handlerExecution));
 
         const consoleOutput: string[] = [];
 
@@ -238,9 +311,11 @@ async function runHandlers(
             return new Promise((resolve) => setTimeout(resolve, ms));
           };
 
+          const handlerReq = deepFreeze(req);
+
           try {
             await runHandlerCode(handler.code, {
-              req: deepFreeze(req),
+              req: handlerReq,
               resp,
               locals,
               ctx: deepFreeze(ctx),
@@ -249,6 +324,7 @@ async function runHandlers(
               clientCert: clientCertUtils,
               shared: shared.data,
               sleep,
+              forward: createForward(requestEvent, handlerReq),
               btoa,
               atob,
               ...HandlerErrors,
@@ -259,15 +335,22 @@ async function runHandlers(
               consoleOutput.push(unsavedKeysWarning(unsavedKeys));
             }
           }
+          // Serialized out here so that a value that can't be is the handler's
+          // error, not a failure to record.
+          const responseData = JSON.stringify(resp);
+          const localsData = JSON.stringify(locals);
+
           // Update to success status with captured data
-          updateHandlerExecution({
-            id: executionId,
-            status: "success",
-            response_data: JSON.stringify(resp),
-            locals_data: JSON.stringify(locals),
-            console_output:
-              consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
-          });
+          recordExecution(() =>
+            updateHandlerExecution({
+              id: executionId,
+              status: "success",
+              response_data: responseData,
+              locals_data: localsData,
+              console_output:
+                consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
+            }),
+          );
           next();
         } catch (e) {
           console.error("Error running script", e);
@@ -276,49 +359,51 @@ async function runHandlers(
           // Since this is deliberately thrown by the user, it's not actually an execution failure.
           if (isAbortSocketError(e)) {
             // Update execution record to show socket was aborted
-            updateHandlerExecution({
-              id: executionId,
-              status: "success",
-              response_data: null,
-              locals_data: JSON.stringify(locals),
-              console_output:
-                consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
-            });
+            recordExecution(() =>
+              updateHandlerExecution({
+                id: executionId,
+                status: "success",
+                response_data: null,
+                locals_data: stringOrNull(() => JSON.stringify(locals)),
+                console_output:
+                  consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
+              }),
+            );
             // Pass the error to the next handler to propagate the abort
             next(e);
           } else if (isHandlerError(e)) {
-            resp.status = e.statusCode;
-            resp.body = {
-              error: e.message,
-            };
+            setErrorResponse(resp, e.statusCode, e.message);
 
             // Note -- handler errors are deliberately thrown by the user to cause a certain HTTP status code.
             // So, they are not actually an "execution failure", which is why the status should be successful.
-            updateHandlerExecution({
-              id: executionId,
-              status: "success",
-              response_data: JSON.stringify(resp),
-              locals_data: JSON.stringify(locals),
-              console_output:
-                consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
-            });
+            recordExecution(() =>
+              updateHandlerExecution({
+                id: executionId,
+                status: "success",
+                response_data: stringOrNull(() => JSON.stringify(resp)),
+                locals_data: stringOrNull(() => JSON.stringify(locals)),
+                console_output:
+                  consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
+              }),
+            );
             next(e);
           } else {
-            resp.status = 500;
-            resp.body = {
-              error: SCRIPT_ERROR_MESSAGE,
-            };
+            setErrorResponse(resp, 500, SCRIPT_ERROR_MESSAGE);
 
             // Update to error status with error message and captured data
-            updateHandlerExecution({
-              id: executionId,
-              status: "error",
-              error_message: e instanceof Error ? e.message : String(e),
-              response_data: JSON.stringify(resp),
-              locals_data: JSON.stringify(locals),
-              console_output:
-                consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
-            });
+            recordExecution(() =>
+              updateHandlerExecution({
+                id: executionId,
+                status: "error",
+                error_message: stringOrNull(() =>
+                  String(e instanceof Error ? e.message : e),
+                ),
+                response_data: stringOrNull(() => JSON.stringify(resp)),
+                locals_data: stringOrNull(() => JSON.stringify(locals)),
+                console_output:
+                  consoleOutput.length > 0 ? consoleOutput.join("\n") : null,
+              }),
+            );
             next(e);
           }
         }

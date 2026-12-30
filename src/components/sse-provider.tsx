@@ -3,6 +3,7 @@ import { SSEContext, useSSE } from "@/util/hooks/use-sse";
 import { requestEventMetaSchema } from "@/request-events/schema";
 import {
   prependRequestToCache,
+  refreshForwardedRequests,
   updateRequestInCache,
 } from "@/request-events/request-cache";
 
@@ -16,6 +17,7 @@ export function SSEProvider({ children }) {
         const parsed = requestEventMetaSchema.safeParse(event.payload);
         if (parsed.success) {
           prependRequestToCache(queryClient, parsed.data);
+          refreshForwardedRequests(queryClient, parsed.data);
         } else {
           queryClient.invalidateQueries({ queryKey: ["requests"] });
         }
@@ -23,6 +25,7 @@ export function SSEProvider({ children }) {
         const parsed = requestEventMetaSchema.safeParse(event.payload);
         if (parsed.success) {
           updateRequestInCache(queryClient, parsed.data);
+          refreshForwardedRequests(queryClient, parsed.data);
         } else {
           queryClient.invalidateQueries({ queryKey: ["requests"] });
         }

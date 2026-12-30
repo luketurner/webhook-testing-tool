@@ -1,6 +1,10 @@
 import { expect, test, describe } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
-import { prependRequestToCache, updateRequestInCache } from "./request-cache";
+import {
+  prependRequestToCache,
+  refreshForwardedRequests,
+  updateRequestInCache,
+} from "./request-cache";
 import type { RequestEventPageResponse } from "./use-infinite-requests";
 import type { RequestEventMeta } from "./schema";
 import { randomUUID } from "@/util/uuid";
@@ -107,5 +111,21 @@ describe("request-cache", () => {
     updateRequestInCache(qc, meta());
     const untouched = qc.getQueryData(singleKey);
     expect(untouched).toEqual({ id: "x" });
+  });
+
+  test("refreshes only the forwarded list a request belongs to", () => {
+    const qc = new QueryClient();
+    const parentId = randomUUID();
+    const key = ["requests", parentId, "forwarded"];
+    const otherKey = ["requests", randomUUID(), "forwarded"];
+    qc.setQueryData(key, []);
+    qc.setQueryData(otherKey, []);
+
+    refreshForwardedRequests(qc, meta());
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(false);
+
+    refreshForwardedRequests(qc, meta({ parent_request_id: parentId }));
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(otherKey)?.isInvalidated).toBe(false);
   });
 });

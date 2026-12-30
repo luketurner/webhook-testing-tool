@@ -8,10 +8,13 @@ import {
   getAllRequestEventsMeta,
   getRequestEventsPage,
   deleteRequestEvent,
+  clearRequestEvents,
+  getForwardedRequestEventsMeta,
+  getRequestEventBySharedId,
 } from "./model";
 import type { RequestEvent, RequestId } from "./schema";
 import { randomUUID } from "@/util/uuid";
-import { now } from "@/util/datetime";
+import { now, timestampSchema } from "@/util/datetime";
 import { parseBase64 } from "@/util/base64";
 
 describe("request-events/model", () => {
@@ -508,6 +511,51 @@ describe("request-events/model", () => {
       const retrieved = getRequestEvent(event.id);
       expect(retrieved.request_headers).toEqual(complexHeaders);
       expect(retrieved.response_headers).toEqual(complexHeaders);
+    });
+  });
+
+  describe("forwarded requests", () => {
+    const createChild = (parent: RequestEvent, timestamp: number) =>
+      createRequestEvent({
+        ...testRequestEvent,
+        id: randomUUID(),
+        type: "outbound",
+        parent_request_id: parent.id,
+        request_timestamp: timestampSchema.parse(timestamp),
+      });
+
+    test("lists a request's forwarded requests, oldest first", () => {
+      const parent = createRequestEvent(testRequestEvent);
+      const second = createChild(parent, 2000);
+      const first = createChild(parent, 1000);
+      createRequestEvent({ ...testRequestEvent, id: randomUUID() });
+
+      const forwarded = getForwardedRequestEventsMeta(parent.id);
+      expect(forwarded.map((e) => e.id)).toEqual([first.id, second.id]);
+      expect(forwarded[0].parent_request_id).toBe(parent.id);
+    });
+
+    test("deleting the original request keeps the forwarded one, unlinked", () => {
+      const parent = createRequestEvent(testRequestEvent);
+      const child = createChild(parent, 1000);
+      deleteRequestEvent(parent.id);
+      expect(getRequestEvent(child.id).parent_request_id).toBeNull();
+    });
+
+    test("deleting everything works when requests are linked", () => {
+      createChild(createRequestEvent(testRequestEvent), 1000);
+      expect(clearRequestEvents()).toBeGreaterThanOrEqual(1);
+      expect(getAllRequestEvents()).toEqual([]);
+    });
+
+    test("shared requests don't include the link", () => {
+      const parent = createRequestEvent(testRequestEvent);
+      const child = createChild(parent, 1000);
+      updateRequestEvent({ id: child.id, shared_id: "share-token" });
+
+      const shared = getRequestEventBySharedId("share-token");
+      expect(shared?.id).toBe(child.id);
+      expect(shared).not.toHaveProperty("parent_request_id");
     });
   });
 });

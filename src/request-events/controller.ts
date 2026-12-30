@@ -3,7 +3,7 @@ import {
   getRequestEventsPage,
   getRequestEvent,
   updateRequestEvent,
-  getRequestEventBySharedId,
+  getForwardedRequestEventsMeta,
   deleteRequestEvent,
   clearRequestEvents,
   bulkDeleteRequestEvents,
@@ -75,7 +75,12 @@ export const requestEventController = {
   },
   "/api/requests/send": {
     POST: async (req) => {
-      const request = requestSchema.parse(await req.json()) as HandlerRequest;
+      const parsed = requestSchema.safeParse(await req.json());
+      if (!parsed.success) {
+        const message = parsed.error.issues.map((i) => i.message).join("; ");
+        return Response.json({ status: "error", message }, { status: 400 });
+      }
+      const request = parsed.data as HandlerRequest;
       if (request.external) {
         const { event, response } = await captureOutboundRequest(request);
         if (!response) {
@@ -155,6 +160,9 @@ export const requestEventController = {
       deleteRequestEvent(req.params.id);
       return Response.json({ status: "ok" });
     },
+  },
+  "/api/requests/:id/forwarded": {
+    GET: (req) => Response.json(getForwardedRequestEventsMeta(req.params.id)),
   },
   "/api/requests/:id/share": {
     POST: async (req) => {

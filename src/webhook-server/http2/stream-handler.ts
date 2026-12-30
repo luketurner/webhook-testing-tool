@@ -5,6 +5,7 @@ import http2, {
 } from "node:http2";
 import { EXCLUDE_HEADER_MAP } from "@/config";
 import { fromBufferLike } from "@/util/base64";
+import { fromObject } from "@/util/kv-list";
 import type { HttpMethod } from "@/util/http";
 import {
   extractClientCertChain,
@@ -12,19 +13,21 @@ import {
   type ExtractTlsInfoOptions,
 } from "../tls-info";
 import {
-  processRequest,
+  processRequestSafely,
   EMPTY_SENT,
   type NormalizedRequest,
   type Responder,
 } from "../process-request";
 import { extractHttp2Info } from "./metadata";
+import { groupHeaderValues } from "../header-values";
+import { parseRequestTarget } from "../request-target";
 import { splitPseudoHeaders, stripForbiddenResponseHeaders } from "./headers";
 
 function createHttp2Responder(stream: ServerHttp2Stream): Responder {
   return {
     send(outcome) {
       return new Promise((resolve) => {
-        if (stream.destroyed) {
+        if (stream.destroyed || stream.headersSent) {
           resolve(EMPTY_SENT);
           return;
         }
@@ -54,10 +57,16 @@ function createHttp2Responder(stream: ServerHttp2Stream): Responder {
             ? Buffer.from(JSON.stringify({ status: outcome.status }))
             : outcome.body;
 
-        const responseHeaders: Record<string, string> = {};
-        for (const [key, value] of headers) {
-          responseHeaders[key] = value.toString();
-        }
+        // AIDEV-NOTE: Names are lowercased as they are on the wire. Otherwise a
+        // "Date" header isn't recognized as the same one the runtime adds, and
+        // respond() throws because of the duplicate.
+        const responseHeaders: Record<string, string | string[]> =
+          Object.fromEntries(
+            groupHeaderValues(headers).map(([name, value]) => [
+              name.toLowerCase(),
+              value,
+            ]),
+          );
         if (outcome.body === null && !hasContentType(headers)) {
           responseHeaders["content-type"] = "application/json";
         }
@@ -73,7 +82,7 @@ function createHttp2Responder(stream: ServerHttp2Stream): Responder {
             // res.getHeaders() and so also captures runtime-added headers such as
             // content-length and date — this does not reflect headers nghttp2 adds
             // on the wire.
-            headers: Object.entries(responseHeaders),
+            headers: fromObject(responseHeaders),
             body,
           });
         });
@@ -98,12 +107,10 @@ function normalizeHttp2Request(
   const filtered = regular.filter(([key]) => !EXCLUDE_HEADER_MAP[key]);
 
   const rawPath = pseudo.find(([key]) => key === ":path")?.[1] ?? "/";
-  const authority =
-    pseudo.find(([key]) => key === ":authority")?.[1] ?? "localhost";
   const method = (pseudo.find(([key]) => key === ":method")?.[1] ??
     "GET") as HttpMethod;
 
-  const url = new URL(rawPath, `https://${authority}`);
+  const url = parseRequestTarget(rawPath);
 
   return {
     method,
@@ -140,19 +147,9 @@ export function handleHttp2Stream(
   // so it is always safe to wait for it before processing.
   stream.on("end", () => {
     const body = Buffer.concat(chunks);
-    const normalized = normalizeHttp2Request(
-      stream,
-      headers,
-      flags,
-      body,
-      tlsOptions,
+    void processRequestSafely(
+      () => normalizeHttp2Request(stream, headers, flags, body, tlsOptions),
+      createHttp2Responder(stream),
     );
-
-    processRequest(normalized, createHttp2Responder(stream)).catch((err) => {
-      console.error("Error processing HTTP/2 request:", err);
-      if (!stream.destroyed) {
-        stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR);
-      }
-    });
   });
 }
