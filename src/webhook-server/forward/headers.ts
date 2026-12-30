@@ -88,6 +88,22 @@ function isCompressedAs(
   return result.kind === "decoded" || result.kind === "too-large";
 }
 
+/** Whether a body the handler passed to forward() needs Content-Encoding. */
+function isStillEncoded(
+  body: string | null | undefined,
+  encoding: string,
+  event: RequestEvent,
+): boolean {
+  // The decoded body, unless WTT couldn't decode it and it's still as sent.
+  if (body === event.request_body) return !event.request_body_encoded;
+  // The client's own bytes. No strict check: they were decoded leniently, so
+  // they can be a raw deflate stream.
+  if (event.request_body_encoded && body === event.request_body_encoded) {
+    return true;
+  }
+  return isCompressedAs(body, encoding);
+}
+
 /** The exact headers to send downstream, in order. */
 export function buildForwardedRequestHeaders(
   event: RequestEvent,
@@ -111,16 +127,14 @@ export function buildForwardedRequestHeaders(
 
   // AIDEV-NOTE: WTT decodes the request body before handlers see it, but the
   // client's Content-Encoding header is still there. Passing it on would
-  // describe a body we aren't sending, unless the handler replaced the body
-  // with one it compressed itself. A body WTT couldn't decode is still as sent,
-  // so it keeps the header.
+  // describe a body we aren't sending, unless the handler passed on the bytes
+  // as sent or replaced the body with one it compressed itself. A body WTT
+  // couldn't decode is still as sent, so it keeps the header.
   const contentEncoding = findHeader(given, "content-encoding");
   if (
     contentEncoding !== undefined &&
     contentEncoding === findHeader(event.request_headers, "content-encoding") &&
-    (request.body === event.request_body
-      ? !!event.request_body_encoded
-      : !isCompressedAs(request.body, contentEncoding))
+    !isStillEncoded(request.body, contentEncoding, event)
   ) {
     dropped.add("content-encoding");
   }

@@ -453,6 +453,29 @@ describe("forward()", () => {
     });
   });
 
+  test.each<[string, Buffer]>([
+    ["gzip", gzipSync("plain text")],
+    ["deflate", deflateRawSync("plain text")],
+  ])(
+    "keeps Content-Encoding if the handler sends the %s bytes as sent",
+    async (encoding, sent) => {
+      const { event, req } = inbound({
+        request_method: "POST",
+        request_headers: [["content-encoding", encoding]],
+        request_body: b64("plain text"),
+        request_body_encoded: b64(sent),
+      });
+      await createForward(event, req)(baseUrl, {
+        ...req,
+        body: event.request_body_encoded,
+      });
+      expect(headerValues(received[0].headers, "content-encoding")).toEqual([
+        encoding,
+      ]);
+      expect(received[0].body.equals(sent)).toBe(true);
+    },
+  );
+
   describe("a body the handler replaced", () => {
     const post = () =>
       inbound({

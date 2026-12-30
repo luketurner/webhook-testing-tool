@@ -8,7 +8,12 @@ import { randomUUID } from "@/util/uuid";
 import { now } from "@/util/datetime";
 import { fromBufferLike, parseBase64 } from "@/util/base64";
 import type { KVList } from "@/util/kv-list";
-import { decodeContentEncoding, toLoggedBody } from "@/util/decode-body";
+import {
+  decodeContentEncoding,
+  MAX_DECOMPRESSED_SIZE,
+  toLoggedBody,
+  type LoggedBody,
+} from "@/util/decode-body";
 
 // Callers can get a much larger body than the log keeps, but not an unlimited
 // one, because the server they sent to controls how far it expands.
@@ -51,9 +56,10 @@ export async function captureOutboundRequest(request: HandlerRequest): Promise<{
     response = await sendWebhookRequest(req, undefined, { decompress: false });
     const responseHeaders = [...response.headers.entries()];
     const sent = Buffer.from(await response.arrayBuffer());
-    ({ decoded, encoded } = toLoggedBody(sent, responseHeaders));
-    // Not decoded for the log doesn't have to mean not decoded for the caller.
-    callerBody = encoded ? decoded : decodeForCaller(sent, responseHeaders);
+    ({ decoded, encoded, callerBody } = decodeResponseBody(
+      sent,
+      responseHeaders,
+    ));
   } catch {
     const updated = updateRequestEvent({
       id: event.id,
@@ -79,16 +85,28 @@ export async function captureOutboundRequest(request: HandlerRequest): Promise<{
 }
 
 /**
- * Undoes the response's Content-Encoding, as fetch() would have, up to
- * MAX_CALLER_DECOMPRESSED_SIZE. Returns the body as sent if that fails.
+ * Undoes the response's Content-Encoding once, for both the caller and the log.
+ * The caller gets it decoded, as fetch() would have, up to
+ * MAX_CALLER_DECOMPRESSED_SIZE. The log follows toLoggedBody's rule, with its
+ * smaller cap. Both get the body as sent if decoding fails.
  */
-function decodeForCaller(body: Buffer, headers: KVList<string>): Buffer {
+function decodeResponseBody(
+  sent: Buffer,
+  headers: KVList<string>,
+): LoggedBody & { callerBody: Buffer } {
   const result = decodeContentEncoding(
-    body,
+    sent,
     headers,
     MAX_CALLER_DECOMPRESSED_SIZE,
   );
-  return result.kind === "decoded" ? result.body : body;
+  if (result.kind !== "decoded") {
+    return { decoded: sent, encoded: null, callerBody: sent };
+  }
+  const logged =
+    result.body.length <= MAX_DECOMPRESSED_SIZE
+      ? { decoded: result.body, encoded: sent }
+      : { decoded: sent, encoded: null };
+  return { ...logged, callerBody: result.body };
 }
 
 function loggedRequestBody(
