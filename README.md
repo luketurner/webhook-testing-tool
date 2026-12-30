@@ -1,9 +1,7 @@
 # Webhook Testing Tool (wtt)
 
-> [!NOTE]
-> This README is for `v2` of webhook-testing-tool.
->
-> The README and code for `v1` are available at: https://github.com/luketurner/webhook-testing-tool/releases/tag/v1.
+> [!WARNING]
+> **AI Disclosure:** This project, including code and documentation, is an experimental testbed for AI-assisted development. While I do review (most) code changes, and I use the app myself, I deliberately remain more "hands-off" on this project than I do with others. (Side note, this README itself is still human written/maintained, with AI input only for corrections.)
 
 <div style="max-width:500px; margin:auto;">
 
