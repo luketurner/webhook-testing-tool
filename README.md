@@ -44,6 +44,7 @@
 - **:email: Emails**: Optionally receives email over SMTP. View messages rendered as in a mail client (with remote content blocked by default), or inspect headers, attachments, and the raw source. See [emails.md](./src/docs/emails.md).
 - **:robot: MCP Server**: Connect to `wtt` with your AI agent of choice to automate testing workflows. See [mcp.md](./src/docs/mcp.md).
 - **:outbox_tray: Send HTTP Requests**: In addition to receiving HTTP requests, `wtt` can also send requests to arbitrary URLs and log the response. See [sending-requests.md](./src/docs/sending-requests.md).
+- **:arrow_forward: Configurable forwarding**: Handlers can forward HTTP requests to downstream systems, with optional URL rewriting, header editing, etc. Allows `wtt` to serve as a reverse proxy for inspecting traffic or kludging apps together (note, I don't recommend using `wtt` as a reverse proxy in security-related contexts or with sensitive data).
 
 ## Limitations
 
