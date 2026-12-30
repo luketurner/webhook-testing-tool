@@ -1,0 +1,37 @@
+$ curl -si --http1.1 -X POST http://localhost:3000/echo -H "content-encoding: gzip" --data-binary @req.json.gz
+HTTP/1.1 200 OK
+X-Powered-By: Express
+content-type: text/plain; charset=utf-8
+Content-Length: 33
+ETag: W/"21-vAc6qO7I7HcyqAzd3r/0S+2optw"
+Date: Wed, 30 Dec 2026 22:53:54 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"event":"order.created","id":42}
+
+$ curl -si --http1.1 -X POST http://localhost:3000/echo -H "content-encoding: br" --data-binary @req.json.br
+HTTP/1.1 200 OK
+X-Powered-By: Express
+content-type: text/plain; charset=utf-8
+Content-Length: 33
+ETag: W/"21-vAc6qO7I7HcyqAzd3r/0S+2optw"
+Date: Wed, 30 Dec 2026 22:53:54 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"event":"order.created","id":42}
+
+$ curl -sik --http2 -X POST https://localhost:3443/echo -H "content-encoding: gzip" --data-binary @req.json.gz
+HTTP/2 200 
+content-type: text/plain
+date: Wed, 30 Dec 2026 22:53:54 GMT
+
+{"event":"order.created","id":42}
+
+$ curl -sik --http2 -X POST https://localhost:3443/echo -H "content-encoding: br" --data-binary @req.json.br
+HTTP/2 200 
+content-type: text/plain
+date: Wed, 30 Dec 2026 22:53:54 GMT
+
+{"event":"order.created","id":42}

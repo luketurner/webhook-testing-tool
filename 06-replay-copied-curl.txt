@@ -1,0 +1,30 @@
+# Replaying the copied "Editable" cURL command
+$ bash curl-editable.sh
+curl --globoff -X 'POST' \
+  -H 'Host: localhost:3000' \
+  -H 'User-Agent: curl/8.5.0' \
+  -H 'Accept: */*' \
+  -H 'Content-Type: application/json' \
+  --data-raw '{"event":"order.created","id":42}' \
+  'http://localhost:3000/echo'
+--- response body (handler echoes req.body):
+{"event":"order.created","id":42}
+
+# Replaying the copied "As sent" cURL command
+$ bash curl-as-sent.sh
+printf -- '\037\213\010\010\202\2135k\000\003req.json\000\253VJ-K\315+Q\262R\312/JI-\322K.JM,IMQ\322Q\312LQ\26221\252\005\000\013W\303{!\000\000\000' |
+curl --globoff -X 'POST' \
+  -H 'Host: localhost:3000' \
+  -H 'User-Agent: curl/8.5.0' \
+  -H 'Accept: */*' \
+  -H 'Content-Encoding: gzip' \
+  -H 'Content-Type: application/json' \
+  -H 'Content-Length: 62' \
+  --data-binary @- \
+  'http://localhost:3000/echo'
+--- response body (handler echoes req.body):
+{"event":"order.created","id":42}
+
+# How WTT stored the two replays (newest first: As sent, then Editable)
+/echo request_body: {"event":"order.created","id":42} | encoded: 62 bytes
+/echo request_body: {"event":"order.created","id":42} | encoded: null

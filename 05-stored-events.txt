@@ -1,0 +1,46 @@
+# Stored events (GET /api/requests/<id>); text bodies shown as text, encoded bodies as hex
+inbound GET /proxy/gzip (HTTP/1.1)
+  request_body:          null
+  request_body_encoded:  null
+  response_body:         80 bytes: "{\n  \"message\": \"hello from the upstream\",\n  \"items"
+  response_body_encoded: 90 bytes: 1f 8b 08 00 00 00 00 00 00 03 25 c5 …
+outbound GET http://localhost:8099/proxy/gzip (HTTP/-)
+  request_body:          null
+  request_body_encoded:  null
+  response_body:         80 bytes: "{\n  \"message\": \"hello from the upstream\",\n  \"items"
+  response_body_encoded: 90 bytes: 1f 8b 08 00 00 00 00 00 00 03 25 c5 …
+inbound GET /proxy/br (HTTP/1.1)
+  request_body:          null
+  request_body_encoded:  null
+  response_body:         80 bytes: "{\n  \"message\": \"hello from the upstream\",\n  \"items"
+  response_body_encoded: 63 bytes: 1b 4f 00 00 04 4a 3d 7f a1 cb 73 a5 …
+inbound POST /echo (HTTP/1.1)
+  request_body:          33 bytes: "{\"event\":\"order.created\",\"id\":42}"
+  request_body_encoded:  62 bytes: 1f 8b 08 08 82 8b 35 6b 00 03 72 65 …
+  response_body:         33 bytes: "{\"event\":\"order.created\",\"id\":42}"
+  response_body_encoded: null
+inbound POST /echo (HTTP/1.1)
+  request_body:          33 bytes: "{\"event\":\"order.created\",\"id\":42}"
+  request_body_encoded:  34 bytes: 1b 20 00 00 04 6a 72 e4 c7 bf 87 16 …
+  response_body:         33 bytes: "{\"event\":\"order.created\",\"id\":42}"
+  response_body_encoded: null
+inbound POST /echo (HTTP/2.0)
+  request_body:          33 bytes: "{\"event\":\"order.created\",\"id\":42}"
+  request_body_encoded:  62 bytes: 1f 8b 08 08 82 8b 35 6b 00 03 72 65 …
+  response_body:         33 bytes: "{\"event\":\"order.created\",\"id\":42}"
+  response_body_encoded: null
+inbound POST /echo (HTTP/2.0)
+  request_body:          33 bytes: "{\"event\":\"order.created\",\"id\":42}"
+  request_body_encoded:  34 bytes: 1b 20 00 00 04 6a 72 e4 c7 bf 87 16 …
+  response_body:         33 bytes: "{\"event\":\"order.created\",\"id\":42}"
+  response_body_encoded: null
+inbound POST /echo (HTTP/1.1)
+  request_body:          8 bytes: "not gzip"
+  request_body_encoded:  null
+  response_body:         8 bytes: "not gzip"
+  response_body_encoded: null
+outbound GET http://localhost:8099/outbound-gzip (HTTP/-)
+  request_body:          null
+  request_body_encoded:  null
+  response_body:         80 bytes: "{\n  \"message\": \"hello from the upstream\",\n  \"items"
+  response_body_encoded: 90 bytes: 1f 8b 08 00 00 00 00 00 00 03 25 c5 …
