@@ -62,11 +62,17 @@ export function contentEncodings(headers: KVList<string>): string[] {
     .filter((encoding) => encoding && encoding !== "identity");
 }
 
+export interface DecodeOptions {
+  /** Require "deflate" data to be zlib-wrapped, with no raw deflate fallback. */
+  strictDeflate?: boolean;
+}
+
 /** Undoes the Content-Encoding the headers describe. */
 export function decodeContentEncoding(
   body: Buffer,
   headers: KVList<string>,
   maxOutputLength: number = MAX_DECOMPRESSED_SIZE,
+  { strictDeflate = false }: DecodeOptions = {},
 ): DecodeResult {
   // Undone from the last one applied.
   const encodings = contentEncodings(headers).reverse();
@@ -75,7 +81,10 @@ export function decodeContentEncoding(
 
   let decoded = body;
   for (const encoding of encodings) {
-    const decode = DECODERS.get(encoding);
+    const decode =
+      strictDeflate && encoding === "deflate"
+        ? inflateSync
+        : DECODERS.get(encoding);
     if (!decode) return { kind: "undecodable" };
     try {
       decoded = decode(decoded, { maxOutputLength });

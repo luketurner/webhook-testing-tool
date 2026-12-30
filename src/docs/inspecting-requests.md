@@ -28,6 +28,8 @@ A body sent with a `Content-Encoding` (`gzip`, `deflate`, `br` or `zstd`, up to 
 
 When a body was decoded, its panel has a **Decoded** / **As sent (gzip)** toggle, named after its `Content-Encoding`. The as-sent view opens in Hex, since compressed data isn't text, and its download is the compressed bytes. A body that couldn't be decoded (an unknown encoding, or corrupt data) is stored as it was sent, with no toggle. Requests recorded before this was added keep the body they were stored with.
 
+The log decodes at most 10 MB, and stores a larger body as it was sent. For an external request sent from the dashboard or the MCP `send-http-request` tool, the response body returned to the sender is decoded up to 100 MB.
+
 ## Copying a request
 
 **Copy request as…** re-expresses a captured request as something you can paste elsewhere:

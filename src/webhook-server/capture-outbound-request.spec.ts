@@ -4,6 +4,7 @@ import { getRequestEvent } from "@/request-events/model";
 import type { HandlerRequest } from "./schema";
 import { gzipSync } from "node:zlib";
 import { parseBase64 } from "@/util/base64";
+import { MAX_DECOMPRESSED_SIZE } from "@/util/decode-body";
 
 describe("captureOutboundRequest", () => {
   const server = Bun.serve({
@@ -103,6 +104,38 @@ describe("captureOutboundRequest", () => {
       );
       // The request records only the headers that were asked for.
       expect(stored.request_headers).toEqual([]);
+    });
+
+    test.each([
+      ["over the log's size cap", "gzip", MAX_DECOMPRESSED_SIZE + 1],
+      ["over the caller's size cap", "gzip", 100 * 1024 * 1024 + 1],
+      ["in an unknown encoding", "compress", 100],
+    ])("handles a response %s", async (_, encoding, size) => {
+      const plain = Buffer.alloc(size, "a");
+      const sent = encoding === "gzip" ? gzipSync(plain) : plain;
+      const server = Bun.serve({
+        port: 0,
+        fetch: () =>
+          new Response(sent, { headers: { "content-encoding": encoding } }),
+      });
+      try {
+        const { event, body } = await captureOutboundRequest({
+          ...request(),
+          url: `http://localhost:${server.port}/`,
+        });
+        // The caller gets it decoded if possible, up to its own larger cap.
+        const decodable = encoding === "gzip" && size <= 100 * 1024 * 1024;
+        const expected = decodable ? plain : sent;
+        expect(Buffer.from(body!, "base64").equals(expected)).toBe(true);
+        // The log keeps it as sent.
+        const stored = getRequestEvent(event.id);
+        expect(Buffer.from(stored.response_body!, "base64").equals(sent)).toBe(
+          true,
+        );
+        expect(stored.response_body_encoded ?? null).toBeNull();
+      } finally {
+        await server.stop(true);
+      }
     });
 
     test("sends the request's own Accept-Encoding", async () => {

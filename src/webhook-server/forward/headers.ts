@@ -3,7 +3,10 @@ import type { RequestEvent } from "@/request-events/schema";
 import type { KVList } from "@/util/kv-list";
 import { keepLastSingleValues } from "../header-values";
 import type { ForwardOptions, ForwardRequest } from "./arguments";
-import { decodeContentEncoding } from "@/util/decode-body";
+import {
+  decodeContentEncoding,
+  MAX_DECOMPRESSED_SIZE,
+} from "@/util/decode-body";
 
 // RFC 9110 section 7.6.1: these describe a single connection, so a proxy must
 // not pass them on.
@@ -74,9 +77,13 @@ function isCompressedAs(
   body: string | null | undefined,
   encoding: string,
 ): boolean {
-  const result = decodeContentEncoding(Buffer.from(body ?? "", "base64"), [
-    ["content-encoding", encoding],
-  ]);
+  // Strict, because uncompressed bytes can pass for a raw deflate stream.
+  const result = decodeContentEncoding(
+    Buffer.from(body ?? "", "base64"),
+    [["content-encoding", encoding]],
+    MAX_DECOMPRESSED_SIZE,
+    { strictDeflate: true },
+  );
   // Only data that decompresses can outgrow the limit.
   return result.kind === "decoded" || result.kind === "too-large";
 }

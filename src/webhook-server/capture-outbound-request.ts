@@ -7,7 +7,12 @@ import { sendWebhookRequest } from "./send-request";
 import { randomUUID } from "@/util/uuid";
 import { now } from "@/util/datetime";
 import { fromBufferLike, parseBase64 } from "@/util/base64";
-import { toLoggedBody } from "@/util/decode-body";
+import type { KVList } from "@/util/kv-list";
+import { decodeContentEncoding, toLoggedBody } from "@/util/decode-body";
+
+// Callers can get a much larger body than the log keeps, but not an unlimited
+// one, because the server they sent to controls how far it expands.
+const MAX_CALLER_DECOMPRESSED_SIZE = 100 * 1024 * 1024;
 
 // Sends an external request and records it as an "outbound" RequestEvent,
 // mirroring the create->update lifecycle that processRequest uses for inbound
@@ -40,14 +45,15 @@ export async function captureOutboundRequest(request: HandlerRequest): Promise<{
   let response: Response;
   let decoded: Buffer;
   let encoded: Buffer | null;
+  let callerBody: Buffer;
   try {
     // Undecoded, so the log can keep the body as sent as well.
     response = await sendWebhookRequest(req, undefined, { decompress: false });
     const responseHeaders = [...response.headers.entries()];
-    ({ decoded, encoded } = toLoggedBody(
-      Buffer.from(await response.arrayBuffer()),
-      responseHeaders,
-    ));
+    const sent = Buffer.from(await response.arrayBuffer());
+    ({ decoded, encoded } = toLoggedBody(sent, responseHeaders));
+    // Not decoded for the log doesn't have to mean not decoded for the caller.
+    callerBody = encoded ? decoded : decodeForCaller(sent, responseHeaders);
   } catch {
     const updated = updateRequestEvent({
       id: event.id,
@@ -69,8 +75,20 @@ export async function captureOutboundRequest(request: HandlerRequest): Promise<{
     response_timestamp: now(),
   });
   appEvents.emit("request:updated", updated);
-  // Callers get the decoded body, as fetch() would have returned it.
-  return { event: updated, response, body: decoded.toString("base64") };
+  return { event: updated, response, body: callerBody.toString("base64") };
+}
+
+/**
+ * Undoes the response's Content-Encoding, as fetch() would have, up to
+ * MAX_CALLER_DECOMPRESSED_SIZE. Returns the body as sent if that fails.
+ */
+function decodeForCaller(body: Buffer, headers: KVList<string>): Buffer {
+  const result = decodeContentEncoding(
+    body,
+    headers,
+    MAX_CALLER_DECOMPRESSED_SIZE,
+  );
+  return result.kind === "decoded" ? result.body : body;
 }
 
 function loggedRequestBody(

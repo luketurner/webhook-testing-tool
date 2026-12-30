@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { gzipSync } from "node:zlib";
+import { deflateRawSync, deflateSync, gzipSync } from "node:zlib";
 import { decodeBody, decodeContentEncoding, toLoggedBody } from "./decode-body";
 
 const text = Buffer.from("hello");
@@ -58,6 +58,18 @@ describe("decodeContentEncoding()", () => {
     expect(
       decodeContentEncoding(text, [["content-encoding", "compress"]]),
     ).toEqual({ kind: "undecodable" });
+  });
+});
+
+describe("decodeContentEncoding() with strictDeflate", () => {
+  const decode = (body: Buffer) =>
+    decodeContentEncoding(body, [["content-encoding", "deflate"]], 100, {
+      strictDeflate: true,
+    });
+
+  test("accepts only zlib-wrapped deflate", () => {
+    expect(decode(deflateSync(text))).toEqual({ kind: "decoded", body: text });
+    expect(decode(deflateRawSync(text))).toEqual({ kind: "undecodable" });
   });
 });
 

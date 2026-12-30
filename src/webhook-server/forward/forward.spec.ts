@@ -528,6 +528,16 @@ describe("forward()", () => {
       });
       expect(headerValues(received[0].headers, "content-encoding")).toEqual([]);
     });
+
+    test("drops Content-Encoding for bytes that parse as raw deflate", async () => {
+      const { event, req } = postDeflate();
+      // An empty final block, which inflateRawSync accepts, ignoring the rest.
+      await createForward(event, req)(baseUrl, {
+        ...req,
+        body: b64(Buffer.from("\x03\x00 plain bytes")),
+      });
+      expect(headerValues(received[0].headers, "content-encoding")).toEqual([]);
+    });
   });
 
   describe("bodies", () => {
