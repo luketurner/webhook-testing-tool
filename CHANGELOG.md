@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.15.0 (2026-12-30)
+
+- The dashboard has a new look, with the sections as tabs in the header, a resizable list pane beside each page, and the manual in a side panel. ([#48](https://github.com/luketurner/webhook-testing-tool/pull/48), [`fc1f683`](https://github.com/luketurner/webhook-testing-tool/commit/fc1f6838d90f45de57c4762f56728de457fa0857))
+- Added dark mode, which follows your browser setting by default and can be changed with the color scheme menu in the header. ([#57](https://github.com/luketurner/webhook-testing-tool/pull/57), [`cb3074a`](https://github.com/luketurner/webhook-testing-tool/commit/cb3074ab3682ac667ac0f0cb522d7887441759f5))
+- Fixed the "Archive request" menu item failing on the request page, and added "Unarchive request" for archived requests. ([#58](https://github.com/luketurner/webhook-testing-tool/pull/58), [`60ab7ea`](https://github.com/luketurner/webhook-testing-tool/commit/60ab7ea5092384c51492323eab8034f08e291c7a))
+- Added an Archive and Unarchive button to the TCP connection page. ([#58](https://github.com/luketurner/webhook-testing-tool/pull/58), [`60ab7ea`](https://github.com/luketurner/webhook-testing-tool/commit/60ab7ea5092384c51492323eab8034f08e291c7a))
+- Archiving a request or TCP connection that does not exist through the API now returns a 404 error instead of a 500 error. ([#58](https://github.com/luketurner/webhook-testing-tool/pull/58), [`60ab7ea`](https://github.com/luketurner/webhook-testing-tool/commit/60ab7ea5092384c51492323eab8034f08e291c7a))
+- Fixed links to TCP handlers from TCP handler executions going to a page that did not exist. ([#48](https://github.com/luketurner/webhook-testing-tool/pull/48), [`fc1f683`](https://github.com/luketurner/webhook-testing-tool/commit/fc1f6838d90f45de57c4762f56728de457fa0857))
+
+---
+
 ## 2.14.1 (2026-12-28)
 
 - Fixed TCP handlers that throw an error stopping the whole server. The client now gets `error\n`, the error and console output are recorded on the execution, and the connection stays open. See [tcp-handlers.md](./src/docs/tcp-handlers.md) for details. ([#44](https://github.com/luketurner/webhook-testing-tool/pull/44), [`4e32b57`](https://github.com/luketurner/webhook-testing-tool/commit/4e32b572ee66b95c7fccd5e6373cce056574dfa1))
