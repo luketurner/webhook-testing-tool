@@ -4,7 +4,7 @@
  *
  *   up <pr>       create the sandbox if missing, deploy the PR head, restart
  *   refresh <pr>  like up, but never creates an instance
- *   link <pr>     mint a fresh signed dashboard link (7 days)
+ *   link <pr>     mint fresh signed dashboard and webhook links (7 days)
  *   status <pr>   show the instance and what it runs
  *   destroy <pr>  delete the instance (and any duplicates) for good
  *
