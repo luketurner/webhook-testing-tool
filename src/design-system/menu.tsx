@@ -1,4 +1,4 @@
-import { Menu as MantineMenu } from "@mantine/core";
+import { Menu as MantineMenu, Text as MantineText } from "@mantine/core";
 import { Fragment, type ReactElement } from "react";
 import { useNavigate } from "react-router";
 import { Check, type Icon } from "./icons";
@@ -12,6 +12,8 @@ export type MenuEntry =
       to?: string;
       danger?: boolean;
       disabled?: boolean;
+      /** A second, smaller line under the label, e.g. why it's disabled. */
+      description?: string;
       /** Shows a check mark (and aria-current) on the chosen one of a set of options. */
       checked?: boolean;
       /** Submenu. */
@@ -90,6 +92,11 @@ function MenuEntries({ items }: { items: MenuEntry[] }) {
               onClick={() => (item.to ? navigate(item.to) : item.onSelect?.())}
             >
               {item.label}
+              {item.description && (
+                <MantineText size="xs" c="dimmed">
+                  {item.description}
+                </MantineText>
+              )}
             </MantineMenu.Item>
           </Fragment>
         );

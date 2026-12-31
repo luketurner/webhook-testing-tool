@@ -14,6 +14,7 @@ import {
 } from "@/design-system";
 import { CopyRequestDialog } from "./copy-request-dialog";
 import { CopyResponseDialog } from "./copy-response-dialog";
+import { isSendableMethod } from "@/util/http";
 import type { RequestEvent } from "./schema";
 import { useRequestActions } from "./use-request-actions";
 
@@ -22,6 +23,11 @@ export function RequestActionsMenu({ request }: { request: RequestEvent }) {
   const actions = useRequestActions(request.id);
   const [copyRequestOpen, setCopyRequestOpen] = useState(false);
   const [copyResponseOpen, setCopyResponseOpen] = useState(false);
+  // WTT can only send, and match handlers on, the methods in HTTP_METHODS.
+  const sendable = isSendableMethod(request.request_method);
+  const unsendableReason = sendable
+    ? undefined
+    : `WTT can't send ${request.request_method} requests`;
 
   return (
     <>
@@ -33,6 +39,8 @@ export function RequestActionsMenu({ request }: { request: RequestEvent }) {
             label: "Resend request",
             icon: RotateCcw,
             onSelect: () => actions.resend(request),
+            disabled: !sendable,
+            description: unsendableReason,
           },
           ...(request.type !== "outbound"
             ? [
@@ -40,6 +48,8 @@ export function RequestActionsMenu({ request }: { request: RequestEvent }) {
                   label: "Create handler for request",
                   icon: Plus,
                   onSelect: () => actions.createHandler(request),
+                  disabled: !sendable,
+                  description: unsendableReason,
                 },
               ]
             : []),
