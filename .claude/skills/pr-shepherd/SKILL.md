@@ -67,6 +67,8 @@ Hand off to Luke if **any** of these hold:
 
 ## 3a. Auto-merge
 
+At the start of this step, and again right before the merge call, re-fetch the PR and its comments. Don't approve or merge if it has an unanswered needs-Luke `claude-agent:sync` comment, or carries `needs-human-review` and Luke hasn't said to merge since the latest handoff: treat it as handed off and wait for Luke (step 4).
+
 Run the full `bun test` on the head commit. Confirm `mergeable` is true and that every `pr-checks` job (test, format, compile, build) has passed on the head commit (`gh api repos/luketurner/webhook-testing-tool/commits/<sha>/check-runs`). The `claude-review` check is expected to be failing at this point; that's the gate this step opens. If the other checks are still running, end the turn and let the CI event wake you. Then:
 
 1. Post the approval review, bound to the reviewed head commit (first line is the marker, then a one-line summary, then the standard footer):
