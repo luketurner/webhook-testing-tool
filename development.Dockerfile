@@ -14,7 +14,7 @@ RUN bun install --frozen-lockfile
 # Copy application code
 COPY --link . .
 
-RUN bun run build -- bun-linux-x64
+RUN bun run build -t bun-linux-x64 --skip-compress
 
 # Start the server by default, this can be overwritten at runtime
 EXPOSE 3000
