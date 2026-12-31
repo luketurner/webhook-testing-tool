@@ -14,7 +14,7 @@
 - **Single-file executable**: Released as a single-file executable for easy, zero-dependency deployment. Just download and run the binary.
 - **No external database**: Uses SQLite and the local filesystem for data storage. There is no need for an external database.
 - **Configured with environment variables**: Exclusively configured via environment variables. See [Configuration](#configuration) section for details.
-- **Single-user login**: The `wtt`admin dashboard supports email/password authentication. The admin user's email and password are configured via environment variables.
+- **Single-user login**: The `wtt` admin dashboard supports email/password authentication. The admin user's email and password are configured via environment variables.
 - **HTTPS support with Let's Encrypt**: Supports built-in TLS termination using either self-signed certificates or Let's Encrypt certificates via the `http-01` ACME challenge. (Let's Encrypt support is WIP)
 
 ## Features
@@ -190,9 +190,6 @@ Some other useful commands:
 ```bash
 # production build
 bun run build
-
-# Publish a new release: in a PR, add a CHANGELOG.md entry and bump the
-# package.json version. Merging it to main tags the version and publishes the release.
 ```
 
 ## AI-assisted development
