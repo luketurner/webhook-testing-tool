@@ -14,6 +14,12 @@
 # `sandbox` gets new commits or is closed. It has its own concurrency groups so
 # sandbox events never cancel a pending review fire, or the other way round.
 #
+# The `main-updated` job runs when a PR merges into main. It fires the
+# shepherd once for every other open, non-draft PR by Luke, with event
+# `main-updated:pull_request.closed`. Each run follows the pr-sync skill:
+# it merges main into that PR, resolves conflicts and fixes what main's
+# changes broke, pushing only when something needed changing.
+#
 # Setup (repository secrets):
 #   CLAUDE_PR_SHEPHERD_FIRE_URL  the task's Fire URL
 #   CLAUDE_PR_SHEPHERD_TOKEN     the task's API token
@@ -115,3 +121,49 @@ jobs:
             -H "anthropic-version: 2023-06-01" \
             -H "Content-Type: application/json" \
             -d "$body"
+
+  main-updated:
+    concurrency:
+      group: claude-pr-main-updated-${{ github.event.pull_request.number }}
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.sender.login == 'luketurner'
+    permissions:
+      pull-requests: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fire scheduled task for each open PR
+        env:
+          FIRE_URL: ${{ secrets.CLAUDE_PR_SHEPHERD_FIRE_URL }}
+          TOKEN: ${{ secrets.CLAUDE_PR_SHEPHERD_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MERGED: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$FIRE_URL" ] || [ -z "$TOKEN" ]; then
+            echo "::warning::Claude PR shepherd secrets are not set; skipping."
+            exit 0
+          fi
+          # Open, non-draft PRs into main by Luke, minus the merged one and
+          # release PRs (the release skill owns those).
+          prs=$(gh api "repos/$REPO/pulls?state=open&base=main&per_page=100" \
+            | jq -r --arg m "$MERGED" '.[]
+              | select(.draft | not)
+              | select(.user.login == "luketurner")
+              | select((.number | tostring) != $m)
+              | select((.body // "") | startswith("<!-- claude-agent:release -->") | not)
+              | .number')
+          for pr in $prs; do
+            echo "Firing pr-sync for #$pr"
+            body=$(jq -n --arg p "$pr" --arg m "$MERGED" \
+              '{text: "pr=\($p) event=main-updated:pull_request.closed merged_pr=\($m)"}')
+            curl --fail-with-body -sS -X POST "$FIRE_URL" \
+              -H "Authorization: Bearer $TOKEN" \
+              -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
+              -H "anthropic-version: 2023-06-01" \
+              -H "Content-Type: application/json" \
+              -d "$body" || echo "::warning::Fire failed for #$pr"
+          done
