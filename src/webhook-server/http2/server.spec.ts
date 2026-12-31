@@ -94,7 +94,7 @@ describe("HTTP/2 webhook server", () => {
       order: 1,
     });
 
-    for (const method of ["PROPFIND", "FOO-BAR"]) {
+    for (const method of ["PROPFIND", "FOO-BAR", "get", "CONSTRUCTOR"]) {
       const result = await h2Request("/h2-other-method", { method });
       expect(result.status).toBe(200);
       expect(result.headers["x-star"]).toBe(method);
@@ -106,7 +106,7 @@ describe("HTTP/2 webhook server", () => {
       .filter((e) => e.request_url === "/h2-other-method")
       .map((e) => e.request_method)
       .sort();
-    expect(methods).toEqual(["FOO-BAR", "PROPFIND"]);
+    expect(methods).toEqual(["CONSTRUCTOR", "FOO-BAR", "PROPFIND", "get"]);
   });
 
   test("records and handles the whole of a path starting with //", async () => {

@@ -80,6 +80,42 @@ describe("handleRequest()", () => {
     });
   });
 
+  test.each([
+    ["GET", ["GET", "*"]],
+    ["HEAD", ["GET", "*"]],
+    ["POST", ["POST", "*"]],
+    ["get", ["*"]],
+    ["head", ["*"]],
+    ["post", ["*"]],
+    ["CONSTRUCTOR", ["*"]],
+    ["__PROTO__", ["*"]],
+  ])("it should run only the handlers for %s", async (method, expected) => {
+    const ids = {
+      [defineHandler(1, "GET", "/", ";")]: "GET",
+      [defineHandler(2, "POST", "/", ";")]: "POST",
+      [defineHandler(3, "*", "/", ";")]: "*",
+    };
+    const event = createRequestEvent({
+      id: randomUUID(),
+      type: "inbound",
+      status: "running",
+      request_url: "/",
+      request_method: method,
+      request_timestamp: now(),
+      request_body: null,
+      request_headers: [],
+      request_query_params: [],
+    } as RequestEvent);
+    const [err] = await handleRequest(event);
+    expect(err).toBeNull();
+    // Skipped handlers leave no execution record
+    expect(
+      getHandlerExecutionsByRequestId(event.id)
+        .sort((a, b) => a.order - b.order)
+        .map((execution) => ids[execution.handler_id]),
+    ).toEqual(expected);
+  });
+
   test("it should not run the handler if it doesn't matches the request", async () => {
     defineHandler(1, "GET", "/foo", "resp.status = 201;");
     const [err, resp] = await handleRequest(request);
