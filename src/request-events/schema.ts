@@ -3,7 +3,7 @@ import { base64Schema, fromBufferLike } from "@/util/base64";
 import { timestampSchema } from "@/util/datetime";
 import { uuidSchema } from "@/util/uuid";
 import { z } from "zod/v4";
-import { HTTP_METHODS } from "@/util/http";
+import { httpMethodTokenSchema } from "@/util/http";
 import { fromJSONString } from "@/util/json";
 import type { EntityId } from "@/types/common";
 import { BASE_STATUSES, type BaseStatus } from "@/types/status";
@@ -18,7 +18,8 @@ export const requestEventSchema = z.object({
   type: z.enum(REQUEST_EVENT_TYPES),
   status: z.enum(REQUEST_EVENT_STATUSES),
   shared_id: z.string().nullish(),
-  request_method: z.enum(HTTP_METHODS),
+  // Inbound requests can use any method; WTT only sends HTTP_METHODS.
+  request_method: httpMethodTokenSchema,
   request_url: z.string().min(1),
   request_headers: z.preprocess(fromJSONString, kvListSchema(z.string())),
   request_query_params: z.preprocess(fromJSONString, kvListSchema(z.string())),

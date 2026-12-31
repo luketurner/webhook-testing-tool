@@ -36,6 +36,7 @@ describe("handleRequest()", () => {
       request_timestamp: now(),
       request_body: null,
       request_headers: [],
+      request_query_params: [],
     };
 
     // Create the request event in the database
@@ -565,6 +566,7 @@ describe("handleRequest()", () => {
         request_timestamp: now(),
         request_body: null,
         request_headers: [],
+        request_query_params: [],
       } as RequestEvent);
 
       const [err2, resp2] = await handleRequest(request2);
@@ -618,6 +620,7 @@ describe("handleRequest()", () => {
         request_timestamp: now(),
         request_body: null,
         request_headers: [],
+        request_query_params: [],
       } as RequestEvent);
 
       const [err2, resp2] = await handleRequest(request2);
@@ -1163,6 +1166,7 @@ describe("handleRequest()", () => {
         request_timestamp: now(),
         request_body: null,
         request_headers: [],
+        request_query_params: [],
       } as RequestEvent);
 
       // Make second request
@@ -1188,6 +1192,7 @@ describe("handleRequest()", () => {
         request_timestamp: now(),
         request_body: null,
         request_headers: [],
+        request_query_params: [],
       } as RequestEvent);
 
       // Make third request
@@ -1435,6 +1440,7 @@ describe("handleRequest()", () => {
         request_timestamp: now(),
         request_body: null,
         request_headers: [],
+        request_query_params: [],
       } as RequestEvent);
 
       // Second request should have different locals
@@ -1982,6 +1988,7 @@ describe("handleRequest()", () => {
         request_timestamp: now(),
         request_body: null,
         request_headers: [],
+        request_query_params: [],
         tls_info: { protocol: "TLSv1.3", clientCertRequested: true },
       } as RequestEvent);
 

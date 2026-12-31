@@ -133,6 +133,15 @@ describe("request-events/schema", () => {
       });
     });
 
+    test("should accept methods outside HTTP_METHODS, case preserved", () => {
+      for (const request_method of ["PROPFIND", "purge", "M-SEARCH", "FOO_1"]) {
+        expect(
+          requestEventSchema.parse({ ...validRequestEvent, request_method })
+            .request_method,
+        ).toBe(request_method);
+      }
+    });
+
     test("should handle JSON string headers preprocessing", () => {
       const complexHeaders = [
         ["Authorization", "Bearer token123"],
@@ -187,13 +196,12 @@ describe("request-events/schema", () => {
         expect(() => requestEventSchema.parse(invalidEvent)).toThrow();
       });
 
-      test("should reject invalid HTTP method", () => {
-        const invalidEvent = {
-          ...validRequestEvent,
-          request_method: "INVALID",
-        };
-
-        expect(() => requestEventSchema.parse(invalidEvent)).toThrow();
+      test("should reject a method that isn't an HTTP token", () => {
+        for (const request_method of ["", "GE T", "GET\r\n", "A".repeat(33)]) {
+          expect(() =>
+            requestEventSchema.parse({ ...validRequestEvent, request_method }),
+          ).toThrow();
+        }
       });
 
       test("should reject missing required fields", () => {
