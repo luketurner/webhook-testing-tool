@@ -24,6 +24,7 @@ describe("handler-executions model", () => {
       request_method: "GET" as const,
       request_url: "https://example.com/test",
       request_headers: [],
+      request_query_params: [],
       request_body: null,
       request_timestamp: now(),
       response_status: 200,

@@ -35,6 +35,8 @@ Every request becomes a **request event**, stored in SQLite and streamed to the 
 | `parent_request_id` | For a request that a handler sent with `forward()`, the ID of the request it was handling. |
 | `status` | `running` while handlers execute, then `complete` or `error`. A received request is `error` when the response couldn't be built or sent; the response fields then show what was sent instead, normally an empty 500. |
 
+`wtt` records whatever method the client sends, not only `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`, `HEAD` and `PATCH`: WebDAV methods such as `PROPFIND`, `PURGE`, or a custom one. Over HTTP/1.1 the method has to be one that Node's HTTP parser knows (`PROPFIND`, `MKCOL`, `REPORT`, `PURGE`, `M-SEARCH`, and so on); Node answers anything else with `400 Bad Request` before `wtt` sees it, so it isn't recorded. Over HTTP/2 any valid method token is recorded, up to 32 characters. Only `*` handlers run for methods outside that list; see [Handlers](./handlers.md#method-matching).
+
 Bodies are stored as raw bytes and handed to the dashboard base64-encoded, so binary payloads survive intact. [Inspecting requests](./inspecting-requests.md) covers how to read them back.
 
 ## Excluding headers

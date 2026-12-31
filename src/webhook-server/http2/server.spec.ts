@@ -1,6 +1,7 @@
 import {
   clearRequestEvents,
   getAllRequestEvents,
+  getRequestEventsPage,
 } from "@/request-events/model";
 import { TEST_SSL_PORT } from "@/test-config";
 import { describe, expect, test } from "bun:test";
@@ -71,6 +72,41 @@ describe("HTTP/2 webhook server", () => {
       ["a", "1"],
       ["b", "two"],
     ]);
+  });
+
+  test("records methods outside HTTP_METHODS; only * handlers run for them", async () => {
+    createHandler({
+      id: randomUUID(),
+      version_id: "1",
+      name: "any method",
+      method: "*",
+      path: "/h2-other-method",
+      code: `resp.headers.push(["x-star", req.method]);`,
+      order: 0,
+    });
+    createHandler({
+      id: randomUUID(),
+      version_id: "1",
+      name: "GET only",
+      method: "GET",
+      path: "/h2-other-method",
+      code: `resp.headers.push(["x-get", "ran"]);`,
+      order: 1,
+    });
+
+    for (const method of ["PROPFIND", "FOO-BAR", "get", "CONSTRUCTOR"]) {
+      const result = await h2Request("/h2-other-method", { method });
+      expect(result.status).toBe(200);
+      expect(result.headers["x-star"]).toBe(method);
+      expect(result.headers["x-get"]).toBeUndefined();
+    }
+
+    const page = getRequestEventsPage({ limit: 50 });
+    const methods = page.events
+      .filter((e) => e.request_url === "/h2-other-method")
+      .map((e) => e.request_method)
+      .sort();
+    expect(methods).toEqual(["CONSTRUCTOR", "FOO-BAR", "PROPFIND", "get"]);
   });
 
   test("records and handles the whole of a path starting with //", async () => {

@@ -36,6 +36,7 @@ describe("handleRequest()", () => {
       request_timestamp: now(),
       request_body: null,
       request_headers: [],
+      request_query_params: [],
     };
 
     // Create the request event in the database
@@ -77,6 +78,42 @@ describe("handleRequest()", () => {
       response_status_message: null,
       response_body: null,
     });
+  });
+
+  test.each([
+    ["GET", ["GET", "*"]],
+    ["HEAD", ["GET", "*"]],
+    ["POST", ["POST", "*"]],
+    ["get", ["*"]],
+    ["head", ["*"]],
+    ["post", ["*"]],
+    ["CONSTRUCTOR", ["*"]],
+    ["__PROTO__", ["*"]],
+  ])("it should run only the handlers for %s", async (method, expected) => {
+    const ids = {
+      [defineHandler(1, "GET", "/", ";")]: "GET",
+      [defineHandler(2, "POST", "/", ";")]: "POST",
+      [defineHandler(3, "*", "/", ";")]: "*",
+    };
+    const event = createRequestEvent({
+      id: randomUUID(),
+      type: "inbound",
+      status: "running",
+      request_url: "/",
+      request_method: method,
+      request_timestamp: now(),
+      request_body: null,
+      request_headers: [],
+      request_query_params: [],
+    } as RequestEvent);
+    const [err] = await handleRequest(event);
+    expect(err).toBeNull();
+    // Skipped handlers leave no execution record
+    expect(
+      getHandlerExecutionsByRequestId(event.id)
+        .sort((a, b) => a.order - b.order)
+        .map((execution) => ids[execution.handler_id]),
+    ).toEqual(expected);
   });
 
   test("it should not run the handler if it doesn't matches the request", async () => {
@@ -565,6 +602,7 @@ describe("handleRequest()", () => {
         request_timestamp: now(),
         request_body: null,
         request_headers: [],
+        request_query_params: [],
       } as RequestEvent);
 
       const [err2, resp2] = await handleRequest(request2);
@@ -618,6 +656,7 @@ describe("handleRequest()", () => {
         request_timestamp: now(),
         request_body: null,
         request_headers: [],
+        request_query_params: [],
       } as RequestEvent);
 
       const [err2, resp2] = await handleRequest(request2);
@@ -1163,6 +1202,7 @@ describe("handleRequest()", () => {
         request_timestamp: now(),
         request_body: null,
         request_headers: [],
+        request_query_params: [],
       } as RequestEvent);
 
       // Make second request
@@ -1188,6 +1228,7 @@ describe("handleRequest()", () => {
         request_timestamp: now(),
         request_body: null,
         request_headers: [],
+        request_query_params: [],
       } as RequestEvent);
 
       // Make third request
@@ -1435,6 +1476,7 @@ describe("handleRequest()", () => {
         request_timestamp: now(),
         request_body: null,
         request_headers: [],
+        request_query_params: [],
       } as RequestEvent);
 
       // Second request should have different locals
@@ -1982,6 +2024,7 @@ describe("handleRequest()", () => {
         request_timestamp: now(),
         request_body: null,
         request_headers: [],
+        request_query_params: [],
         tls_info: { protocol: "TLSv1.3", clientCertRequested: true },
       } as RequestEvent);
 

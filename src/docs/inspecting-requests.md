@@ -68,6 +68,10 @@ When a [handler](./handlers.md) passes a request on to another server with `forw
 
 That entry has an **Outbound** badge and a **Forwarded from** link back to the original request. Deleting the original request keeps the forwarded one, without the link.
 
+## Resending a request
+
+**Resend request** in a request's actions menu sends the same request to the webhook server again, and **Create handler for request** opens a new handler with its method and path filled in. Both are disabled for a request whose method `wtt` can't send or match a handler on, such as `PROPFIND`: `wtt` sends only `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`, `HEAD` and `PATCH`. **Copy request as...** still works and keeps the method as recorded.
+
 ## Sharing
 
 **Share request** mints a random 32-character token and gives you a link to `/#/shared/<token>`.

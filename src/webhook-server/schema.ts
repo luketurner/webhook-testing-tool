@@ -1,11 +1,18 @@
 import { kvListSchema, type KVList } from "@/util/kv-list";
 import { requestEventSchema, type RequestEvent } from "@/request-events/schema";
 import { z } from "zod/v4";
-import { HTTP_METHODS, isAbsoluteHttpUrl, isAbsolutePath } from "@/util/http";
+import {
+  HTTP_METHODS,
+  httpMethodTokenSchema,
+  isAbsoluteHttpUrl,
+  isAbsolutePath,
+  isSendableMethod,
+} from "@/util/http";
 import { parseBase64 } from "@/util/base64";
 
 const requestFieldsSchema = z.object({
-  method: z.enum(HTTP_METHODS),
+  // Any method a client sent. requestSchema limits what WTT sends.
+  method: httpMethodTokenSchema,
   url: z.string().min(1),
   external: z.boolean().default(false),
   headers: kvListSchema(z.string()),
@@ -19,6 +26,10 @@ const DOUBLE_SLASH_MESSAGE =
 
 /** A request that someone wants `wtt` to send. */
 export const requestSchema = requestFieldsSchema
+  .refine((value) => isSendableMethod(value.method), {
+    path: ["method"],
+    message: `wtt can only send ${HTTP_METHODS.join(", ")}`,
+  })
   // internal (external === false) must be an absolute path
   .refine((value) => value.external || isAbsolutePath(value.url), {
     path: ["url"],

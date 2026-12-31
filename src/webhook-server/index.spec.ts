@@ -2,10 +2,12 @@ import { createHandler } from "@/handlers/model";
 import {
   clearRequestEvents,
   getAllRequestEvents,
+  getRequestEventsPage,
 } from "@/request-events/model";
 import { TEST_PORT } from "@/test-config";
 import { randomUUID } from "@/util/uuid";
 import { beforeAll, describe, expect, test } from "bun:test";
+import http from "node:http";
 import * as jose from "jose";
 import net from "node:net";
 
@@ -199,6 +201,56 @@ describe("Webhook Server Integration Tests", () => {
       const headerMap = new Map(event.request_headers);
       expect(headerMap.get("content-type")).toBe("application/octet-stream");
     }
+  });
+
+  test("records a PROPFIND request; only * handlers run for it", async () => {
+    createHandler({
+      id: randomUUID(),
+      version_id: "1",
+      name: "any method",
+      method: "*",
+      path: "/propfind",
+      code: `resp.headers.push(["x-star", req.method]);`,
+      order: 0,
+    });
+    createHandler({
+      id: randomUUID(),
+      version_id: "1",
+      name: "GET only",
+      method: "GET",
+      path: "/propfind",
+      code: `resp.headers.push(["x-get", "ran"]);`,
+      order: 1,
+    });
+
+    // Bun's fetch() can't send PROPFIND, so use node:http.
+    const result = await new Promise<{
+      status: number;
+      headers: http.IncomingHttpHeaders;
+    }>((resolve, reject) => {
+      const req = http.request(
+        `${baseUrl}/propfind`,
+        { method: "PROPFIND" },
+        (res) => {
+          res.resume();
+          res.on("end", () =>
+            resolve({ status: res.statusCode ?? 0, headers: res.headers }),
+          );
+        },
+      );
+      req.on("error", reject);
+      req.end();
+    });
+
+    expect(result.status).toBe(200);
+    expect(result.headers["x-star"]).toBe("PROPFIND");
+    expect(result.headers["x-get"]).toBeUndefined();
+
+    const page = getRequestEventsPage({ limit: 50 });
+    const event = page.events.find((e) => e.request_url === "/propfind");
+    expect(event?.request_method).toBe("PROPFIND");
+    expect(event?.status).toBe("complete");
+    expect(event?.response_status).toBe(200);
   });
 
   test("Request with custom handler that modifies response", async () => {
