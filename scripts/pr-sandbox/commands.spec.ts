@@ -15,6 +15,8 @@ describe("up", () => {
       sha: SHA,
       signed_url: `https://${inst!.id}-3001.agent37.app/?a37_token=tok`,
       link_expires_at: "2033-05-18T03:33:20Z",
+      webhook_url: `https://${inst!.id}-3000.agent37.app/?a37_token=tok`,
+      webhook_link_expires_at: "2033-05-18T03:33:20Z",
       admin_username: "admin@example.com",
       admin_password: "s3cret",
     });
@@ -22,6 +24,7 @@ describe("up", () => {
       sha: SHA,
       provisioned: "true",
       link_expires_at: "2000000000",
+      webhook_link_expires_at: "2000000000",
     });
   });
 
@@ -34,6 +37,7 @@ describe("up", () => {
           sha: SHA,
           provisioned: "true",
           link_expires_at: "2000000000",
+          webhook_link_expires_at: "2000000000",
         },
       },
     ]);
@@ -59,6 +63,7 @@ describe("up", () => {
     expect(fake.patches()).toEqual([]);
     const [inst] = fake.instances.values();
     expect(inst!.metadata?.link_expires_at).toBeUndefined();
+    expect(inst!.metadata?.webhook_link_expires_at).toBeUndefined();
   });
 
   test("keeps the oldest when a concurrent run created a duplicate", async () => {
@@ -79,6 +84,7 @@ describe("up", () => {
         pr: "7",
         provisioned: "true",
         link_expires_at: "1900000000",
+        webhook_link_expires_at: "1900000500",
       },
     });
     const res = await up(fake.context(), 7, { create: false });
@@ -88,6 +94,8 @@ describe("up", () => {
       sha: SHA,
       signed_url: null,
       link_expires_at: "2030-03-17T17:46:40Z",
+      webhook_url: null,
+      webhook_link_expires_at: "2030-03-17T17:55:00Z",
       admin_username: "admin@example.com",
       admin_password: null,
     });
@@ -111,6 +119,33 @@ describe("up", () => {
     expect(res).toMatchObject({ created: false, admin_password: null });
     expect(res).toHaveProperty("signed_url");
     expect((res as { signed_url: string }).signed_url).toContain("a37_token");
+  });
+
+  test("mints only the webhook link for a sandbox that has none yet", async () => {
+    const fake = new FakeAgent37();
+    const inst = fake.addInstance(7, {
+      metadata: {
+        purpose: "pr-sandbox",
+        pr: "7",
+        provisioned: "true",
+        link_expires_at: "1900000000",
+      },
+    });
+    const res = await up(fake.context(), 7, { create: false });
+    expect(res).toMatchObject({
+      signed_url: null,
+      webhook_url: `https://${inst.id}-3000.agent37.app/?a37_token=tok`,
+      webhook_link_expires_at: "2033-05-18T03:33:20Z",
+    });
+    expect(fake.patches()).toEqual([
+      {
+        metadata: {
+          sha: SHA,
+          provisioned: "true",
+          webhook_link_expires_at: "2000000000",
+        },
+      },
+    ]);
   });
 
   test("refresh never creates", async () => {
@@ -149,15 +184,22 @@ describe("up", () => {
 });
 
 describe("link", () => {
-  test("mints a link and records its expiry", async () => {
+  test("mints both links and records their expiries", async () => {
     const fake = new FakeAgent37();
     const inst = fake.addInstance(7);
     expect(await link(fake.context(), 7)).toEqual({
       signed_url: `https://${inst.id}-3001.agent37.app/?a37_token=tok`,
       link_expires_at: "2033-05-18T03:33:20Z",
+      webhook_url: `https://${inst.id}-3000.agent37.app/?a37_token=tok`,
+      webhook_link_expires_at: "2033-05-18T03:33:20Z",
     });
     expect(fake.patches()).toEqual([
-      { metadata: { link_expires_at: "2000000000" } },
+      {
+        metadata: {
+          link_expires_at: "2000000000",
+          webhook_link_expires_at: "2000000000",
+        },
+      },
     ]);
   });
 
@@ -181,6 +223,7 @@ describe("status", () => {
       status: "sleeping",
       sha: SHA,
       link_expires_at: "1970-01-01T00:00:00Z",
+      webhook_link_expires_at: "1970-01-01T00:00:00Z",
     });
   });
 

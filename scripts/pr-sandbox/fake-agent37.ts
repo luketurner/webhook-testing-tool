@@ -160,9 +160,10 @@ export class FakeAgent37 {
       return this.json({ id: inst.id, status: "running" });
     }
     if (method === "POST" && sub === "/signed-url") {
+      const { port } = body as { port: number };
       return this.json({
-        url: `https://${inst.id}-3001.agent37.app/?a37_token=tok`,
-        port: 3001,
+        url: `https://${inst.id}-${port}.agent37.app/?a37_token=tok`,
+        port,
         expires_at: this.signedUrlExpiry,
         domain_urls: [],
       });
