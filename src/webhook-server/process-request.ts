@@ -14,10 +14,10 @@ import { now } from "@/util/datetime";
 import { fromBufferLike, type Base64 } from "@/util/base64";
 import { toLoggedBody } from "@/util/decode-body";
 import type { KVList } from "@/util/kv-list";
-import type { HttpMethod } from "@/util/http";
 
 export interface NormalizedRequest {
-  method: HttpMethod;
+  /** Whatever method the client sent; any HTTP token is recorded. */
+  method: string;
   url: string;
   headers: KVList<string>;
   queryParams: KVList<string>;
@@ -94,8 +94,17 @@ export async function processRequest(
     http2_info: normalized.http2Info,
   };
 
-  const createdEvent = createRequestEvent(event);
-  appEvents.emit("request:created", createdEvent);
+  // AIDEV-NOTE: If the event can't be saved (it fails validation, or the
+  // database refuses it), there is nothing to update afterwards. The client
+  // still gets an answer.
+  try {
+    const createdEvent = createRequestEvent(event);
+    appEvents.emit("request:created", createdEvent);
+  } catch (error) {
+    console.error("Failed to record request:", error);
+    await sendErrorResponse(responder);
+    return;
+  }
 
   let status: RequestEventStatus = "complete";
   let sent: SentResponse;

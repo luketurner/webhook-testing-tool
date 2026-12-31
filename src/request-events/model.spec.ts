@@ -105,6 +105,41 @@ describe("request-events/model", () => {
     });
   });
 
+  describe("validation before writing", () => {
+    test("createRequestEvent() with an invalid method throws and saves nothing", () => {
+      expect(() =>
+        createRequestEvent({
+          ...testRequestEvent,
+          request_method: "NOT A METHOD",
+        }),
+      ).toThrow();
+      expect(getAllRequestEvents()).toEqual([]);
+      expect(getRequestEventsPage({ limit: 10 }).total).toBe(0);
+    });
+
+    test("updateRequestEvent() with invalid input throws and leaves the row unchanged", () => {
+      createRequestEvent(testRequestEvent);
+      expect(() =>
+        updateRequestEvent({
+          id: testRequestEvent.id,
+          request_method: "BAD METHOD",
+        }),
+      ).toThrow();
+      expect(() =>
+        updateRequestEvent({ id: testRequestEvent.id, response_status: 42 }),
+      ).toThrow();
+      const row = getRequestEvent(testRequestEvent.id);
+      expect(row.request_method).toBe("GET");
+      expect(row.response_status).toBe(200);
+    });
+
+    test("a PROPFIND request is saved and listed", () => {
+      createRequestEvent({ ...testRequestEvent, request_method: "PROPFIND" });
+      const page = getRequestEventsPage({ limit: 10 });
+      expect(page.events.map((e) => e.request_method)).toEqual(["PROPFIND"]);
+    });
+  });
+
   describe("getRequestEvent()", () => {
     test("should retrieve an existing request event", () => {
       const created = createRequestEvent(testRequestEvent);

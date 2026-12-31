@@ -163,6 +163,15 @@ function performClientCertVerification(
   });
 }
 
+/** Methods are case-sensitive. GET handlers also answer HEAD requests. */
+function handlesMethod(handlerMethod: string, method: string): boolean {
+  return (
+    handlerMethod === "*" ||
+    handlerMethod === method ||
+    (handlerMethod === "GET" && method === "HEAD")
+  );
+}
+
 /** Per-connection data that isn't stored on the RequestEvent. */
 export interface HandleRequestConnection {
   /** DER client certificate chain, leaf first (mTLS only). */
@@ -194,13 +203,17 @@ async function runHandlers(
   let executionOrder = 0;
 
   for (const handler of handlers) {
-    router[handler.method === "*" ? "use" : handler.method.toLowerCase()](
+    // AIDEV-NOTE: router.get() etc. ignore the method's case, so the method is
+    // checked in the callback. router.all() matches the path the same way.
+    router[handler.method === "*" ? "use" : "all"](
       handler.path,
       async (
         req: HandlerRequest,
         resp: HandlerResponse,
         next: NextFunction,
       ) => {
+        if (!handlesMethod(handler.method, req.method)) return next();
+
         const currentOrder = executionOrder++;
         const executionId = randomUUID();
         const timestamp = now();

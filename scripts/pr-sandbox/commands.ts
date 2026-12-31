@@ -9,6 +9,7 @@ import {
   DASHBOARD_PORT,
   LINK_RENEW_WITHIN_SECONDS,
   LINK_TTL_SECONDS,
+  WEBHOOK_PORT,
   instanceCreateBody,
 } from "./config";
 import { Agent37Error } from "./agent37-client";
@@ -48,15 +49,47 @@ interface Link {
   expiresAt: number;
 }
 
-/** Mints a signed dashboard link. Records nothing: the caller saves the expiry. */
-async function mintLink(ctx: SandboxContext, id: string): Promise<Link> {
+/**
+ * The two signed links a sandbox hands out: one for the dashboard and one for
+ * webhook senders. Each has its own expiry in the instance metadata, so a
+ * sandbox created before webhook links existed gets one on its next refresh.
+ */
+const LINK_KINDS = {
+  dashboard: { port: DASHBOARD_PORT, metadataKey: "link_expires_at" },
+  webhook: { port: WEBHOOK_PORT, metadataKey: "webhook_link_expires_at" },
+} as const;
+
+type LinkKind = keyof typeof LINK_KINDS;
+type Links = Record<LinkKind, Link | undefined>;
+
+/** Mints a signed link. Records nothing: the caller saves the expiry. */
+async function mintLink(
+  ctx: SandboxContext,
+  id: string,
+  kind: LinkKind,
+): Promise<Link> {
   const res = await ctx.client.api(
     "POST",
     `/instances/${id}/signed-url`,
     signedUrlSchema,
-    { port: DASHBOARD_PORT, ttl_seconds: LINK_TTL_SECONDS },
+    { port: LINK_KINDS[kind].port, ttl_seconds: LINK_TTL_SECONDS },
   );
   return { url: res.url, expiresAt: parseExpiry(res.expires_at) };
+}
+
+const recordedExpiry = (inst: Instance, kind: LinkKind): number =>
+  parseExpiry(inst.metadata?.[LINK_KINDS[kind].metadataKey]);
+
+/** The metadata patch that records the expiry of each link that was minted. */
+function expiryPatch(links: Links): Record<string, string> {
+  const patch: Record<string, string> = {};
+  for (const kind of Object.keys(LINK_KINDS) as LinkKind[]) {
+    const minted = links[kind];
+    if (minted) {
+      patch[LINK_KINDS[kind].metadataKey] = String(minted.expiresAt);
+    }
+  }
+  return patch;
 }
 
 /**
@@ -116,6 +149,8 @@ export type UpResult =
       sha: string;
       signed_url: string | null;
       link_expires_at: string;
+      webhook_url: string | null;
+      webhook_link_expires_at: string;
       admin_username: string;
       admin_password: string | null;
     };
@@ -123,8 +158,8 @@ export type UpResult =
 /**
  * `up` (create: true) creates the sandbox if missing; `refresh` (create:
  * false) returns `{exists: false}` instead. Both deploy the PR head and
- * restart the app, mint a link on create or when the current one expires
- * within a day, and print the admin password on create.
+ * restart the app, mint each link (dashboard and webhook) on create or when
+ * its current one expires within a day, and print the admin password on create.
  */
 export async function up(
   ctx: SandboxContext,
@@ -149,11 +184,15 @@ export async function up(
   await runLong(ctx, id, `"${START_SCRIPT_PATH}"`, START_TIMEOUT_SECONDS);
   await waitForApp(ctx, id);
 
-  const currentExpiry = parseExpiry(inst.metadata?.link_expires_at);
-  const link =
-    created || currentExpiry < ctx.now() + LINK_RENEW_WITHIN_SECONDS
-      ? await mintLink(ctx, id)
-      : undefined;
+  const renewBefore = ctx.now() + LINK_RENEW_WITHIN_SECONDS;
+  const mintIfDue = (kind: LinkKind) =>
+    created || recordedExpiry(inst, kind) < renewBefore
+      ? mintLink(ctx, id, kind)
+      : Promise.resolve(undefined);
+  const links: Links = {
+    dashboard: await mintIfDue("dashboard"),
+    webhook: await mintIfDue("webhook"),
+  };
   const password = created
     ? (await runScript(ctx, id, `. "${ENV_PATH}"; echo "$WTT_ADMIN_PASSWORD"`))
         .split("\n")[0]
@@ -165,34 +204,49 @@ export async function up(
   await patchMetadata(ctx, id, {
     sha,
     provisioned: "true",
-    ...(link && { link_expires_at: String(link.expiresAt) }),
+    ...expiryPatch(links),
   });
 
   return {
     instance: id,
     created,
     sha,
-    signed_url: link?.url ?? null,
-    link_expires_at: formatExpiry(link?.expiresAt ?? currentExpiry),
+    signed_url: links.dashboard?.url ?? null,
+    link_expires_at: formatExpiry(
+      links.dashboard?.expiresAt ?? recordedExpiry(inst, "dashboard"),
+    ),
+    webhook_url: links.webhook?.url ?? null,
+    webhook_link_expires_at: formatExpiry(
+      links.webhook?.expiresAt ?? recordedExpiry(inst, "webhook"),
+    ),
     admin_username: ADMIN_USERNAME,
     admin_password: password,
   };
 }
 
-/** Mints a fresh 7-day link. The old one keeps working until it expires. */
+/**
+ * Mints fresh 7-day dashboard and webhook links. The old ones keep working
+ * until they expire.
+ */
 export async function link(
   ctx: SandboxContext,
   pr: number,
-): Promise<{ signed_url: string; link_expires_at: string }> {
+): Promise<{
+  signed_url: string;
+  link_expires_at: string;
+  webhook_url: string;
+  webhook_link_expires_at: string;
+}> {
   const inst = await findInstance(ctx, pr);
   if (inst === undefined) throw new Error(`no sandbox for PR ${pr}`);
-  const minted = await mintLink(ctx, inst.id);
-  await patchMetadata(ctx, inst.id, {
-    link_expires_at: String(minted.expiresAt),
-  });
+  const dashboard = await mintLink(ctx, inst.id, "dashboard");
+  const webhook = await mintLink(ctx, inst.id, "webhook");
+  await patchMetadata(ctx, inst.id, expiryPatch({ dashboard, webhook }));
   return {
-    signed_url: minted.url,
-    link_expires_at: formatExpiry(minted.expiresAt),
+    signed_url: dashboard.url,
+    link_expires_at: formatExpiry(dashboard.expiresAt),
+    webhook_url: webhook.url,
+    webhook_link_expires_at: formatExpiry(webhook.expiresAt),
   };
 }
 
@@ -204,6 +258,7 @@ export type StatusResult =
       status: string;
       sha: string | null;
       link_expires_at: string;
+      webhook_link_expires_at: string;
     };
 
 export async function status(
@@ -217,7 +272,8 @@ export async function status(
     instance: inst.id,
     status: inst.status,
     sha: metadataString(inst, "sha") ?? null,
-    link_expires_at: formatExpiry(parseExpiry(inst.metadata?.link_expires_at)),
+    link_expires_at: formatExpiry(recordedExpiry(inst, "dashboard")),
+    webhook_link_expires_at: formatExpiry(recordedExpiry(inst, "webhook")),
   };
 }
 

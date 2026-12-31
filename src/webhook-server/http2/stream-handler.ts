@@ -7,7 +7,6 @@ import { EXCLUDE_HEADER_MAP } from "@/config";
 import { fromBufferLike } from "@/util/base64";
 import { fromObject } from "@/util/kv-list";
 import { toLoggedBody } from "@/util/decode-body";
-import type { HttpMethod } from "@/util/http";
 import {
   extractClientCertChain,
   extractTlsInfo,
@@ -108,8 +107,7 @@ function normalizeHttp2Request(
   const filtered = regular.filter(([key]) => !EXCLUDE_HEADER_MAP[key]);
 
   const rawPath = pseudo.find(([key]) => key === ":path")?.[1] ?? "/";
-  const method = (pseudo.find(([key]) => key === ":method")?.[1] ??
-    "GET") as HttpMethod;
+  const method = pseudo.find(([key]) => key === ":method")?.[1] ?? "GET";
 
   const url = parseRequestTarget(rawPath);
   const { decoded, encoded } = toLoggedBody(body, regular);

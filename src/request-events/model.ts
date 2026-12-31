@@ -196,34 +196,45 @@ export function getRequestEventsPage(
   return { events, nextCursor, total: totalRow.count };
 }
 
+// AIDEV-NOTE: Validate before writing. A row that fails requestEventSchema
+// would break every query that parses the request list. The values are
+// checked in their SQL form, which is what a query reads back.
 export function createRequestEvent(request: RequestEvent): RequestEvent {
+  const values = requestEventToSql(request);
+  requestEventSchema.parse(values);
   return requestEventSchema.parse(
     db
       .query(
         `insert into "${tableName}" (${keysForInsertFields(
           requestEventSchema,
-          request,
+          values,
         )}) values (${keysForInsertValues(
           requestEventSchema,
-          request,
+          values,
         )}) returning *;`,
       )
-      .get(requestEventToSql(request)),
+      .get(values),
   ) as RequestEvent;
 }
+
+const requestEventUpdateSchema = requestEventSchema
+  .partial()
+  .required({ id: true });
 
 export function updateRequestEvent(
   request: Partial<RequestEvent>,
 ): RequestEvent {
+  const values = requestEventToSql(request);
+  requestEventUpdateSchema.parse(values);
   return requestEventSchema.parse(
     db
       .query(
         `update "${tableName}" set ${keysForUpdate(
           requestEventSchema,
-          request,
+          values,
         )} where id = $id returning *;`,
       )
-      .get(requestEventToSql(request) as Record<string, any>),
+      .get(values),
   ) as RequestEvent;
 }
 

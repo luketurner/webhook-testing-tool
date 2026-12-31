@@ -72,9 +72,11 @@ export const HANDLER_TYPE_DECLARATIONS = `
     declare interface RequestEvent {
       id: string;
       type: "inbound" | "outbound";
-      status: "active" | "inactive" | "deleted";
+      status: "running" | "complete" | "error";
       shared_id?: string | null;
-      request_method: "GET" | "POST" | "PUT" | "DELETE" | "PATCH" | "HEAD" | "OPTIONS" | "CONNECT" | "TRACE";
+      // Any method the client sent, e.g. "PROPFIND". Only "*" handlers run
+      // for methods outside GET, POST, PUT, DELETE, OPTIONS, HEAD and PATCH.
+      request_method: string;
       request_url: string;
       request_headers: KVList<string>;
       request_query_params: KVList<string>;

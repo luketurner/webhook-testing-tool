@@ -7,6 +7,14 @@ export const SANDBOX_BASE = "https://sandbox.agent37.app/v1";
 /** The port the WTT dashboard listens on inside the instance. */
 export const DASHBOARD_PORT = 3001;
 
+/**
+ * The port the WTT webhook server listens on inside the instance. Senders reach
+ * it through a signed link too: the token rides in the `a37_token` query
+ * parameter, which Agent37's edge accepts from any client and strips before
+ * the request reaches WTT.
+ */
+export const WEBHOOK_PORT = 3000;
+
 /** Agent37's maximum signed-link lifetime, 7 days. */
 export const LINK_TTL_SECONDS = 604800;
 
