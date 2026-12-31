@@ -35,7 +35,7 @@ The request object contains incoming HTTP request data and is **read-only**.
 
 ```javascript
 // Access request method
-console.log(req.method); // "GET", "POST", etc.
+console.log(req.method); // "GET", "POST", etc., or any other method the client sent
 
 // Access the path, without the host or query string
 console.log(req.url); // "/api/webhook"
@@ -645,8 +645,10 @@ if (!/^\d+$/.test(orderId)) {
 
 ### Method Matching
 
-- Specific methods: `GET`, `POST`, `PUT`, `DELETE`, etc.
+- Specific methods: `GET`, `POST`, `PUT`, `DELETE`, `OPTIONS`, `HEAD`, `PATCH`
 - All methods: `*`
+
+`wtt` records requests with other methods too, such as `PROPFIND` or a custom method sent over HTTP/2. Only `*` handlers run for those, and `req.method` (and `ctx.requestEvent.request_method`) holds the method exactly as the client sent it. `forward()` can only send the methods above, so a `*` handler that forwards such a request without changing `method` throws.
 
 ### JWT Configuration
 
