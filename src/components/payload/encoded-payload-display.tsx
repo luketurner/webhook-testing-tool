@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { SegmentedControl, Stack } from "@/design-system";
+import { Inline, SegmentedControl, Stack } from "@/design-system";
 import { contentEncodingLabel } from "@/util/content-encoding";
 import type { KVList } from "@/util/kv-list";
 import { PayloadDisplay } from "./payload-display";
@@ -46,18 +46,20 @@ export function EncodedPayloadDisplay({
 
   return (
     <Stack gap="sm">
-      <SegmentedControl<Version>
-        aria-label={`${title} version`}
-        value={version}
-        onChange={setVersion}
-        options={[
-          { value: "decoded", label: "Decoded" },
-          {
-            value: "encoded",
-            label: `As sent (${contentEncodingLabel(headers)})`,
-          },
-        ]}
-      />
+      <Inline>
+        <SegmentedControl<Version>
+          aria-label={`${title} version`}
+          value={version}
+          onChange={setVersion}
+          options={[
+            { value: "decoded", label: "Decoded" },
+            {
+              value: "encoded",
+              label: `As sent (${contentEncodingLabel(headers)})`,
+            },
+          ]}
+        />
+      </Inline>
       {version === "decoded" ? (
         <PayloadDisplay
           key="decoded"
