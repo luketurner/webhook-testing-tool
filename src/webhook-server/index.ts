@@ -12,7 +12,6 @@ import http from "http";
 import fs from "fs";
 import { EXCLUDE_HEADER_MAP } from "@/config";
 import { fromObject } from "@/util/kv-list";
-import type { HttpMethod } from "@/util/http";
 import { fromBufferLike } from "@/util/base64";
 import { acmeManager } from "@/acme-manager";
 import { ACME_ENABLED } from "@/config";
@@ -73,7 +72,7 @@ function normalizeExpressRequest(req: express.Request): NormalizedRequest {
   const url = parseRequestTarget(req.originalUrl);
 
   return {
-    method: req.method as HttpMethod,
+    method: req.method,
     url: url.pathname,
     headers: fromObject(headers as Record<string, string | string[]>),
     queryParams: [...url.searchParams.entries()],

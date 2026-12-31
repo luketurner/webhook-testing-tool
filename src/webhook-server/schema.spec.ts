@@ -66,6 +66,18 @@ describe("requestSchema external/internal validation", () => {
     ).toBe(false);
   });
 
+  test("rejects a method wtt can't send, on the method field", () => {
+    const result = requestSchema.safeParse({
+      ...base,
+      method: "PROPFIND",
+      url: "/foo",
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.path).toEqual(["method"]);
+    }
+  });
+
   test("the validation error is reported on the url field", () => {
     const result = requestSchema.safeParse({ ...base, url: "http://x/y" });
     expect(result.success).toBe(false);
@@ -125,5 +137,12 @@ describe("requestEventToHandlerRequest", () => {
 
     expect(handlerRequest!.external).toBe(false);
     expect(handlerRequest!.url).toBe("/foo");
+  });
+
+  test("keeps a method outside HTTP_METHODS", () => {
+    expect(
+      requestEventToHandlerRequest({ ...baseEvent, request_method: "PROPFIND" })
+        .method,
+    ).toBe("PROPFIND");
   });
 });
