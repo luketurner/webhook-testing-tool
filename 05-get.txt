@@ -1,0 +1,13 @@
+$ curl -i http://localhost:3000/dav
+HTTP/1.1 200 OK
+X-Powered-By: Express
+x-handled-by: * handler: GET
+x-get-handler: ran
+Content-Type: application/json; charset=utf-8
+Content-Length: 14
+ETag: W/"e-QlsUp1vTYvBgYHrHCBYe2n/q268"
+Date: Thu, 31 Dec 2026 06:14:16 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"status":200}

@@ -1,0 +1,11 @@
+$ curl -s -b cookies http://localhost:3001/api/requests | jq ...   (trimmed)
+HTTP 200
+{
+  "total": 4,
+  "events": [
+    "GET /dav  http/1.1  complete 200",
+    "FOO-BAR /dav  http/2.0  complete 200",
+    "PROPFIND /dav  http/2.0  complete 200",
+    "PROPFIND /dav  http/1.1  complete 200"
+  ]
+}
