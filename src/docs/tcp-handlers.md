@@ -158,7 +158,7 @@ await sleep(1000);
 send("Delayed response\n");
 ```
 
-Handler code is automatically wrapped in an `async` function, so you can use top-level `await` in the handler body.
+Handler code is automatically wrapped in an `async` function, so you can use top-level `await` in the handler body. The code editor accepts top-level `await` and `for await` too.
 
 Always `await` promises you create. `wtt` doesn't wait for one you don't, so what it does later may not be recorded or saved, and if it rejects, the error appears only in the server log. The same applies to a `_.debounce` or `_.throttle` callback that runs after the handler has finished: its changes to `shared` are lost if no other handler is running at that moment. To run a waiting callback before the handler ends, call `flush()` on the debounced or throttled function.
 
