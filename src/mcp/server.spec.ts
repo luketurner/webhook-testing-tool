@@ -208,6 +208,20 @@ describe("mcp/server", () => {
       expect(data.handler_executions[0].id).toBe(execution.id);
     });
 
+    test("get-http-request returns the encoded bodies", async () => {
+      const event = createRequestEvent({
+        ...makeRequestEvent(),
+        response_body_encoded: parseBase64("H4sIAAAAAAAAAw=="),
+      });
+      const client = await connectClient();
+      const { text } = await callTool(client, "get-http-request", {
+        id: event.id,
+      });
+      const { request } = JSON.parse(text);
+      expect(request.response_body_encoded).toBe("H4sIAAAAAAAAAw==");
+      expect(request.request_body_encoded).toBeNull();
+    });
+
     test("request results link forwarded requests to the original", async () => {
       const parent = createRequestEvent(makeRequestEvent());
       const child = createRequestEvent({

@@ -31,7 +31,7 @@ import { randomUUID } from "@/util/uuid";
 import { BadGatewayError, GatewayTimeoutError } from "../errors";
 import { getMtlsTestFixtures } from "../mtls-test-fixtures";
 import { requestEventToHandlerRequest, type HandlerRequest } from "../schema";
-import { MAX_DECOMPRESSED_SIZE } from "./decompress";
+import { MAX_DECOMPRESSED_SIZE } from "@/util/decode-body";
 import { createForward } from "./forward";
 import { MAX_RESPONSE_BODY_SIZE } from "./send-buffered-request";
 
@@ -44,6 +44,16 @@ interface ReceivedRequest {
 
 const b64 = (value: string | Buffer) =>
   parseBase64(Buffer.from(value).toString("base64"));
+
+const http2Info = {
+  alpn_protocol: "h2",
+  stream_id: 1,
+  weight: 16,
+  pseudo_headers: [[":authority", "h2.example"]] as KVList<string>,
+  local_settings: {},
+  remote_settings: {},
+  headers_frame_flags: { end_stream: true, end_headers: true },
+};
 
 const portOf = (server: net.Server) =>
   (server.address() as net.AddressInfo).port;
@@ -393,17 +403,78 @@ describe("forward()", () => {
       expect(headerValues(headers, "x-forwarded-proto")).toEqual(["https"]);
     });
 
-    test("drops Content-Encoding for a body WTT already decompressed", async () => {
+    test.each([false, true])(
+      "drops Content-Encoding for a body WTT already decompressed (HTTP/2: %p)",
+      async (http2) => {
+        const { event, req } = inbound({
+          request_method: "POST",
+          request_headers: [["content-encoding", "gzip"]],
+          request_body: b64("plain text"),
+          request_body_encoded: b64(gzipSync("plain text")),
+          ...(http2 && { http_version: "2.0", http2_info: http2Info }),
+        });
+        await createForward(event, req)(baseUrl);
+        expect(headerValues(received[0].headers, "content-encoding")).toEqual(
+          [],
+        );
+        expect(received[0].body.toString()).toBe("plain text");
+      },
+    );
+
+    test("keeps Content-Encoding for a body WTT couldn't decode", async () => {
       const { event, req } = inbound({
         request_method: "POST",
         request_headers: [["content-encoding", "gzip"]],
-        request_body: b64("plain text"),
+        request_body: b64("not gzip"),
       });
       await createForward(event, req)(baseUrl);
-      expect(headerValues(received[0].headers, "content-encoding")).toEqual([]);
-      expect(received[0].body.toString()).toBe("plain text");
+      expect(headerValues(received[0].headers, "content-encoding")).toEqual([
+        "gzip",
+      ]);
+      expect(received[0].body.toString()).toBe("not gzip");
+    });
+
+    test("keeps Content-Encoding if the handler brotli-compressed it", async () => {
+      const { event, req } = inbound({
+        request_method: "POST",
+        request_headers: [["content-encoding", "br"]],
+        request_body: b64("plain text"),
+        request_body_encoded: b64(brotliCompressSync("plain text")),
+      });
+      const compressed = brotliCompressSync("new text");
+      await createForward(event, req)(baseUrl, {
+        ...req,
+        body: b64(compressed),
+      });
+      expect(headerValues(received[0].headers, "content-encoding")).toEqual([
+        "br",
+      ]);
+      expect(received[0].body.equals(compressed)).toBe(true);
     });
   });
+
+  test.each<[string, Buffer]>([
+    ["gzip", gzipSync("plain text")],
+    ["deflate", deflateRawSync("plain text")],
+  ])(
+    "keeps Content-Encoding if the handler sends the %s bytes as sent",
+    async (encoding, sent) => {
+      const { event, req } = inbound({
+        request_method: "POST",
+        request_headers: [["content-encoding", encoding]],
+        request_body: b64("plain text"),
+        request_body_encoded: b64(sent),
+      });
+      await createForward(event, req)(baseUrl, {
+        ...req,
+        body: event.request_body_encoded,
+      });
+      expect(headerValues(received[0].headers, "content-encoding")).toEqual([
+        encoding,
+      ]);
+      expect(received[0].body.equals(sent)).toBe(true);
+    },
+  );
 
   describe("a body the handler replaced", () => {
     const post = () =>
@@ -477,6 +548,16 @@ describe("forward()", () => {
       await createForward(event, req)(baseUrl, {
         ...req,
         body: b64("Xf is plain text"),
+      });
+      expect(headerValues(received[0].headers, "content-encoding")).toEqual([]);
+    });
+
+    test("drops Content-Encoding for bytes that parse as raw deflate", async () => {
+      const { event, req } = postDeflate();
+      // An empty final block, which inflateRawSync accepts, ignoring the rest.
+      await createForward(event, req)(baseUrl, {
+        ...req,
+        body: b64(Buffer.from("\x03\x00 plain bytes")),
       });
       expect(headerValues(received[0].headers, "content-encoding")).toEqual([]);
     });
@@ -880,6 +961,21 @@ describe("forward()", () => {
     expect(stored.response_headers).toContainEqual(["x-from", "downstream"]);
   });
 
+  test("logs a compressed request body decoded and as sent", async () => {
+    const { event, req } = inbound({ request_method: "POST" });
+    const gzipped = gzipSync("request text");
+    await createForward(event, req)(baseUrl, {
+      ...req,
+      headers: [["content-encoding", "gzip"]],
+      body: b64(gzipped),
+    });
+    expect(received[0].body.equals(gzipped)).toBe(true);
+    const [child] = getForwardedRequestEventsMeta(event.id);
+    const stored = getRequestEvent(child.id);
+    expect(stored.request_body).toBe(b64("request text"));
+    expect(stored.request_body_encoded).toBe(b64(gzipped));
+  });
+
   describe("the logged response body", () => {
     const text = "hello ".repeat(100);
 
@@ -901,6 +997,10 @@ describe("forward()", () => {
         "content-encoding",
         encoding,
       ]);
+      // The bytes as sent are kept only when they were decoded.
+      expect(stored.response_body_encoded ?? null).toBe(
+        stored.response_body === b64(body) ? null : b64(body),
+      );
       return stored.response_body;
     }
 

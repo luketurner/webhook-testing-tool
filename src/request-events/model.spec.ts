@@ -549,6 +549,35 @@ describe("request-events/model", () => {
     });
   });
 
+  describe("encoded bodies", () => {
+    test("round-trip and stay out of the metadata", () => {
+      const created = createRequestEvent({
+        ...testRequestEvent,
+        request_body_encoded: parseBase64("H4sIAAAAAAAAAw=="),
+      });
+      updateRequestEvent({
+        id: created.id,
+        response_body_encoded: parseBase64("G0gAAA=="),
+      });
+      const stored = getRequestEvent(created.id);
+      expect(stored.request_body_encoded).toBe(parseBase64("H4sIAAAAAAAAAw=="));
+      expect(stored.response_body_encoded).toBe(parseBase64("G0gAAA=="));
+      expect(getRequestEventMeta(created.id)).not.toHaveProperty(
+        "request_body_encoded",
+      );
+      expect(getRequestEventMeta(created.id)).not.toHaveProperty(
+        "response_body_encoded",
+      );
+    });
+
+    test("default to null", () => {
+      const created = createRequestEvent(testRequestEvent);
+      const stored = getRequestEvent(created.id);
+      expect(stored.request_body_encoded ?? null).toBeNull();
+      expect(stored.response_body_encoded ?? null).toBeNull();
+    });
+  });
+
   describe("forwarded requests", () => {
     const createChild = (parent: RequestEvent, timestamp: number) =>
       createRequestEvent({

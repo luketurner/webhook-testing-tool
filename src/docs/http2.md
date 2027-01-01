@@ -62,3 +62,5 @@ Four differences show up on HTTP/2:
 - **Aborting closes the stream, not the connection.** Throwing `AbortSocketError` cancels the stream. The request is still recorded, with no response.
 - **Connection-specific response headers are stripped.** HTTP/2 forbids `connection`, `keep-alive`, `transfer-encoding`, `upgrade`, and `proxy-connection`. If a handler sets one, `wtt` removes it before responding.
 - **Response header names arrive lowercased,** and there is no status reason phrase to set.
+
+Compressed request bodies are decoded before handlers run, as on HTTP/1.1, so `req.body` is the decoded body on both protocols. (Earlier versions passed HTTP/2 bodies to handlers still compressed.)

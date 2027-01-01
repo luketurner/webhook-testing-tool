@@ -28,6 +28,8 @@ interface PayloadDisplayProps {
   /** Prefix of the downloaded file name. */
   requestId: string;
   contentType?: string;
+  /** The encoding shown first, e.g. "hex". Defaults to UTF-8. */
+  initialEncoding?: string;
   isModal?: boolean;
 }
 
@@ -39,9 +41,10 @@ export function PayloadDisplay({
   title,
   requestId,
   contentType,
+  initialEncoding = "utf8",
   isModal = false,
 }: PayloadDisplayProps) {
-  const [encoding, setEncoding] = useState("utf8");
+  const [encoding, setEncoding] = useState(initialEncoding);
   const [modalOpen, setModalOpen] = useState(false);
   const decoded = decodePayload(content, encoding);
   const { pretty, language, isFormatting } = usePrettyPayload(
@@ -145,6 +148,7 @@ export function PayloadDisplay({
             title={title}
             requestId={requestId}
             contentType={contentType}
+            initialEncoding={encoding}
             isModal
           />
         </Dialog>

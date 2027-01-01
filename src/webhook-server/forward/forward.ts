@@ -10,13 +10,13 @@ import { fromBufferLike, parseBase64, type Base64 } from "@/util/base64";
 import { now } from "@/util/datetime";
 import type { KVList } from "@/util/kv-list";
 import { randomUUID } from "@/util/uuid";
+import { toLoggedBody } from "@/util/decode-body";
 import type { HandlerRequest } from "../schema";
 import {
   parseBaseUrl,
   parseForwardOptions,
   parseForwardRequest,
 } from "./arguments";
-import { decodeResponseBody } from "./decompress";
 import {
   buildForwardedRequestHeaders,
   filterForwardedResponseHeaders,
@@ -115,7 +115,7 @@ async function sendRecordedRequest(
     request_url: request.url.origin + request.url.pathname,
     request_query_params: [...request.url.searchParams],
     request_headers: request.headers,
-    request_body: fromBufferLike(request.body),
+    ...loggedRequestBody(request),
     request_timestamp: now(),
   });
   appEvents.emit("request:created", created);
@@ -142,15 +142,31 @@ async function sendRecordedRequest(
     recordOutcome({ status: "error" });
     throw error;
   }
-  // AIDEV-NOTE: Only the log gets the decoded body, as for other outbound
-  // events, where fetch() decodes. The handler still gets the bytes as sent.
-  const loggedBody = decodeResponseBody(response.body, response.headers);
+  // AIDEV-NOTE: Only the log gets the decoded body. The handler still gets the
+  // bytes as sent.
+  const { decoded, encoded } = toLoggedBody(response.body, response.headers);
   recordOutcome({
     status: "complete",
     response_status: response.status,
     response_status_message: response.statusMessage,
     response_headers: response.headers,
-    response_body: loggedBody.length > 0 ? fromBufferLike(loggedBody) : null,
+    response_body: decoded.length > 0 ? fromBufferLike(decoded) : null,
+    response_body_encoded: fromBufferLike(encoded),
   });
   return response;
+}
+
+function loggedRequestBody({
+  body,
+  headers,
+}: BufferedRequest): Pick<
+  RequestEvent,
+  "request_body" | "request_body_encoded"
+> {
+  if (!body) return { request_body: null, request_body_encoded: null };
+  const { decoded, encoded } = toLoggedBody(body, headers);
+  return {
+    request_body: fromBufferLike(decoded),
+    request_body_encoded: fromBufferLike(encoded),
+  };
 }

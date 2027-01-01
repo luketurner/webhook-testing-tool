@@ -10,7 +10,7 @@ import {
   StatusCode,
   Timestamp,
 } from "@/design-system";
-import { PayloadDisplay } from "@/components/payload/payload-display";
+import { EncodedPayloadDisplay } from "@/components/payload/encoded-payload-display";
 import { findContentTypeHeader } from "@/util/mime";
 import { HeadersTable } from "./headers-table";
 import { Http2InfoSection } from "./http2-info-section";
@@ -106,9 +106,11 @@ export function RequestDetail({
                 </Section>
               )}
               <Section title="Body">
-                <PayloadDisplay
+                <EncodedPayloadDisplay
                   key={request.id}
                   content={requestBody}
+                  encoded={request.request_body_encoded}
+                  headers={requestHeaders}
                   title="request body"
                   requestId={request.id}
                   contentType={findContentTypeHeader(requestHeaders)}
@@ -122,9 +124,11 @@ export function RequestDetail({
                 <HeadersTable headers={responseHeaders} />
               </Section>
               <Section title="Body">
-                <PayloadDisplay
+                <EncodedPayloadDisplay
                   key={request.id}
                   content={responseBody}
+                  encoded={request.response_body_encoded}
+                  headers={responseHeaders}
                   title="response body"
                   requestId={request.id}
                   contentType={findContentTypeHeader(responseHeaders)}

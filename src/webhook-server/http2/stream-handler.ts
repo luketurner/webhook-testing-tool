@@ -6,6 +6,7 @@ import http2, {
 import { EXCLUDE_HEADER_MAP } from "@/config";
 import { fromBufferLike } from "@/util/base64";
 import { fromObject } from "@/util/kv-list";
+import { toLoggedBody } from "@/util/decode-body";
 import {
   extractClientCertChain,
   extractTlsInfo,
@@ -109,13 +110,15 @@ function normalizeHttp2Request(
   const method = pseudo.find(([key]) => key === ":method")?.[1] ?? "GET";
 
   const url = parseRequestTarget(rawPath);
+  const { decoded, encoded } = toLoggedBody(body, regular);
 
   return {
     method,
     url: url.pathname,
     headers: filtered,
     queryParams: [...url.searchParams.entries()],
-    body: body.length > 0 ? fromBufferLike(body) : null,
+    body: decoded.length > 0 ? fromBufferLike(decoded) : null,
+    bodyEncoded: fromBufferLike(encoded),
     httpVersion: "2.0",
     tlsInfo: extractTlsInfo(stream.session?.socket, tlsOptions),
     http2Info: extractHttp2Info(stream, pseudo, flags),

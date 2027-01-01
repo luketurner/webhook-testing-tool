@@ -1,7 +1,9 @@
-import { useMemo } from "react";
-import { CodeBlock, CopyButton, Dialog, Tabs } from "@/design-system";
+import { useMemo, useState } from "react";
+import { CodeBlock, CopyButton, Dialog, Stack, Tabs } from "@/design-system";
 import { useServerUrls } from "@/dashboard/hooks";
+import { CopyBodyChoice } from "./copy-body-choice";
 import {
+  type CopyBody,
   requestAsCurl,
   requestAsFetch,
   requestAsRawHttp,
@@ -47,13 +49,14 @@ function CopyRequestOptions({
   request: RequestEvent;
   fullUrl: string;
 }) {
+  const [mode, setMode] = useState<CopyBody>("editable");
   const snippets = useMemo(
     () => ({
-      curl: requestAsCurl(request, fullUrl),
-      fetch: requestAsFetch(request, fullUrl),
-      raw: requestAsRawHttp(request, fullUrl),
+      curl: requestAsCurl(request, fullUrl, mode),
+      fetch: requestAsFetch(request, fullUrl, mode),
+      raw: requestAsRawHttp(request, fullUrl, mode),
     }),
-    [request, fullUrl],
+    [request, fullUrl, mode],
   );
   const tab = (value: keyof typeof snippets, label: string) => ({
     value,
@@ -68,12 +71,21 @@ function CopyRequestOptions({
     ),
   });
   return (
-    <Tabs
-      items={[
-        tab("curl", "cURL"),
-        tab("fetch", "Fetch (Node.js)"),
-        tab("raw", "Raw HTTP"),
-      ]}
-    />
+    <Stack gap="sm">
+      {request.request_body_encoded && (
+        <CopyBodyChoice
+          value={mode}
+          onChange={setMode}
+          headers={request.request_headers}
+        />
+      )}
+      <Tabs
+        items={[
+          tab("curl", "cURL"),
+          tab("fetch", "Fetch (Node.js)"),
+          tab("raw", "Raw HTTP"),
+        ]}
+      />
+    </Stack>
   );
 }
