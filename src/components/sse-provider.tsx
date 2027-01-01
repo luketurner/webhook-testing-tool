@@ -63,6 +63,12 @@ export function SSEProvider({ children }) {
         event.type === "email:deleted"
       ) {
         queryClient.invalidateQueries({ queryKey: ["emails"] });
+      } else if (
+        typeof event.type === "string" &&
+        event.type.startsWith("file:")
+      ) {
+        // Handlers can write many files; refetch whatever the Files section shows.
+        queryClient.invalidateQueries({ queryKey: ["files"] });
       }
     },
     onError: (error) => {

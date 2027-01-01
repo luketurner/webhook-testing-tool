@@ -1,4 +1,5 @@
 import { EmailList } from "@/emails/email-list";
+import { FileList } from "@/files/file-list";
 import { HandlerList } from "@/handlers/handler-list";
 import { RequestList } from "@/request-events/request-list";
 import { TcpConnectionList } from "@/tcp-connections/tcp-connection-list";
@@ -13,6 +14,8 @@ export function SectionList({ section }: { section: SectionId }) {
       return <HandlerList />;
     case "emails":
       return <EmailList />;
+    case "files":
+      return <FileList />;
     default:
       return <TcpConnectionList />;
   }

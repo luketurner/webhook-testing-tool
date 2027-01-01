@@ -49,12 +49,16 @@ export { TextLink } from "./text-link";
 export { HtmlContent } from "./html-content";
 export { Frame } from "./frame";
 export { LinkList, type LinkListItem } from "./link-list";
+export { Breadcrumbs, type BreadcrumbItem } from "./breadcrumbs";
+export { ImagePreview } from "./image-preview";
 
 // Actions
 export { Button, type ButtonProps } from "./button";
 export { IconButton } from "./icon-button";
 export { Menu, type MenuEntry } from "./menu";
 export { CopyButton } from "./copy-button";
+export { FilePickerButton } from "./file-picker-button";
+export { FileDropZone } from "./file-drop-zone";
 export { ColorSchemeMenu } from "./color-scheme-menu";
 export { useColorScheme, type ColorSchemeSetting } from "./use-color-scheme";
 
