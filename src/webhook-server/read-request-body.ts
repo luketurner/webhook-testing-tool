@@ -3,9 +3,10 @@ import type http from "node:http";
 import type { NextFunction, Request, Response } from "express";
 import { decodeContentEncoding } from "@/util/decode-body";
 import { fromObject } from "@/util/kv-list";
+import { MAX_BODY_SIZE } from "@/config";
 
-/** Applies to the body as sent and to the decoded body. */
-export const MAX_REQUEST_BODY_SIZE = 100 * 1024;
+/** Applies to the body as sent and to the decoded body (WTT_MAX_BODY_SIZE). */
+export const MAX_REQUEST_BODY_SIZE = MAX_BODY_SIZE;
 
 export interface RequestBody {
   /** Decoded, if it had a Content-Encoding that could be undone. */

@@ -98,6 +98,21 @@ export const ACME_CERT_PATH =
   process.env.WTT_ACME_CERT_PATH || join(DATA_DIR, "acme-certs");
 export const ACME_STAGING = process.env.WTT_ACME_STAGING === "true";
 
+// AIDEV-NOTE: Validated strictly, like WTT_SMTP_MAX_SIZE, because a value
+// that parsed to NaN would silently turn the limit off.
+const byteSizeSchema = (name: string) =>
+  z.coerce.number(`${name} must be a number of bytes`).int().positive();
+
+// Largest request body the webhook server accepts, as sent and once decoded.
+export const MAX_BODY_SIZE = byteSizeSchema("WTT_MAX_BODY_SIZE").parse(
+  process.env.WTT_MAX_BODY_SIZE || 1024 * 1024,
+);
+
+// Largest file that can be stored in the file system (see src/files).
+export const MAX_FILE_SIZE = byteSizeSchema("WTT_MAX_FILE_SIZE").parse(
+  process.env.WTT_MAX_FILE_SIZE || 1024 * 1024,
+);
+
 // TCP Server Configuration
 export const TCP_PORT = parseInt(process.env.WTT_TCP_PORT || "3002", 10);
 export const PUBLIC_TCP_PORT = process.env.WTT_PUBLIC_TCP_PORT
