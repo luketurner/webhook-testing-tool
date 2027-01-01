@@ -29,7 +29,7 @@ Open **Files** in the header. The list on the left shows one folder at a time, w
 
 - **Upload files** or **Upload folder** (which keeps the folder's structure), or drop files and folders onto the folder page.
 - **New folder** and **New text file** create them in the folder you're looking at. Type a name, or a path with `/` to create nested folders. A new text file whose name doesn't suggest a text type (like `Dockerfile` or `.env`) is created as `text/plain`, so you can edit it.
-- Text files open in the code editor. Edit them and select **Save**.
+- Text files and empty files (other than images) open in the code editor. Edit them and select **Save**. Saving a file that doesn't have a text type, such as an empty `application/octet-stream` file, changes its type to `text/plain`.
 - Images are shown on the page. HTML and SVG files are shown as source code, never rendered, so a stored file can't run scripts in the dashboard.
 - **Download** always saves the file rather than opening it in the browser.
 - The file menu has **Rename or move**, **Change content type** and **Delete**. Folders have **Rename or move** and **Delete** in their menu. Deleting a folder says how many entries it removes first.

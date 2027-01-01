@@ -43,6 +43,15 @@ export function isTextContentType(contentType: string | null): boolean {
   );
 }
 
+/**
+ * The content type to send when the editor saves a file; null keeps the
+ * current one. A non-text type (an empty application/octet-stream file) becomes
+ * text, so the saved file still opens in the editor.
+ */
+export function editorSaveContentType(current: string | null): string | null {
+  return isTextContentType(current) ? null : "text/plain;charset=utf-8";
+}
+
 /** A MIME type, optionally with parameters, e.g. "text/html;charset=utf-8". */
 export const contentTypeSchema = z
   .string()

@@ -13,7 +13,11 @@ import {
 import { getErrorMessage } from "@/util/error-message";
 import { useFileContent, useFileMutations } from "./api";
 import { editorLanguage } from "./editor-language";
-import { isTextContentType, type FileInfo } from "./schema";
+import {
+  editorSaveContentType,
+  isTextContentType,
+  type FileInfo,
+} from "./schema";
 
 const decodeUtf8 = (buffer: ArrayBuffer): string | null => {
   try {
@@ -96,7 +100,11 @@ function TextFileEditor({ file, text }: { file: FileInfo; text: string }) {
   const dirty = draft !== saved;
   const save = async () => {
     try {
-      await write.mutateAsync({ path: file.path, content: new Blob([draft]) });
+      await write.mutateAsync({
+        path: file.path,
+        content: new Blob([draft]),
+        contentType: editorSaveContentType(file.content_type),
+      });
       setSaved(draft);
       toast.success(`Saved ${file.path}`);
     } catch (e) {
