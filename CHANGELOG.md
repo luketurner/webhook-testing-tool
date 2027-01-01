@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.16.0 (2027-01-01)
+
+- Added `forward()` to HTTP handlers, which sends the request to another server and returns its response, so a handler can act as a reverse proxy. See [handlers.md](./src/docs/handlers.md) for details. ([#41](https://github.com/luketurner/webhook-testing-tool/pull/41), [`8715686`](https://github.com/luketurner/webhook-testing-tool/commit/87156863718ddbc13b7f24f21f1369e7946245bf))
+- Each request sent by `forward()` shows up as an outbound request, with links between it and the original request in the dashboard. ([#41](https://github.com/luketurner/webhook-testing-tool/pull/41), [`8715686`](https://github.com/luketurner/webhook-testing-tool/commit/87156863718ddbc13b7f24f21f1369e7946245bf))
+- HTTP handlers can now send a header more than once, such as several `Set-Cookie` headers, over HTTP/1.1 and HTTP/2. ([#41](https://github.com/luketurner/webhook-testing-tool/pull/41), [`8715686`](https://github.com/luketurner/webhook-testing-tool/commit/87156863718ddbc13b7f24f21f1369e7946245bf))
+- Fixed request paths that start with `//` losing their first segment when they were recorded and matched to handlers. ([#41](https://github.com/luketurner/webhook-testing-tool/pull/41), [`8715686`](https://github.com/luketurner/webhook-testing-tool/commit/87156863718ddbc13b7f24f21f1369e7946245bf))
+- Fixed HTTP/2 responses failing when a handler set a `Date` header. ([#41](https://github.com/luketurner/webhook-testing-tool/pull/41), [`8715686`](https://github.com/luketurner/webhook-testing-tool/commit/87156863718ddbc13b7f24f21f1369e7946245bf))
+- Fixed `HEAD` responses sending `Content-Length: 0` instead of the value the handler set. ([#41](https://github.com/luketurner/webhook-testing-tool/pull/41), [`8715686`](https://github.com/luketurner/webhook-testing-tool/commit/87156863718ddbc13b7f24f21f1369e7946245bf))
+- Fixed requests with methods such as `PROPFIND` or `PURGE` breaking the request list and the MCP `list-http-requests` tool, and WTT now records requests with any valid HTTP method. ([#70](https://github.com/luketurner/webhook-testing-tool/pull/70), [`f94b5bd`](https://github.com/luketurner/webhook-testing-tool/commit/f94b5bd25f442b33c961aec88313b4070233e155))
+- Only handlers with the `*` method run for requests with these other methods, and the dashboard does not let you resend them. ([#70](https://github.com/luketurner/webhook-testing-tool/pull/70), [`f94b5bd`](https://github.com/luketurner/webhook-testing-tool/commit/f94b5bd25f442b33c961aec88313b4070233e155))
+
+---
+
 ## 2.15.0 (2026-12-30)
 
 - The dashboard has a new look, with the sections as tabs in the header, a resizable list pane beside each page, and the manual in a side panel. ([#48](https://github.com/luketurner/webhook-testing-tool/pull/48), [`fc1f683`](https://github.com/luketurner/webhook-testing-tool/commit/fc1f6838d90f45de57c4762f56728de457fa0857))
