@@ -372,7 +372,7 @@ body {
   overflow: hidden;
 }
 /* Monaco puts these fixed widgets in document coordinates (follow-outer-scroll.ts) */
-.wtt-editor .overflowingOverlayWidgets > * {
+.wtt-editor .overflowingOverlayWidgets > [style*="position: fixed"] {
   translate: calc(-1 * var(--wtt-window-scroll-x, 0px))
     calc(-1 * var(--wtt-window-scroll-y, 0px));
 }
