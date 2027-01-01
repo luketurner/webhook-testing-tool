@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type { FileInfo } from "./schema";
 
 // AIDEV-NOTE: Every query key starts with "files", which the SSE provider
@@ -69,6 +74,9 @@ export function useFileContent(file: FileInfo | null | undefined) {
     enabled: file?.kind === "file",
     // Only a new updated time (a new key) means new content.
     staleTime: Infinity,
+    // Keeps the preview (and any unsaved edits) on screen while a newer
+    // version loads. FileView is keyed by path, so this is never another file.
+    placeholderData: keepPreviousData,
   });
 }
 

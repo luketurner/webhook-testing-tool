@@ -34,7 +34,8 @@ export function FilePreview({ file }: { file: FileInfo }) {
   const { data: content, isLoading, error } = useFileContent(file);
 
   if (isLoading) return <Skeleton height={320} />;
-  if (error || !content) {
+  // A failed refetch keeps the content already shown, and any unsaved edits.
+  if (!content) {
     return (
       <Notice tone="danger">
         Couldn't load the file: {getErrorMessage(error)}

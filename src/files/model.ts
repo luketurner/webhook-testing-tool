@@ -11,6 +11,7 @@ import {
   ancestorsOf,
   basename,
   isWithin,
+  MAX_PATH_LENGTH,
   normalizeFilePath,
   parentOf,
   ROOT_PATH,
@@ -263,6 +264,26 @@ const moveTransaction = transaction((from: string, to: string) => {
   const source = getRow(from);
   if (!source) throw new FileSystemError("not_found", `${from} doesn't exist`);
   if (getRow(to)) throw new FileSystemError("conflict", `${to} already exists`);
+  const descendants = {
+    prefix: `${from}/`,
+    end: `${from}${AFTER_SLASH}`,
+  };
+  // Measured here, like normalizeFilePath does: SQL's length() counts
+  // characters, not UTF-16 code units.
+  const tooLong = db
+    .query<{ path: string }, typeof descendants>(
+      `select path from "${tableName}" where path >= $prefix and path < $end;`,
+    )
+    .all(descendants)
+    .some(
+      ({ path }) => to.length + path.length - from.length > MAX_PATH_LENGTH,
+    );
+  if (tooLong) {
+    throw new FileSystemError(
+      "invalid",
+      `Can't move ${from} to ${to}: a path inside it would be longer than ${MAX_PATH_LENGTH} characters`,
+    );
+  }
   const timestamp = now();
   ensureParentFolders(to, timestamp);
   // Descendants first: their new parent is a path computed the same way.
@@ -273,12 +294,7 @@ const moveTransaction = transaction((from: string, to: string) => {
      set path = $to || substr(path, length($from) + 1),
          parent = $to || substr(parent, length($from) + 1)
      where path >= $prefix and path < $end;`,
-  ).run({
-    to,
-    from,
-    prefix: `${from}/`,
-    end: `${from}${AFTER_SLASH}`,
-  });
+  ).run({ to, from, ...descendants });
   return db
     .query<FileRow, Record<string, string | number>>(
       `update "${tableName}" set path = $to, parent = $parent, updated_at = $timestamp where path = $from returning ${columns};`,

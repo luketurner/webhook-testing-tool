@@ -239,6 +239,20 @@ describe("moveEntry", () => {
     expect(paths(listFolder("/b/🎉"))).toEqual(["/b/🎉/y"]);
   });
 
+  test("refuses a move that would make a path inside the folder too long", () => {
+    // 1019 UTF-16 code units, but fewer characters: "😀" is two units.
+    const deep = `/a/${`${"😀".repeat(100)}/`.repeat(5)}${"x".repeat(11)}`;
+    writeFile(deep, text("x"));
+
+    expect(() => moveEntry("/a", "/abcdefg")).toThrow("longer than 1024");
+    expect(fileExists(deep)).toBe(true);
+    expect(fileExists("/abcdefg")).toBe(false);
+
+    // Exactly at the limit is allowed.
+    moveEntry("/a", "/abcdef");
+    expect(readFile(`/abcdef${deep.slice(2)}`)).not.toBeNull();
+  });
+
   test("never overwrites, and refuses moving a folder into itself", () => {
     writeFile("/a.txt", text(""));
     writeFile("/b.txt", text(""));
