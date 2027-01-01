@@ -1,5 +1,6 @@
 import Editor, { loader, type Monaco } from "@monaco-editor/react";
 import type { ReactNode } from "react";
+import { codeEditorOptions } from "./code-editor-options";
 import { Field } from "./field";
 import { useBoundField, type BoundFieldProps } from "./form";
 import { useColorScheme } from "./use-color-scheme";
@@ -39,13 +40,7 @@ export function CodeEditor({
         onChange={(next) => field.onChange(next ?? "")}
         onMount={(_editor, monaco) => onMount?.(monaco)}
         theme={resolved === "dark" ? "vs-dark" : "vs"}
-        options={{
-          minimap: { enabled: false },
-          fontSize: 13,
-          scrollBeyondLastLine: false,
-          ariaLabel: ariaLabel,
-          padding: { top: 8 },
-        }}
+        options={codeEditorOptions(ariaLabel)}
       />
     </div>
   );
