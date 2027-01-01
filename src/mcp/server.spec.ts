@@ -20,6 +20,7 @@ import type { RequestEvent } from "@/request-events/schema";
 import type { TcpConnection } from "@/tcp-connections/schema";
 import type { Handler } from "@/handlers/schema";
 import { randomUUID } from "@/util/uuid";
+import { createFolder, readFile, statFile, writeFile } from "@/files/model";
 import { now } from "@/util/datetime";
 
 async function connectClient(): Promise<Client> {
@@ -82,7 +83,7 @@ function makeHandler(): Handler {
 }
 
 describe("mcp/server", () => {
-  test("tools/list exposes all 19 tools", async () => {
+  test("tools/list exposes all 25 tools", async () => {
     const client = await connectClient();
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name).sort();
@@ -103,6 +104,12 @@ describe("mcp/server", () => {
         "create-handler",
         "update-handler",
         "delete-handler",
+        "list-files",
+        "get-file",
+        "write-file",
+        "create-folder",
+        "move-file",
+        "delete-file",
         "inspect-jwt",
         "verify-jwt",
         "list-manual-pages",
@@ -414,6 +421,129 @@ describe("mcp/server", () => {
         expect(isError).toBe(true);
         expect(text).toContain("not found");
       }
+    });
+  });
+
+  describe("file tools", () => {
+    test("list-files lists a folder, recursively on request", async () => {
+      writeFile("/a/b.txt", new TextEncoder().encode("b"));
+      writeFile("/c.txt", new TextEncoder().encode("c"));
+      const client = await connectClient();
+      const root = JSON.parse((await callTool(client, "list-files")).text);
+      expect(root.map((e: { path: string }) => e.path)).toEqual([
+        "/a",
+        "/c.txt",
+      ]);
+      const all = JSON.parse(
+        (await callTool(client, "list-files", { path: "/", recursive: true }))
+          .text,
+      );
+      expect(all).toHaveLength(3);
+      const missing = await callTool(client, "list-files", { path: "/nope" });
+      expect(missing.isError).toBe(true);
+    });
+
+    test("get-file returns text for text files and base64 otherwise", async () => {
+      writeFile("/t.json", new TextEncoder().encode('{"a":1}'));
+      writeFile("/b.bin", new Uint8Array([0, 0xff]));
+      // Declared as text but not valid UTF-8
+      writeFile("/bad.txt", new Uint8Array([0xff, 0xfe]));
+      const client = await connectClient();
+
+      const text = JSON.parse(
+        (await callTool(client, "get-file", { path: "/t.json" })).text,
+      );
+      expect(text).toMatchObject({ path: "/t.json", text: '{"a":1}' });
+      expect(text).not.toHaveProperty("base64");
+
+      const binary = JSON.parse(
+        (await callTool(client, "get-file", { path: "/b.bin" })).text,
+      );
+      expect(binary.base64).toBe("AP8=");
+      expect(binary).not.toHaveProperty("text");
+
+      const invalid = JSON.parse(
+        (await callTool(client, "get-file", { path: "/bad.txt" })).text,
+      );
+      expect(invalid.base64).toBe("//4=");
+    });
+
+    test("get-file reports folders, missing files and invalid paths as errors", async () => {
+      createFolder("/dir");
+      const client = await connectClient();
+      expect(await callTool(client, "get-file", { path: "/dir" })).toEqual({
+        isError: true,
+        text: "/dir is a folder",
+      });
+      expect(
+        (await callTool(client, "get-file", { path: "/none" })).isError,
+      ).toBe(true);
+      const invalid = await callTool(client, "get-file", { path: "/a/../b" });
+      expect(invalid.isError).toBe(true);
+      expect(invalid.text).toContain('".." segment');
+    });
+
+    test("write-file writes text or base64, but not both", async () => {
+      const client = await connectClient();
+      const written = JSON.parse(
+        (
+          await callTool(client, "write-file", {
+            path: "/site/index.html",
+            text: "<h1>hi</h1>",
+          })
+        ).text,
+      );
+      expect(written.content_type).toStartWith("text/html");
+      expect(readFile("/site/index.html")?.content.toString()).toBe(
+        "<h1>hi</h1>",
+      );
+
+      await callTool(client, "write-file", {
+        path: "/img",
+        base64: "iVBORw==",
+        content_type: "image/png",
+      });
+      expect(statFile("/img")?.content_type).toBe("image/png");
+      expect([...readFile("/img")!.content]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+
+      const both = await callTool(client, "write-file", {
+        path: "/x",
+        text: "a",
+        base64: "YQ==",
+      });
+      expect(both.isError).toBe(true);
+      const neither = await callTool(client, "write-file", { path: "/x" });
+      expect(neither.isError).toBe(true);
+    });
+
+    test("create-folder, move-file and delete-file", async () => {
+      const client = await connectClient();
+      await callTool(client, "create-folder", { path: "/f/g" });
+      expect(statFile("/f/g")?.kind).toBe("folder");
+
+      writeFile("/f/g/x.txt", new TextEncoder().encode("x"));
+      const moved = await callTool(client, "move-file", {
+        from: "/f",
+        to: "/h",
+      });
+      expect(JSON.parse(moved.text).path).toBe("/h");
+      expect(readFile("/h/g/x.txt")?.content.toString()).toBe("x");
+
+      writeFile("/other", new Uint8Array());
+      const conflict = await callTool(client, "move-file", {
+        from: "/other",
+        to: "/h",
+      });
+      expect(conflict).toEqual({ isError: true, text: "/h already exists" });
+
+      const deleted = await callTool(client, "delete-file", { path: "/h" });
+      expect(JSON.parse(deleted.text)).toEqual({
+        status: "ok",
+        deleted_count: 3,
+      });
+      expect(
+        (await callTool(client, "delete-file", { path: "/h" })).isError,
+      ).toBe(true);
     });
   });
 
