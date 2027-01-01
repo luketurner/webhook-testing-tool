@@ -266,13 +266,16 @@ const moveTransaction = transaction((from: string, to: string) => {
   const timestamp = now();
   ensureParentFolders(to, timestamp);
   // Descendants first: their new parent is a path computed the same way.
+  // The offset is measured in SQL because substr counts characters, not the
+  // UTF-16 code units of `from.length`.
   db.query(
     `update "${tableName}"
-     set path = $to || substr(path, $cut), parent = $to || substr(parent, $cut)
+     set path = $to || substr(path, length($from) + 1),
+         parent = $to || substr(parent, length($from) + 1)
      where path >= $prefix and path < $end;`,
   ).run({
     to,
-    cut: from.length + 1,
+    from,
     prefix: `${from}/`,
     end: `${from}${AFTER_SLASH}`,
   });

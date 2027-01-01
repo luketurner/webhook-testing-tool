@@ -54,6 +54,20 @@ describe("parseMultipart", () => {
     });
   });
 
+  test('skips an empty file input, and names an unnamed file ""', async () => {
+    const part = (name: string, content: string) =>
+      `--xyz\r\nContent-Disposition: form-data; name="${name}"; filename=""\r\nContent-Type: application/octet-stream\r\n\r\n${content}\r\n`;
+    const result = await parseMultipart({
+      headers: [["Content-Type", "multipart/form-data; boundary=xyz"]],
+      body: btoa(`${part("empty", "")}${part("unnamed", "hi")}--xyz--\r\n`),
+    });
+
+    expect(result?.fields).toEqual({});
+    expect(result?.files).toMatchObject([
+      { field: "unnamed", filename: "", size: 2 },
+    ]);
+  });
+
   test("returns null for other content types or no content type", async () => {
     expect(
       await parseMultipart({

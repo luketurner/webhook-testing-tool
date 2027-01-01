@@ -28,7 +28,7 @@ See [Configuration](./configuration.md) to change the limits.
 Open **Files** in the header. The list on the left shows one folder at a time, with a path above it that links back to the folders above. Select a folder to open it, or a file to see it.
 
 - **Upload files** or **Upload folder** (which keeps the folder's structure), or drop files and folders onto the folder page.
-- **New folder** and **New text file** create them in the folder you're looking at. Type a name, or a path with `/` to create nested folders.
+- **New folder** and **New text file** create them in the folder you're looking at. Type a name, or a path with `/` to create nested folders. A new text file whose name doesn't suggest a text type (like `Dockerfile` or `.env`) is created as `text/plain`, so you can edit it.
 - Text files open in the code editor. Edit them and select **Save**.
 - Images are shown on the page. HTML and SVG files are shown as source code, never rendered, so a stored file can't run scripts in the dashboard.
 - **Download** always saves the file rather than opening it in the browser.
@@ -74,7 +74,7 @@ Writes replace the whole file, and the last write wins. Invalid paths, writing a
 
 ### Serving a file (`files.serve`)
 
-`files.serve(path)` sends a stored file as the response: it sets `resp.body_raw` to the file's content and replaces any `Content-Type` header with the file's content type. It returns `false`, leaving `resp` unchanged, if there's no file at the path. It doesn't change `resp.status` and doesn't look for `index.html` or list folders; do that in your handler if you want it (see the examples).
+`files.serve(path)` sends a stored file as the response: it sets `resp.body_raw` to the file's content and `Content-Type` to the file's content type. It first removes headers that described or cached the previous body (from an earlier handler or a `forward()` response), such as `Content-Type`, `Content-Encoding`, `Content-Length`, `Content-Disposition`, `Cache-Control` and `ETag`, so set any you want after calling it. It returns `false`, leaving `resp` unchanged, if there's no file at the path. It doesn't change `resp.status` and doesn't look for `index.html` or list folders; do that in your handler if you want it (see the examples).
 
 ### Parsing uploads (`parseMultipart`)
 
@@ -90,6 +90,8 @@ const form = await parseMultipart(); // or parseMultipart(someRequest)
 //   ]
 // }
 ```
+
+A file input left empty (no filename and no content) isn't included in `files`, and `filename` is `""` for a file part that has content but no name.
 
 It parses the body as bytes, so binary files such as images and PDFs arrive intact. Only HTTP handlers have `parseMultipart`.
 
@@ -115,7 +117,7 @@ const form = await parseMultipart();
 if (!form) throw new UnsupportedMediaTypeError("Send multipart/form-data");
 
 const upload = form.files.find((f) => f.field === "file");
-if (!upload) throw new BadRequestError("Missing the file field");
+if (!upload?.filename) throw new BadRequestError("Missing the file field");
 if (upload.contentType !== "application/pdf") {
   throw new UnsupportedMediaTypeError("Only PDF files are accepted");
 }

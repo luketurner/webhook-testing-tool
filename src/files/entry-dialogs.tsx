@@ -6,7 +6,7 @@ import { fetchFileList, useFileMutations } from "./api";
 import { filesRoute } from "./files-location";
 import { PromptDialog } from "./prompt-dialog";
 import { joinPath, normalizeFilePath, parentOf, ROOT_PATH } from "./path";
-import type { FileInfo } from "./schema";
+import { isTextContentType, type FileInfo } from "./schema";
 
 export type EntryDialog =
   | { type: "new-folder"; folder: string }
@@ -80,7 +80,18 @@ export function useEntryDialogs() {
             `/api/files/stat?${new URLSearchParams({ path })}`,
           );
           if (existing.ok) throw new Error(`${path} already exists`);
-          await mutations.write.mutateAsync({ path, content: new Blob([]) });
+          const created = await mutations.write.mutateAsync({
+            path,
+            content: new Blob([]),
+          });
+          // The editor only opens non-empty files with a text type, so a name
+          // like "Dockerfile" or ".env" needs one.
+          if (!isTextContentType(created.content_type)) {
+            await mutations.setContentType.mutateAsync({
+              path: created.path,
+              contentType: "text/plain;charset=utf-8",
+            });
+          }
           navigate(filesRoute(path));
         }}
       />

@@ -60,9 +60,13 @@ export async function parseMultipart(req: {
       result.fields[field] = value;
     } else {
       const content = new Uint8Array(await value.arrayBuffer());
+      // A file input left empty is sent as filename="" with no content, and
+      // Bun gives that File an undefined name.
+      const filename = value.name ?? "";
+      if (!filename && content.byteLength === 0) continue;
       result.files.push({
         field,
-        filename: value.name,
+        filename,
         contentType: value.type || "application/octet-stream",
         size: content.byteLength,
         content: content.toBase64(),

@@ -71,6 +71,26 @@ describe("createHandlerFiles", () => {
     ]);
   });
 
+  test("serve drops headers that described the previous body", () => {
+    const resp = newResponse();
+    resp.headers = [
+      ["X-Keep", "1"],
+      ["Content-Encoding", "gzip"],
+      ["content-length", "999"],
+      ["ETag", '"abc"'],
+      ["Last-Modified", "Thu, 01 Jan 2026 00:00:00 GMT"],
+      ["Content-Disposition", "attachment"],
+    ];
+    const files = createHandlerFiles(resp);
+    files.writeText("/a.txt", "a");
+
+    expect(files.serve!("/a.txt")).toBe(true);
+    expect(resp.headers).toEqual([
+      ["X-Keep", "1"],
+      ["Content-Type", "text/plain;charset=utf-8"],
+    ]);
+  });
+
   test("serve returns false and leaves resp alone for a missing file or folder", () => {
     const resp = newResponse();
     const files = createHandlerFiles(resp);

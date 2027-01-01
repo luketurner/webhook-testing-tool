@@ -224,6 +224,21 @@ describe("moveEntry", () => {
     expect(readFile("/dest/moved/deep/b.txt")!.content.toString()).toBe("b");
   });
 
+  test("moves the subtree of a folder with non-BMP characters in its path", () => {
+    writeFile("/😀/x", text("x"));
+    writeFile("/😀/🎉/y", text("y"));
+
+    moveEntry("/😀", "/b");
+
+    expect(paths(listFolder("/", { recursive: true }))).toEqual([
+      "/b",
+      "/b/x",
+      "/b/🎉",
+      "/b/🎉/y",
+    ]);
+    expect(paths(listFolder("/b/🎉"))).toEqual(["/b/🎉/y"]);
+  });
+
   test("never overwrites, and refuses moving a folder into itself", () => {
     writeFile("/a.txt", text(""));
     writeFile("/b.txt", text(""));

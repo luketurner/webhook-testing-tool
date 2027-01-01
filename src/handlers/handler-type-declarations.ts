@@ -190,8 +190,9 @@ export const HANDLER_TYPE_DECLARATIONS = `
       move(from: string, to: string): FileInfo;
       /**
        * Sends a stored file as the response: sets resp.body_raw and the
-       * Content-Type header. Returns false, leaving resp alone, if there's no
-       * file at the path.
+       * Content-Type header, and removes headers that described or cached the
+       * previous body. Returns false, leaving resp alone, if there's no file
+       * at the path.
        */
       serve(path: string): boolean;
     }

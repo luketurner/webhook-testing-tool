@@ -1,6 +1,7 @@
 import "@/server-only";
 
 import { base64Schema } from "@/util/base64";
+import { BODY_HEADERS } from "@/webhook-server/body-headers";
 import type { HandlerResponse } from "@/webhook-server/schema";
 import {
   createFolder,
@@ -87,7 +88,7 @@ export function createHandlerFiles(resp?: HandlerResponse): HandlerFiles {
       const contentType = file.info.content_type;
       if (Array.isArray(resp.headers)) {
         resp.headers = resp.headers.filter(
-          ([name]) => String(name).toLowerCase() !== "content-type",
+          ([name]) => !BODY_HEADERS.has(String(name).toLowerCase()),
         );
       } else {
         resp.headers = [];
