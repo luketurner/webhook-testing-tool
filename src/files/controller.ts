@@ -115,7 +115,7 @@ export const fileController = {
         if (Number(req.headers.get("content-length")) > MAX_FILE_SIZE) {
           throw new FileSystemError(
             "too_large",
-            `Can't write ${path}: it's over the ${formatByteSize(MAX_FILE_SIZE)} limit (WTT_MAX_FILE_SIZE)`,
+            `Can't write ${path}: it's over the ${formatByteSize(MAX_FILE_SIZE)} (${MAX_FILE_SIZE} bytes) limit (WTT_MAX_FILE_SIZE)`,
           );
         }
         const content = new Uint8Array(await req.arrayBuffer());

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Button,
   CodeEditor,
@@ -67,11 +67,17 @@ function ImageFile({
   file: FileInfo;
   content: ArrayBuffer;
 }) {
-  const url = useMemo(
-    () => URL.createObjectURL(new Blob([content], { type: mimeType(file) })),
-    [content, file],
-  );
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  const [url, setUrl] = useState<string | null>(null);
+  // Created in the effect, so StrictMode's extra cleanup can't revoke the URL
+  // that is rendered.
+  useEffect(() => {
+    const created = URL.createObjectURL(
+      new Blob([content], { type: mimeType(file) }),
+    );
+    setUrl(created);
+    return () => URL.revokeObjectURL(created);
+  }, [content, file]);
+  if (!url) return null;
   return <ImagePreview src={url} alt={file.name} />;
 }
 

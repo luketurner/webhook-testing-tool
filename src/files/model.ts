@@ -205,7 +205,7 @@ export function writeFile(
   if (content.byteLength > MAX_FILE_SIZE) {
     throw new FileSystemError(
       "too_large",
-      `Can't write ${normalized}: ${formatByteSize(content.byteLength)} is over the ${formatByteSize(MAX_FILE_SIZE)} limit (WTT_MAX_FILE_SIZE)`,
+      `Can't write ${normalized}: ${content.byteLength} bytes is over the ${formatByteSize(MAX_FILE_SIZE)} (${MAX_FILE_SIZE} bytes) limit (WTT_MAX_FILE_SIZE)`,
     );
   }
   const type = contentType ? parseContentType(contentType) : null;
