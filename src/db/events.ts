@@ -18,6 +18,7 @@ import type { EmailId } from "@/emails/schema";
 // - tcp_connection:archived/unarchived - Emitted for TCP connection archive state changes (payload: TcpConnectionMeta)
 // - tcp_connection:deleted - Emitted when TCP connection is permanently deleted (payload: TcpConnectionId)
 // - email - Emitted for every change to stored emails. A null id means several emails changed at once.
+// - file - Emitted for every change to the file system (src/files). `path` is the entry that changed (the source, for a move).
 // Frontend React Query hooks listen to these events to invalidate caches and trigger refetches
 export interface AppEvents {
   "request:created": (event: RequestEvent) => void;
@@ -30,6 +31,12 @@ export interface AppEvents {
   "tcp_connection:unarchived": (connection: TcpConnectionMeta) => void;
   "tcp_connection:deleted": (id: TcpConnectionId) => void;
   email: (event: EmailEvent) => void;
+  file: (event: FileEvent) => void;
+}
+
+export interface FileEvent {
+  action: "written" | "deleted" | "moved";
+  path: string;
 }
 
 export interface EmailEvent {
