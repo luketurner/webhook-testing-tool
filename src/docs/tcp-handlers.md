@@ -10,7 +10,7 @@ TCP handlers are transpiled from TypeScript and executed in a sandboxed context 
 
 1. Read incoming TCP data from the `data` global variable (as a string).
 2. Send data back to the TCP client using the `send()` function.
-3. Access globally shared state in `shared`.
+3. Access globally shared state in `shared`, and stored files in `files`.
 4. Use a collection of utilities like `sleep`, `console`, `btoa`, and `atob`.
 5. Use the es-toolkit library as `_`.
 
@@ -133,6 +133,19 @@ shared.count = count + 1; // overwrites changes made during the sleep
 - A value that can't be converted to JSON, such as a `BigInt` or a circular reference, isn't saved. That top-level key keeps its last saved value, and the handler's console output gets a `[WARN]` line. Other keys are saved as usual.
 - `instanceof` is unreliable for objects that another handler run created. Use `Array.isArray(shared.list)` instead of `shared.list instanceof Array`. For the same reason, `_.isDate`, `_.isMap`, `_.isSet` and `_.isRegExp` return `false` for those values, and `_.cloneDeep` returns a broken copy of such a `Date`, `Map` or `Set`. Plain objects and arrays work normally with `_`.
 - Objects are stored by reference, not copied. After `shared.last = result`, later changes to `result` also change `shared.last`.
+
+### Files (`files`)
+
+The TCP handler has the same `files` global as HTTP handlers, without `files.serve`. It reads and writes the file system that every handler shares, stored in the database.
+
+```javascript
+// Append each message to a log file
+const log = files.readText("/tcp/log.txt") ?? "";
+files.writeText("/tcp/log.txt", log + data);
+send("logged\n");
+```
+
+See [Files](./files.md) for the full reference.
 
 ### Console Object (`console`)
 

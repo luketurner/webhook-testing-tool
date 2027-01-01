@@ -33,8 +33,17 @@ Setting `WTT_DASHBOARD_SSL_ENABLED` also flips the default `WTT_BASE_URL` scheme
 | --- | --- | --- |
 | `WTT_WEBHOOK_PORT` | `3000` | Port for the cleartext HTTP server. Always listening. |
 | `WTT_EXCLUDE_HEADERS` | none | Comma-separated header names to drop before logging an incoming request. Use it to hide headers your reverse proxy injects. |
+| `WTT_MAX_BODY_SIZE` | `1048576` | Largest request body to accept, in bytes, both as sent and once decoded. Larger bodies get a 413 before any handler runs. Every accepted body is recorded in the database. |
 
 See [Webhook server](./webhook-server.md).
+
+## Files
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `WTT_MAX_FILE_SIZE` | `1048576` | Largest file that handlers, the dashboard or MCP can store, in bytes. |
+
+See [Files](./files.md).
 
 ## HTTPS
 

@@ -21,6 +21,7 @@ Source code and installation instructions live [on GitHub](https://github.com/lu
 
 - [Handlers](./handlers.md) — respond to HTTP requests with TypeScript.
 - [TCP handlers](./tcp-handlers.md) — respond to TCP data with TypeScript.
+- [Files](./files.md) — store files that handlers save and serve, and manage them in the dashboard.
 - [MCP server](./mcp.md) — connect an AI agent to inspect requests and write handlers.
 
 ## Reference
@@ -48,5 +49,6 @@ Source code and installation instructions live [on GitHub](https://github.com/lu
 - **Copy as…** Re-express a captured request as cURL, `fetch`, or raw HTTP.
 - **Sharing.** Publish a request at an unauthenticated URL.
 - **TCP connections.** Accept raw TCP on a separate port and inspect everything sent and received.
+- **Files.** Handlers share a small file system stored in the database: save uploads, serve images or a static site, and manage the files in the dashboard.
 - **Emails.** Receive email over SMTP and view it rendered, with remote content blocked, or raw.
 - **MCP server.** Point an AI agent at your instance to automate testing workflows.
