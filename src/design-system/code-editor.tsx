@@ -2,6 +2,7 @@ import Editor, { loader, type Monaco } from "@monaco-editor/react";
 import type { ReactNode } from "react";
 import { codeEditorOptions } from "./code-editor-options";
 import { Field } from "./field";
+import { followOuterScroll } from "./follow-outer-scroll";
 import { useBoundField, type BoundFieldProps } from "./form";
 import { useColorScheme } from "./use-color-scheme";
 
@@ -38,7 +39,10 @@ export function CodeEditor({
         height={height}
         value={field.value ?? ""}
         onChange={(next) => field.onChange(next ?? "")}
-        onMount={(_editor, monaco) => onMount?.(monaco)}
+        onMount={(instance, monaco) => {
+          followOuterScroll(instance);
+          onMount?.(monaco);
+        }}
         theme={resolved === "dark" ? "vs-dark" : "vs"}
         options={codeEditorOptions(ariaLabel)}
       />
