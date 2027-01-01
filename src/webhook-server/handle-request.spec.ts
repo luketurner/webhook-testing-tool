@@ -2412,4 +2412,115 @@ describe("handleRequest()", () => {
     expect(error).toBeInstanceOf(AbortSocketError);
     expect(resp.response_status).toBe(500);
   });
+
+  describe("files and parseMultipart", () => {
+    const makeEvent = (
+      method: string,
+      url: string,
+      headers: [string, string][] = [],
+      body: string | null = null,
+    ) =>
+      createRequestEvent({
+        id: randomUUID(),
+        type: "inbound",
+        status: "running",
+        request_url: url,
+        request_method: method,
+        request_timestamp: now(),
+        request_body: body === null ? null : parseBase64(body),
+        request_headers: headers,
+        request_query_params: [],
+      } as RequestEvent);
+
+    test("one handler saves a multipart upload and another serves it", async () => {
+      defineHandler(
+        1,
+        "POST",
+        "/upload",
+        `
+        const form = await parseMultipart();
+        const upload = form.files[0];
+        const saved = files.write("/uploads/" + upload.filename, upload.content, {
+          contentType: upload.contentType,
+        });
+        resp.status = 201;
+        resp.body = { path: saved.path, size: saved.size, title: form.fields.title };
+        `,
+      );
+      defineHandler(
+        2,
+        "GET",
+        "/uploads/:name",
+        `if (!files.serve("/uploads/" + req.params.name)) resp.status = 404;`,
+      );
+
+      const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x80]);
+      const form = new FormData();
+      form.append("title", "logo");
+      form.append("file", new File([png], "logo.png", { type: "image/png" }));
+      const encoded = new Request("http://localhost/", {
+        method: "POST",
+        body: form,
+      });
+      const body = new Uint8Array(await encoded.arrayBuffer()).toBase64();
+
+      const [uploadErr, uploadResp] = await handleRequest(
+        makeEvent(
+          "POST",
+          "/upload",
+          [["Content-Type", encoded.headers.get("content-type")!]],
+          body,
+        ),
+      );
+      expect(uploadErr).toBeNull();
+      expect(uploadResp.response_status).toBe(201);
+      expect(JSON.parse(atob(uploadResp.response_body!))).toEqual({
+        path: "/uploads/logo.png",
+        size: png.byteLength,
+        title: "logo",
+      });
+
+      const [serveErr, served] = await handleRequest(
+        makeEvent("GET", "/uploads/logo.png"),
+      );
+      expect(serveErr).toBeNull();
+      expect(served.response_status).toBe(200);
+      expect(served.response_headers).toEqual([["Content-Type", "image/png"]]);
+      expect(Uint8Array.fromBase64(served.response_body!)).toEqual(png);
+
+      const [, missing] = await handleRequest(
+        makeEvent("GET", "/uploads/nope.png"),
+      );
+      expect(missing.response_status).toBe(404);
+    });
+
+    test("parseMultipart resolves to null for other bodies", async () => {
+      defineHandler(
+        1,
+        "POST",
+        "/",
+        `resp.body = { form: await parseMultipart() };`,
+      );
+      const [, resp] = await handleRequest(
+        makeEvent(
+          "POST",
+          "/",
+          [["Content-Type", "application/json"]],
+          btoa("{}"),
+        ),
+      );
+      expect(JSON.parse(atob(resp.response_body!))).toEqual({ form: null });
+    });
+
+    test("a file system error fails the execution with its message", async () => {
+      defineHandler(1, "GET", "/", `files.writeText("/a/../b", "x");`);
+      const event = makeEvent("GET", "/");
+      const [err, resp] = await handleRequest(event);
+      expect(err).not.toBeNull();
+      expect(resp.response_status).toBe(500);
+      const [execution] = getHandlerExecutionsByRequestId(event.id);
+      expect(execution.status).toBe("error");
+      expect(execution.error_message).toContain('".." segment');
+    });
+  });
 });

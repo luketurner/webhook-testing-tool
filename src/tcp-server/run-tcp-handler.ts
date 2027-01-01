@@ -8,6 +8,7 @@ import {
 import type { TcpHandlerExecution } from "@/tcp-handler-executions/schema";
 import type { TcpHandler } from "@/tcp-handlers/schema";
 import { getErrorMessage } from "@/util/error-message";
+import { createHandlerFiles } from "@/files/handler-api";
 
 export type TcpHandlerResult = Pick<
   TcpHandlerExecution,
@@ -57,6 +58,7 @@ export async function runTcpHandler(
         error: capture("ERROR"),
       },
       shared: shared.data,
+      files: createHandlerFiles(),
       sleep: (ms: number): Promise<void> =>
         new Promise((resolve) => setTimeout(resolve, ms)),
       btoa,

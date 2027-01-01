@@ -32,6 +32,8 @@ import {
 import { isBlank } from "@/util/pem";
 import { runHandlerCode } from "@/handler-runtime/run-handler-code";
 import { createForward } from "./forward/forward";
+import { createHandlerFiles } from "@/files/handler-api";
+import { parseMultipart } from "@/files/parse-multipart";
 
 type NextFunction = (error?: Error) => void;
 
@@ -338,6 +340,9 @@ async function runHandlers(
               shared: shared.data,
               sleep,
               forward: createForward(requestEvent, handlerReq),
+              files: createHandlerFiles(resp),
+              parseMultipart: (request: HandlerRequest = handlerReq) =>
+                parseMultipart(request),
               btoa,
               atob,
               ...HandlerErrors,

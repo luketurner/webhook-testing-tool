@@ -17,6 +17,7 @@ import { randomUUID } from "@/util/uuid";
 import { sleep } from "bun";
 import { db } from "@/db";
 import { parseBase64 } from "@/util/base64";
+import { readFile, writeFile } from "@/files/model";
 
 let server: ReturnType<typeof startTcpServer>;
 const TEST_PORT = 13337;
@@ -269,6 +270,20 @@ describe("TCP handlers", () => {
 
   const sentData = () =>
     Buffer.from(getAllTcpConnections()[0].sent_data ?? "", "base64").toString();
+
+  test("reads and writes the shared files", async () => {
+    writeFile("/tcp/greeting.txt", new TextEncoder().encode("hello"));
+    defineHandler(`
+      files.writeText("/tcp/last.txt", data);
+      send(files.readText("/tcp/greeting.txt") + " " + typeof files.serve + "\\n");
+    `);
+    const client = await openClient();
+    client.socket.write("ping");
+    await client.waitForData("\n");
+    expect(client.received()).toBe("hello undefined\n");
+    await finishedExecutions(1);
+    expect(readFile("/tcp/last.txt")?.content.toString()).toBe("ping");
+  });
 
   test("records a handler that throws and keeps the server running", async () => {
     defineHandler(`
