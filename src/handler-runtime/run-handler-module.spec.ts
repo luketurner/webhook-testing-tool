@@ -216,6 +216,61 @@ describe("runHandlerCode() with modules", () => {
     expect(out.count).toBe(1);
   });
 
+  test.each([
+    ["itself", "a", `await import("@handlers/a");`, {}],
+    [
+      "itself after an await",
+      "a",
+      `await Promise.resolve(); await import("@handlers/a");`,
+      {},
+    ],
+    [
+      "a module further up the chain",
+      "a",
+      `await import("@handlers/b");`,
+      { b: `await import("@handlers/a");` },
+    ],
+    [
+      "a module that statically imports it",
+      "b",
+      `import "@handlers/b";`,
+      { b: `await import("@handlers/main");` },
+    ],
+    [
+      "itself through another module's function",
+      "a",
+      `import { load } from "@handlers/util"; await load();`,
+      { util: `export const load = () => import("@handlers/a");` },
+    ],
+  ])(
+    "fails rather than hangs when a loading module import()s %s",
+    async (_, loadingName, body, others) => {
+      const a = `${body} export function handle() {}`;
+      const modules: Record<string, string> = { ...others, a, main: a };
+      const moduleName = body.includes("@handlers/main") ? "main" : "a";
+      const result = await Promise.race([
+        run(a, modules, { moduleName }).then(
+          () => "resolved",
+          (e: unknown) => (e as Error).message,
+        ),
+        Bun.sleep(1000).then(() => "hung"),
+      ]);
+      expect(result).toContain(
+        `Handler module '${loadingName}' can't import() itself, or a module that imports it, while it is still loading`,
+      );
+    },
+  );
+
+  test("can import() itself once it has loaded", async () => {
+    const out = await run(`
+      export const value = 1;
+      export async function handle() {
+        out.value = (await import("@handlers/main")).value;
+      }
+    `);
+    expect(out.value).toBe(1);
+  });
+
   test("supports top-level await", async () => {
     const out = await run(
       `

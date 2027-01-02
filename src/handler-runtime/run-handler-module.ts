@@ -1,5 +1,6 @@
 import "@/server-only";
 import { Transpiler } from "bun";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { SourceTextModule, type Context, type Module } from "node:vm";
 import { HANDLER_MODULE_PREFIX } from "@/handlers/module-name";
 import { getErrorMessage } from "@/util/error-message";
@@ -73,6 +74,9 @@ class ModuleGraph {
   // and each module is only evaluated once.
   private linking: Promise<void> = Promise.resolve();
   private readonly evaluations = new Map<Module, Promise<void>>();
+  private readonly pending = new Set<Module>();
+  // The modules whose evaluation led to the code that is currently running.
+  private readonly loading = new AsyncLocalStorage<Module[]>();
 
   constructor(
     private readonly context: Context,
@@ -110,10 +114,12 @@ class ModuleGraph {
   /** Links and evaluates a module and everything it imports. */
   async evaluate(module: Module): Promise<void> {
     await this.link(module);
+    const order = this.evaluationOrder(module);
+    this.assertNoDeadlock(order);
     // Imports are evaluated first, in the order ES modules would evaluate
     // them, one at a time, so an error can be pinned on the module that threw.
     // Evaluating an already evaluated module does nothing.
-    for (const each of this.evaluationOrder(module)) {
+    for (const each of order) {
       try {
         await this.evaluateOnce(each);
       } catch (error) {
@@ -122,6 +128,21 @@ class ModuleGraph {
           : this.wrapError(error, this.names.get(each));
       }
     }
+  }
+
+  /**
+   * An import() can't wait for a module whose own evaluation is waiting for
+   * that import(): neither would ever settle.
+   */
+  private assertNoDeadlock(order: Module[]): void {
+    const loading = this.loading.getStore() ?? [];
+    const waiting = order.find(
+      (each) => this.pending.has(each) && loading.includes(each),
+    );
+    if (!waiting) return;
+    throw new Error(
+      `Handler module '${this.names.get(waiting) ?? "handler"}' can't import() itself, or a module that imports it, while it is still loading`,
+    );
   }
 
   private link(module: Module): Promise<void> {
@@ -143,7 +164,13 @@ class ModuleGraph {
   private evaluateOnce(module: Module): Promise<void> {
     let evaluation = this.evaluations.get(module);
     if (!evaluation) {
-      evaluation = module.evaluate();
+      const loading = this.loading.getStore() ?? [];
+      this.pending.add(module);
+      evaluation = this.loading.run([...loading, module], () =>
+        module.evaluate(),
+      );
+      const settled = () => void this.pending.delete(module);
+      evaluation.then(settled, settled);
       this.evaluations.set(module, evaluation);
     }
     return evaluation;
