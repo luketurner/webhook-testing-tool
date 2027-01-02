@@ -6,7 +6,7 @@ import { SectionIndexPage } from "./section-index-page";
 /** `#/requests`: opens the newest request in the Requests list. */
 export function RequestsIndexPage() {
   const [showArchived] = useShowArchived("showArchivedRequests");
-  const { data, isLoading } = useInfiniteRequests({
+  const { data, isLoading, error } = useInfiniteRequests({
     includeArchived: showArchived,
     search: "",
   });
@@ -15,6 +15,7 @@ export function RequestsIndexPage() {
       basePath="/requests"
       items={data?.pages[0]?.events}
       loading={isLoading}
+      error={error}
       showArchived={showArchived}
       emptyTitle="You have no requests."
       emptyAction={

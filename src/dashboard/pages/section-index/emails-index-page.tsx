@@ -6,7 +6,11 @@ import { SectionIndexPage } from "./section-index-page";
 /** `#/emails`: opens the newest email. */
 export function EmailsIndexPage() {
   const [showArchived] = useShowArchived("showArchivedEmails");
-  const { data: emails, isLoading } = useResourceList<Email>("emails", {
+  const {
+    data: emails,
+    isLoading,
+    error,
+  } = useResourceList<Email>("emails", {
     includeArchived: showArchived,
   });
   return (
@@ -14,6 +18,7 @@ export function EmailsIndexPage() {
       basePath="/emails"
       items={emails}
       loading={isLoading}
+      error={error}
       showArchived={showArchived}
       emptyTitle="You have no emails."
     />

@@ -6,15 +6,19 @@ import { SectionIndexPage } from "./section-index-page";
 /** `#/tcp-connections`: opens the newest TCP connection. */
 export function TcpConnectionsIndexPage() {
   const [showArchived] = useShowArchived("showArchivedTcpConnections");
-  const { data: connections, isLoading } = useResourceList<TcpConnectionMeta>(
-    "tcp-connections",
-    { includeArchived: showArchived },
-  );
+  const {
+    data: connections,
+    isLoading,
+    error,
+  } = useResourceList<TcpConnectionMeta>("tcp-connections", {
+    includeArchived: showArchived,
+  });
   return (
     <SectionIndexPage
       basePath="/tcp-connections"
       items={connections}
       loading={isLoading}
+      error={error}
       showArchived={showArchived}
       emptyTitle="You have no TCP connections."
     />
