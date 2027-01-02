@@ -809,6 +809,8 @@ describe("handlers/controller", () => {
         ...testHandler,
         id: randomUUID(),
         name: "Auth",
+        // The dashboard sends "" when the module name wasn't edited
+        module_name: "",
         order: 2,
       };
       await post(second);

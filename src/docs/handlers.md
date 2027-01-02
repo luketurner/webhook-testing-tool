@@ -659,7 +659,7 @@ import * as layout from "@handlers/layout";
 const { render } = await import("@handlers/templates");
 ```
 
-- A new handler's module name is filled in from its name ("Auth helpers" becomes `auth-helpers`). You can change it; it must be unique and use only lowercase letters, numbers, `-` and `_`. Renaming a handler doesn't change its module name.
+- A new handler's module name is filled in from its name ("Auth helpers" becomes `auth-helpers`). If that name is taken and you haven't edited it, a number is added when you save (`auth-helpers-2`). You can change it; it must be unique and use only lowercase letters, numbers, `-` and `_`. Renaming a handler doesn't change its module name.
 - Only `@handlers/...` can be imported. Anything else, such as `node:fs`, a package name, a relative path or a URL, fails with "Only handler modules can be imported (@handlers/<name>)".
 - Importing an unknown name fails with "No handler module named 'x'". A syntax error or a throw in an imported module's top-level code fails the importing handler, with the module's name in the message. Error classes like `UnauthorizedError` thrown from an imported module keep their status code.
 - Only modules can be imported. Importing a script fails with "Handler 'x' is a script, not a module; add an export to import it", without running it. A script therefore can't be imported by the modules it loads either.

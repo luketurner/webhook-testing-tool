@@ -53,13 +53,27 @@ export function HandlerForm({
   }, [followName, name, form]);
 
   return (
-    <Form form={form} onSubmit={(values) => onChange(values)}>
+    <Form
+      form={form}
+      onSubmit={(values) =>
+        // An empty module name has the server derive a free one from the name
+        onChange(
+          followName && !form.getFieldState("module_name").isDirty
+            ? { ...values, module_name: "" }
+            : values,
+        )
+      }
+    >
       <TextField name="name" label="Name" placeholder="Handler name" />
       <TextField
         name="module_name"
         label="Module name"
         placeholder="auth-helpers"
-        description="Other handlers import this one with: import { ... } from '@handlers/<module name>'"
+        description={
+          followName
+            ? "Other handlers import this one with: import { ... } from '@handlers/<module name>'. If you don't edit it and the name is taken, a number is added."
+            : "Other handlers import this one with: import { ... } from '@handlers/<module name>'"
+        }
         mono
       />
       <MethodSelect name="method" includeWildcard optional />
