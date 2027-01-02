@@ -14,6 +14,8 @@ TCP handlers are transpiled from TypeScript and executed in a sandboxed context 
 4. Use a collection of utilities like `sleep`, `console`, `btoa`, and `atob`.
 5. Use the es-toolkit library as `_`.
 
+TCP handlers are always scripts: unlike [HTTP handler modules](./handlers.md#handler-modules), they can't use `import` or `export`, and fail with "Only HTTP handlers can use import and export" if they do.
+
 ### Single Handler Model
 
 Unlike HTTP handlers which can be chained, **only one TCP handler can be active at a time**. This handler will execute for every incoming TCP packet received by the server.

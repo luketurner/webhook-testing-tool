@@ -38,6 +38,7 @@ import * as migration20 from "./migrations/1787000000000_add_emails_table";
 import * as migration21 from "./migrations/1788000000000_add_parent_request_id_to_requests";
 import * as migration22 from "./migrations/1789000000000_add_encoded_body_columns";
 import * as migration23 from "./migrations/1790000000000_add_files_table";
+import * as migration24 from "./migrations/1791000000000_add_module_name_to_handlers";
 
 // Load all migrations
 const migrations: MigrationDefn[] = [
@@ -70,6 +71,7 @@ const migrations: MigrationDefn[] = [
   },
   { name: "1789000000000_add_encoded_body_columns", ...migration22 },
   { name: "1790000000000_add_files_table", ...migration23 },
+  { name: "1791000000000_add_module_name_to_handlers", ...migration24 },
 ];
 
 await mkdir(dirname(DB_FILE), { recursive: true });
@@ -82,7 +84,8 @@ db.run("PRAGMA foreign_keys = ON");
 
 export interface MigrationDefn {
   name: string;
-  up: string;
+  /** SQL, or a function for migrations that need to compute values. */
+  up: string | ((db: Database) => void);
   down: string;
 }
 
@@ -114,7 +117,8 @@ const runMigrations = db.transaction((migrations: MigrationDefn[]) => {
     }
     console.write(`Running ${migration.name.substring(0, 30).padEnd(30)} `);
     try {
-      db.run(stmts);
+      if (typeof stmts === "function") stmts(db);
+      else db.run(stmts);
       db.run(`INSERT INTO migrations (name) VALUES (?)`, [migration.name]);
       console.log("✨");
     } catch (e) {

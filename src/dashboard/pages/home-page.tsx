@@ -15,6 +15,7 @@ import {
   StatusCode,
 } from "@/design-system";
 import { useResourceList, useServerUrls } from "@/dashboard/hooks";
+import { HandlerRoute } from "@/handlers/handler-route";
 import type { Handler } from "@/handlers/schema";
 import { useInfiniteRequests } from "@/request-events/use-infinite-requests";
 
@@ -119,9 +120,7 @@ export const HomePage = () => {
                   key: handler.id,
                   to: `/handlers/${handler.id}`,
                   primary: handler.name || "Unnamed handler",
-                  trailing: (
-                    <MethodPath method={handler.method} path={handler.path} />
-                  ),
+                  trailing: <HandlerRoute handler={handler} />,
                 }))}
               />
             )}

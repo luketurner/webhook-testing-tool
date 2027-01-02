@@ -10,8 +10,9 @@ import {
   reorderHandlers,
   updateHandler,
 } from "./model";
-import { bulkReorderSchema } from "./schema";
+import { bulkReorderSchema, type Handler } from "./schema";
 import { validateMtlsCa } from "./mtls-ca";
+import { normalizeHandlerInput } from "./handler-input";
 
 export const handlerController = {
   "/api/handlers": {
@@ -23,12 +24,15 @@ export const handlerController = {
       const mtlsCaError = validateMtlsCa(handlerData?.mtls_ca);
       if (mtlsCaError) return apiResponse.error(mtlsCaError, 400);
 
+      const input = normalizeHandlerInput(handlerData, { creating: true });
+      if ("error" in input) return apiResponse.error(input.error, 400);
+
       // Auto-assign order if not provided
-      if (handlerData.order === undefined || handlerData.order === null) {
-        handlerData.order = getNextHandlerOrder();
+      if (input.value.order === undefined || input.value.order === null) {
+        input.value.order = getNextHandlerOrder();
       }
 
-      createHandler(handlerData);
+      createHandler(input.value as Handler);
       return apiResponse.ok();
     },
   },
@@ -40,7 +44,19 @@ export const handlerController = {
       const handlerData = await req.json();
       const mtlsCaError = validateMtlsCa(handlerData?.mtls_ca);
       if (mtlsCaError) return apiResponse.error(mtlsCaError, 400);
-      updateHandler(handlerData);
+      // Method and path are checked as a pair, so a PUT with only one of them
+      // takes the other from the stored handler.
+      let route = {};
+      if ("method" in handlerData !== "path" in handlerData) {
+        const { method, path } = getHandler(req.params.id);
+        route = { method, path };
+      }
+      const input = normalizeHandlerInput(
+        { ...route, ...handlerData, id: req.params.id },
+        { creating: false },
+      );
+      if ("error" in input) return apiResponse.error(input.error, 400);
+      updateHandler(input.value as Handler);
       return apiResponse.ok();
     },
     DELETE: async (req) => {

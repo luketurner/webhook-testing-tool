@@ -7,7 +7,9 @@ import {
   type Handler,
   type HandlerId,
   type HandlerMeta,
+  type NewHandler,
 } from "./schema";
+import { toModuleName, uniqueModuleName } from "./module-name";
 import {
   keysForSelect,
   keysForInsertFields,
@@ -63,7 +65,15 @@ export function getAllHandlersMeta(): HandlerMeta[] {
     .map((v) => handlerMetaSchema.parse(v));
 }
 
-export function createHandler(handler: Handler): Handler {
+/**
+ * Creates a handler. Without a module name, one is derived from its name (see
+ * `nextModuleName`).
+ */
+export function createHandler(input: NewHandler): Handler {
+  const handler = {
+    ...input,
+    module_name: input.module_name || nextModuleName(input.name),
+  };
   return handlerSchema.parse(
     db
       .query(
@@ -122,4 +132,24 @@ export function reorderHandlers(
   });
 
   transaction();
+}
+
+/** The handler imported as `@handlers/<moduleName>`, if there is one. */
+export function getHandlerByModuleName(moduleName: string): Handler | null {
+  const row = db
+    .query(
+      `select ${keysForSelect(
+        handlerSchema,
+      )} from ${tableName} where module_name = $module_name;`,
+    )
+    .get({ module_name: moduleName });
+  return row ? handlerSchema.parse(row) : null;
+}
+
+/** A module name for a new handler called `name` that no handler uses yet. */
+export function nextModuleName(name: string): string {
+  return uniqueModuleName(
+    toModuleName(name),
+    (moduleName) => getHandlerByModuleName(moduleName) !== null,
+  );
 }

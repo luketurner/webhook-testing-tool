@@ -18,7 +18,7 @@ import { insertEmail, MULTIPART_EMAIL } from "@/emails/test-fixtures";
 import { createHandler, getAllHandlers, getHandler } from "@/handlers/model";
 import type { RequestEvent } from "@/request-events/schema";
 import type { TcpConnection } from "@/tcp-connections/schema";
-import type { Handler } from "@/handlers/schema";
+import type { Handler, NewHandler } from "@/handlers/schema";
 import { randomUUID } from "@/util/uuid";
 import { createFolder, readFile, statFile, writeFile } from "@/files/model";
 import { now } from "@/util/datetime";
@@ -70,7 +70,7 @@ function makeTcpConnection(): TcpConnection {
   };
 }
 
-function makeHandler(): Handler {
+function makeHandler(): NewHandler {
   return {
     id: randomUUID(),
     version_id: "1",
@@ -548,6 +548,69 @@ describe("mcp/server", () => {
   });
 
   describe("handler tools", () => {
+    test("create-handler makes a module-only handler with a module name", async () => {
+      const client = await connectClient();
+      const { isError, text } = await callTool(client, "create-handler", {
+        name: "Auth helpers",
+        code: "export const x = 1;",
+      });
+      expect(isError).toBe(false);
+      const created = JSON.parse(text);
+      expect(created.module_name).toBe("auth-helpers");
+      expect(created.method).toBeNull();
+      expect(created.path).toBeNull();
+    });
+
+    test("create-handler takes a module name and refuses a taken one", async () => {
+      const client = await connectClient();
+      const first = await callTool(client, "create-handler", {
+        name: "One",
+        code: "resp.status = 200;",
+        module_name: "shared-code",
+        method: "GET",
+        path: "/one",
+      });
+      expect(JSON.parse(first.text).module_name).toBe("shared-code");
+
+      const second = await callTool(client, "create-handler", {
+        name: "Two",
+        code: "resp.status = 200;",
+        module_name: "shared-code",
+      });
+      expect(second.isError).toBe(true);
+      expect(second.text).toContain(
+        "Module name 'shared-code' is already used by handler 'One'",
+      );
+    });
+
+    test("create-handler needs both method and path, or neither", async () => {
+      const client = await connectClient();
+      const { isError, text } = await callTool(client, "create-handler", {
+        name: "Half",
+        code: "resp.status = 200;",
+        path: "/half",
+      });
+      expect(isError).toBe(true);
+      expect(text).toContain("Set both method and path, or neither");
+    });
+
+    test("update-handler can remove a handler's route", async () => {
+      const handler = createHandler(makeHandler());
+      const client = await connectClient();
+      const { isError, text } = await callTool(client, "update-handler", {
+        id: handler.id,
+        method: null,
+        path: null,
+        module_name: "renamed",
+      });
+      expect(isError).toBe(false);
+      expect(JSON.parse(text)).toMatchObject({
+        method: null,
+        path: null,
+        module_name: "renamed",
+      });
+    });
+
     test("list-handlers returns metadata without code", async () => {
       const handler = createHandler(makeHandler());
       const client = await connectClient();

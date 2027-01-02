@@ -10,6 +10,8 @@ interface SelectProps extends BoundFieldProps<string> {
   placeholder?: string;
   width?: number;
   size?: "xs" | "sm";
+  /** Shows a button that empties the field (its value becomes null). */
+  clearable?: boolean;
 }
 
 export function Select({
@@ -20,6 +22,7 @@ export function Select({
   error,
   options,
   width,
+  clearable,
   ...rest
 }: SelectProps) {
   const field = useBoundField({ name, value, onChange, onBlur, error });
@@ -29,7 +32,12 @@ export function Select({
       name={name}
       data={options}
       value={field.value ?? null}
-      onChange={(next) => next !== null && field.onChange(next)}
+      onChange={(next) => {
+        if (next !== null) field.onChange(next);
+        else if (clearable) field.onChange(null);
+      }}
+      clearable={clearable}
+      clearButtonProps={clearable ? { "aria-label": "Clear" } : undefined}
       onBlur={field.onBlur}
       error={field.error}
       allowDeselect={false}

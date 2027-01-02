@@ -29,11 +29,13 @@ type TypescriptDefaults =
  * parses the code as an ES module before the runtime wraps it.
  */
 export function configureHandlerEditor(monaco: Monaco) {
-  const { typescriptDefaults, ScriptTarget, ModuleKind } =
+  const { typescriptDefaults, ScriptTarget, ModuleKind, ModuleResolutionKind } =
     monaco.languages.typescript;
   applyHandlerEditorDefaults(typescriptDefaults, {
     target: ScriptTarget.ES2020,
     module: ModuleKind.ESNext,
+    // Finds es-toolkit and `@handlers/<name>` imports in node_modules
+    moduleResolution: ModuleResolutionKind.NodeJs,
   });
 }
 
@@ -45,13 +47,17 @@ export function applyHandlerEditorDefaults(
     | "getDiagnosticsOptions"
     | "setDiagnosticsOptions"
   >,
-  baseOptions: { target: number; module: number },
+  baseOptions: { target: number; module: number; moduleResolution?: number },
 ) {
   defaults.setCompilerOptions({
     ...defaults.getCompilerOptions(),
     ...baseOptions,
     moduleDetection: MODULE_DETECTION_FORCE,
     allowUmdGlobalAccess: true,
+    // `@handlers/<name>` imports, see use-handler-module-types.ts. A mapping,
+    // because the editor's own file (inmemory://model/1) has no node_modules.
+    baseUrl: "file:///",
+    paths: { "@handlers/*": ["node_modules/@handlers/*"] },
   });
   const diagnostics = defaults.getDiagnosticsOptions();
   const ignored = diagnostics.diagnosticCodesToIgnore ?? [];

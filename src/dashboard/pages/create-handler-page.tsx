@@ -34,6 +34,7 @@ export const CreateHandlerPage = () => {
           id,
           version_id: "1",
           name: "",
+          module_name: "",
           method: validMethod,
           path: searchParams.get("path") || "",
           code: "resp.status = 200;\nresp.body = { status: 'ok' };",

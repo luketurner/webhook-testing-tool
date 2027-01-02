@@ -13,13 +13,29 @@ import { HTTP_METHODS } from "@/util/http";
 import { parseUUID, randomUUID } from "@/util/uuid";
 import { errorResult, jsonResult, textResult } from "../tool-response";
 import { validateMtlsCa } from "@/handlers/mtls-ca";
+import { normalizeHandlerInput } from "@/handlers/handler-input";
+import type { Handler } from "@/handlers/schema";
 
 const mtlsCaDescription =
   "PEM bundle of CA certificates to check the request's client certificate (mTLS) against; the result is ctx.clientCertVerification. Needs WTT_WEBHOOK_MTLS_ENABLED on the server.";
 
 const methodSchema = z
   .enum(["*", ...HTTP_METHODS])
-  .describe("HTTP method the handler matches ('*' matches all methods)");
+  .describe(
+    "HTTP method the handler matches ('*' matches all methods). Leave out, with path, for a module-only handler.",
+  );
+
+const pathSchema = z
+  .string()
+  .describe(
+    "URL path the handler matches, e.g. '/webhook' or '/*'. Leave out, with method, for a module-only handler that is never run for requests and only imported by other handlers.",
+  );
+
+const moduleNameSchema = z
+  .string()
+  .describe(
+    "Name other handlers import this one by: import { x } from '@handlers/<module_name>'. Lowercase letters, numbers, - and _.",
+  );
 
 export function registerHandlerTools(server: McpServer) {
   server.registerTool(
@@ -57,15 +73,17 @@ export function registerHandlerTools(server: McpServer) {
     {
       title: "Create webhook handler",
       description:
-        "Creates a new webhook handler. The handler code runs for matching requests; see the 'handlers' manual page for the code API.",
+        "Creates a new webhook handler. The handler code runs for matching requests; see the 'handlers' manual page for the code API. Code with a top-level import or export is an ES module: it exports async function handle(req, resp, ctx, locals) and can import other handlers from '@handlers/<module_name>'.",
       inputSchema: {
         name: z.string().min(1).describe("Display name for the handler"),
-        code: z.string().min(1).describe("JavaScript handler code"),
-        path: z
-          .string()
-          .min(1)
-          .describe("URL path the handler matches, e.g. '/webhook' or '/*'"),
-        method: methodSchema,
+        code: z.string().min(1).describe("Typescript handler code"),
+        module_name: moduleNameSchema
+          .optional()
+          .describe(
+            "Name other handlers import this one by (@handlers/<module_name>). Defaults to one derived from name.",
+          ),
+        path: pathSchema.optional(),
+        method: methodSchema.optional(),
         order: z
           .number()
           .int()
@@ -89,23 +107,27 @@ export function registerHandlerTools(server: McpServer) {
         openWorldHint: false,
       },
     },
-    ({ name, code, path, method, order, jku, jwks, mtls_ca }) => {
+    ({ name, code, module_name, path, method, order, jku, jwks, mtls_ca }) => {
       const mtlsCaError = validateMtlsCa(mtls_ca);
       if (mtlsCaError) return errorResult(mtlsCaError);
-      return jsonResult(
-        createHandler({
+      const input = normalizeHandlerInput(
+        {
           id: randomUUID(),
           version_id: "1",
           name,
           code,
+          module_name,
           path,
           method,
           order: order ?? getNextHandlerOrder(),
           jku,
           jwks,
           mtls_ca,
-        }),
+        },
+        { creating: true },
       );
+      if ("error" in input) return errorResult(input.error);
+      return jsonResult(createHandler(input.value as Handler));
     },
   );
 
@@ -114,13 +136,14 @@ export function registerHandlerTools(server: McpServer) {
     {
       title: "Update webhook handler",
       description:
-        "Updates a webhook handler. Only the provided fields are changed.",
+        "Updates a webhook handler. Only the provided fields are changed. Set path and method to null together to make it module-only.",
       inputSchema: {
         id: z.uuid().describe("The handler id"),
         name: z.string().min(1).optional(),
         code: z.string().min(1).optional(),
-        path: z.string().min(1).optional(),
-        method: methodSchema.optional(),
+        module_name: moduleNameSchema.optional(),
+        path: pathSchema.nullable().optional(),
+        method: methodSchema.nullable().optional(),
         order: z.number().int().min(0).optional(),
         jku: z.string().nullable().optional(),
         jwks: z.string().nullable().optional(),
@@ -146,7 +169,12 @@ export function registerHandlerTools(server: McpServer) {
       const changes = Object.fromEntries(
         Object.entries(updates).filter(([, v]) => v !== undefined),
       );
-      return jsonResult(updateHandler({ ...existing, ...changes }));
+      const input = normalizeHandlerInput(
+        { ...existing, ...changes },
+        { creating: false },
+      );
+      if ("error" in input) return errorResult(input.error);
+      return jsonResult(updateHandler(input.value as Handler));
     },
   );
 

@@ -38,8 +38,8 @@ If the dashboard is deployed behind a reverse proxy, set the `WTT_BASE_URL` envi
 | `archive-email` | Archive an email. |
 | `list-handlers` | List webhook handlers (without code). |
 | `get-handler` | Get a webhook handler, including its code. |
-| `create-handler` | Create a new webhook handler. |
-| `update-handler` | Update fields on an existing webhook handler. |
+| `create-handler` | Create a new webhook handler. `module_name` defaults to one derived from the name; leave out `method` and `path` for a [module-only handler](./handlers.md#module-only-handlers). |
+| `update-handler` | Update fields on an existing webhook handler. Set `method` and `path` to `null` together to make it module-only. |
 | `delete-handler` | Permanently delete a webhook handler. |
 | `list-files` | List the files and folders in a folder of the [file system](./files.md) (`recursive: true` for everything under it). |
 | `get-file` | Get a file's metadata and content: `text` for text files that are valid UTF-8, otherwise `base64`. |
