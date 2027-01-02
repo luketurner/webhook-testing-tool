@@ -5,9 +5,8 @@ import { layout } from "./tokens";
 
 export interface NavItem {
   label: string;
-  /** Navigates when set; otherwise `onSelect` runs. */
-  to?: string;
-  onSelect?: () => void;
+  /** A react-router path; the tab renders as a link to it. */
+  to: string;
   active: boolean;
 }
 
@@ -28,30 +27,17 @@ export function AppShell({ nav, utilities, children }: AppShellProps) {
             Webhook Testing Tool
           </Link>
           <nav className="wtt-nav" aria-label="Sections">
-            {nav.map((item) =>
-              item.to ? (
-                <Link
-                  key={item.label}
-                  to={item.to}
-                  className="wtt-nav-item"
-                  data-active={item.active || undefined}
-                  aria-current={item.active ? "page" : undefined}
-                >
-                  {item.label}
-                </Link>
-              ) : (
-                <button
-                  key={item.label}
-                  type="button"
-                  className="wtt-nav-item"
-                  data-active={item.active || undefined}
-                  aria-pressed={item.active}
-                  onClick={item.onSelect}
-                >
-                  {item.label}
-                </button>
-              ),
-            )}
+            {nav.map((item) => (
+              <Link
+                key={item.label}
+                to={item.to}
+                className="wtt-nav-item"
+                data-active={item.active || undefined}
+                aria-current={item.active ? "page" : undefined}
+              >
+                {item.label}
+              </Link>
+            ))}
           </nav>
           <div style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
             {utilities}

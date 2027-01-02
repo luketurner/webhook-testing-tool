@@ -29,6 +29,10 @@ Source code and installation instructions live [on GitHub](https://github.com/lu
 - [Configuration](./configuration.md) — every environment variable.
 - [Admin CLI](./cli.md) — reset the login, export the database.
 
+## The dashboard
+
+The tabs across the top of the dashboard (Requests, Handlers, TCP Connections, TCP Handler, Emails, Files) are links, so you can middle-click one, or Ctrl/Cmd-click it, to open that section in a new tab. Opening Requests, TCP Connections or Emails shows its newest item, and opening Handlers shows the first handler in execution order. If the section is empty, the page says so, with a button to create a request or handler where you can.
+
 ## Features
 
 - **Responds to HTTP requests.** Answers `200 OK` to anything, on cleartext HTTP, HTTPS, and HTTP/2.

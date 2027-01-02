@@ -10,13 +10,13 @@ import { UserMenu } from "./user-menu";
 
 /** The authenticated frame: header tabs, list pane, detail pane, manual. */
 export function DashboardLayout({ children }: { children: ReactNode }) {
-  const { active, select, listCollapsed } = useActiveSection();
+  const active = useActiveSection();
   return (
     <AppShell
       nav={SECTIONS.map((section) => ({
         label: section.label,
+        to: section.route,
         active: section.id === active,
-        onSelect: () => select(section.id),
       }))}
       utilities={
         <>
@@ -27,12 +27,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
         </>
       }
     >
-      <SplitView
-        list={<SectionList section={active} />}
-        collapsed={listCollapsed}
-      >
-        {children}
-      </SplitView>
+      <SplitView list={<SectionList section={active} />}>{children}</SplitView>
       <ManualDrawer />
     </AppShell>
   );
