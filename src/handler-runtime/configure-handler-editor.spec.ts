@@ -39,6 +39,15 @@ describe("applyHandlerEditorDefaults", () => {
     });
   });
 
+  test("maps @handlers/<name> imports to the other handlers' code", () => {
+    const defaults = fakeDefaults({}, {});
+    applyHandlerEditorDefaults(defaults, base);
+    expect(defaults.state.compiler).toMatchObject({
+      baseUrl: "file:///",
+      paths: { "@handlers/*": ["node_modules/@handlers/*"] },
+    });
+  });
+
   test("keeps compiler options that were already set", () => {
     const defaults = fakeDefaults({ moduleResolution: 2, strict: true }, {});
     applyHandlerEditorDefaults(defaults, base);

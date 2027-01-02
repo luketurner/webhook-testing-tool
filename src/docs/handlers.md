@@ -28,6 +28,8 @@ Handlers for one request run one at a time: the next one starts only when the pr
 
 Aside from mutating the `resp` object, handlers can share internal state with each other via the `locals` object.
 
+For code that several handlers need, you can also write a [handler module](#handler-modules) that other handlers import.
+
 ## Available Global Objects
 
 ### Request Object (`req`)
@@ -614,7 +616,87 @@ This is useful for testing client behavior with:
 - Connection timeouts
 - Client retry logic
 
+## Handler Modules
+
+A handler can be written as an ES module. Instead of running its code directly, WTT calls the `handle` function it exports, and it can import code from other handlers.
+
+```typescript
+import { requireApiKey } from "@handlers/auth-helpers";
+
+export async function handle(
+  req: HandlerRequest,
+  resp: HandlerResponse,
+  ctx: Context,
+  locals: Record<string, any>,
+) {
+  requireApiKey(req);
+  resp.status = 200;
+  resp.body = { ok: true };
+}
+```
+
+### Scripts and modules
+
+Handler code with a top-level `import` or `export` is a module. Anything else is a script and runs exactly as before, so existing handlers don't change. (Mentions of `import` in strings or comments, type-only imports, and dynamic `import()` don't make a module.)
+
+### The `handle` function
+
+A module attached to a route must export a function called `handle`. It's called with `req`, `resp`, `ctx` and `locals`, the same objects as the globals of the same names (`req` and `ctx` are read-only). Change `resp` to set the response, as in a script; what `handle` returns is ignored. `handle` can be `async`.
+
+All the other globals (`shared`, `console`, `sleep`, `forward`, `jwt`, `clientCert`, `files`, `parseMultipart`, `_`, `btoa`, `atob` and the error classes) work inside modules too, including in modules you import, and so do `req`, `resp`, `ctx` and `locals`.
+
+If a module with a route has no `handle` export, its top-level code still runs, then the execution fails with "Handler module attached to a route must export a handle function".
+
+### Importing other handlers
+
+Every handler has a **module name**, and other handlers import it as `@handlers/<module name>`:
+
+```typescript
+import { requireApiKey, currentUser } from "@handlers/auth-helpers";
+import * as layout from "@handlers/layout";
+
+// Dynamic import works too
+const { render } = await import("@handlers/templates");
+```
+
+- A new handler's module name is filled in from its name ("Auth helpers" becomes `auth-helpers`). You can change it; it must be unique and use only lowercase letters, numbers, `-` and `_`. Renaming a handler doesn't change its module name.
+- Only `@handlers/...` can be imported. Anything else, such as `node:fs`, a package name, a relative path or a URL, fails with "Only handler modules can be imported (@handlers/<name>)".
+- Importing an unknown name fails with "No handler module named 'x'". A syntax error or a throw in an imported module's top-level code fails the importing handler, with the module's name in the message. Error classes like `UnauthorizedError` thrown from an imported module keep their status code.
+- Import cycles work as in any ES modules.
+- Importing a handler that has a route only loads its exports; its `handle` isn't called.
+- Imports are resolved when a request runs, not when you save. Deleting or renaming a module that other handlers import isn't blocked, and those handlers fail until you fix the import.
+
+In the dashboard's code editor, imported functions autocomplete and type-check, and an unknown `@handlers/...` name is underlined.
+
+### Module-only handlers
+
+Leave **Method** and **Path** empty for a handler that never runs for requests and only holds code for other handlers to import, such as shared auth checks or a response layout. Method and path must be both set or both empty. These handlers are marked "Module only" in the handler list.
+
+```typescript
+// Module name: auth-helpers (no method or path)
+export function requireApiKey(request: HandlerRequest) {
+  const key = request.headers.find(
+    ([name]) => name.toLowerCase() === "x-api-key",
+  )?.[1];
+  if (key !== "secret") {
+    throw new UnauthorizedError("Missing or wrong x-api-key");
+  }
+}
+```
+
+### Module lifetime
+
+Each execution loads its handler and everything it imports afresh. Top-level code in every module runs again for each request, and module-level variables don't carry over from one request to the next. Use `shared` for state that should last between requests.
+
 ## Handler Configuration
+
+### Module name
+
+The name other handlers import this handler by: `@handlers/<module name>`. See [Handler Modules](#handler-modules).
+
+### Method and path
+
+Both are optional, but must be set together. A handler with neither is a [module-only handler](#module-only-handlers).
 
 ### Path Matching
 

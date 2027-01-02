@@ -54,6 +54,10 @@ export function applyHandlerEditorDefaults(
     ...baseOptions,
     moduleDetection: MODULE_DETECTION_FORCE,
     allowUmdGlobalAccess: true,
+    // `@handlers/<name>` imports, see use-handler-module-types.ts. A mapping,
+    // because the editor's own file (inmemory://model/1) has no node_modules.
+    baseUrl: "file:///",
+    paths: { "@handlers/*": ["node_modules/@handlers/*"] },
   });
   const diagnostics = defaults.getDiagnosticsOptions();
   const ignored = diagnostics.diagnosticCodesToIgnore ?? [];

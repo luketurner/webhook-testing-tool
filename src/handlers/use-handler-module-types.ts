@@ -3,10 +3,9 @@ import type { Monaco } from "@/design-system";
 import { useResourceList } from "@/dashboard/hooks";
 import type { Handler } from "./schema";
 
-// AIDEV-NOTE: `@handlers/<name>` resolves like a package, so putting each
-// handler's code at node_modules/@handlers/<name>.ts lets the editor's
-// Typescript service (which uses Node module resolution, see
-// configure-handler-editor.ts) find it without any path mapping.
+// AIDEV-NOTE: Each handler's code is put at node_modules/@handlers/<name>.ts,
+// where the `paths` mapping in configure-handler-editor.ts sends
+// `@handlers/<name>` imports.
 const HANDLER_MODULES_URI = "file:///node_modules/@handlers/";
 
 /**
