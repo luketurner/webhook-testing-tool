@@ -1,0 +1,237 @@
+import { describe, expect, test } from "bun:test";
+import {
+  MODULES_UNSUPPORTED_MESSAGE,
+  runHandlerCode,
+} from "./run-handler-code";
+import {
+  MISSING_HANDLE_MESSAGE,
+  type HandlerModuleOptions,
+} from "./run-handler-module";
+
+class StatusError extends Error {
+  statusCode = 401;
+}
+
+/**
+ * Runs `code` as the handler `main`, with `modules` as the other handlers'
+ * code by module name. `handle` gets (args, out); everything also gets `out`
+ * as a global.
+ */
+async function run(
+  code: string,
+  modules: Record<string, string> = {},
+  options: Partial<HandlerModuleOptions> = {},
+) {
+  const out: Record<string, unknown> = {};
+  const args = { a: 1 };
+  await runHandlerCode(
+    code,
+    { out, StatusError },
+    {
+      moduleName: "main",
+      loadModuleCode: (name) => modules[name] ?? null,
+      handleArgs: [args, out],
+      ...options,
+    },
+  );
+  return out;
+}
+
+describe("runHandlerCode() with modules", () => {
+  test("calls the exported handle function with the given arguments", async () => {
+    const out = await run(`
+      export async function handle(args, o) {
+        o.args = args;
+        o.same = o === out;
+      }
+    `);
+    expect(out).toEqual({ args: { a: 1 }, same: true });
+  });
+
+  test("transpiles Typescript", async () => {
+    const out = await run(`
+      export const handle = (args: { a: number }) => { out.a = args.a satisfies number; };
+    `);
+    expect(out.a).toBe(1);
+  });
+
+  test("runs scripts as before, without calling handle", async () => {
+    const out = await run(`out.script = true; await Promise.resolve();`);
+    expect(out).toEqual({ script: true });
+  });
+
+  test("a module without handle runs its top-level code, then fails", async () => {
+    const out: Record<string, unknown> = {};
+    await expect(
+      runHandlerCode(
+        `export const x = 1; out.ran = true;`,
+        { out },
+        { loadModuleCode: () => null, handleArgs: [] },
+      ),
+    ).rejects.toThrow(MISSING_HANDLE_MESSAGE);
+    expect(out.ran).toBe(true);
+  });
+
+  test("imports other handler modules", async () => {
+    const out = await run(
+      `
+      import { double } from "@handlers/math";
+      import * as greet from "@handlers/greet";
+      export function handle() { out.value = double(21); out.greeting = greet.hello(); }
+    `,
+      {
+        math: `export const double = (n: number) => n * 2;`,
+        greet: `export function hello() { return "hi"; }`,
+      },
+    );
+    expect(out).toEqual({ value: 42, greeting: "hi" });
+  });
+
+  test("imported modules can use the globals", async () => {
+    const out = await run(
+      `import { mark } from "@handlers/util"; export function handle() { mark(); }`,
+      { util: `export function mark() { out.marked = true; }` },
+    );
+    expect(out.marked).toBe(true);
+  });
+
+  test("a module-only handler can import a routed one without running handle", async () => {
+    const out = await run(
+      `import { value } from "@handlers/routed"; export function handle() { out.value = value; }`,
+      {
+        routed: `export const value = 7; export function handle() { out.wrong = true; }`,
+      },
+    );
+    expect(out).toEqual({ value: 7 });
+  });
+
+  test("supports dynamic import()", async () => {
+    const out = await run(
+      `export async function handle() { out.value = (await import("@handlers/lazy")).value; }`,
+      { lazy: `export const value = "lazy";` },
+    );
+    expect(out.value).toBe("lazy");
+  });
+
+  test("supports import cycles, including back to the handler itself", async () => {
+    const out = await run(
+      `
+      import { b } from "@handlers/b";
+      export const a = () => "a";
+      export function handle() { out.value = b(); }
+    `,
+      {
+        b: `import { a } from "@handlers/main"; export const b = () => a() + "b";`,
+      },
+    );
+    expect(out.value).toBe("ab");
+  });
+
+  test("evaluates a module imported twice only once", async () => {
+    const out = await run(
+      `
+      import "@handlers/left";
+      import "@handlers/right";
+      export function handle() {}
+    `,
+      {
+        left: `import "@handlers/shared";`,
+        right: `import "@handlers/shared";`,
+        shared: `out.count = ((out.count as number) ?? 0) + 1;`,
+      },
+    );
+    expect(out.count).toBe(1);
+  });
+
+  test("supports top-level await", async () => {
+    const out = await run(
+      `
+      import { value } from "@handlers/slow";
+      const mine = await Promise.resolve(2);
+      export function handle() { out.value = value + mine; }
+    `,
+      { slow: `export const value = await Promise.resolve(40);` },
+    );
+    expect(out.value).toBe(42);
+  });
+
+  test.each([
+    ["node:fs"],
+    ["fs"],
+    ["lodash"],
+    ["./math"],
+    ["https://example.com/x.js"],
+  ])("refuses to import %s", async (specifier) => {
+    await expect(
+      run(`import x from "${specifier}"; export function handle() {}`),
+    ).rejects.toThrow(
+      `Only handler modules can be imported (@handlers/<name>), not '${specifier}'`,
+    );
+  });
+
+  test("refuses disallowed dynamic imports", async () => {
+    const out = await run(`
+      export async function handle() {
+        out.error = await import("node:fs").then(() => null, (e) => e.message);
+      }
+    `);
+    expect(out.error).toContain("Only handler modules can be imported");
+  });
+
+  test("fails on an unknown module name", async () => {
+    await expect(
+      run(`import { x } from "@handlers/nope"; export function handle() {}`),
+    ).rejects.toThrow("No handler module named 'nope'");
+  });
+
+  test("names the module with a syntax error", async () => {
+    await expect(
+      run(`import { x } from "@handlers/broken"; export function handle() {}`, {
+        broken: `export const = ;`,
+      }),
+    ).rejects.toThrow("Handler module 'broken': ");
+  });
+
+  test("names the module whose top-level code throws", async () => {
+    await expect(
+      run(
+        `import "@handlers/ok"; import "@handlers/bad"; export function handle() {}`,
+        {
+          ok: `export const ok = 1;`,
+          bad: `throw new Error("boom");`,
+        },
+      ),
+    ).rejects.toThrow("Handler module 'bad': boom");
+  });
+
+  test("keeps errors that keepError picks as they are", async () => {
+    const error = await run(
+      `import "@handlers/auth"; export function handle() {}`,
+      { auth: `throw new StatusError("nope");` },
+      { keepError: (e) => e instanceof StatusError },
+    ).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(StatusError);
+    expect((error as Error).message).toBe("nope");
+  });
+
+  test("errors thrown by handle itself are not wrapped", async () => {
+    await expect(
+      run(`export function handle() { throw new Error("mine"); }`),
+    ).rejects.toThrow(/^mine$/);
+  });
+
+  test("builds fresh modules for every execution", async () => {
+    const modules = {
+      counter: `let count = 0; export const next = () => ++count;`,
+    };
+    const code = `import { next } from "@handlers/counter"; export function handle() { out.value = next(); }`;
+    expect((await run(code, modules)).value).toBe(1);
+    expect((await run(code, modules)).value).toBe(1);
+  });
+
+  test("modules are refused without module options", async () => {
+    await expect(
+      runHandlerCode(`export const handle = () => {};`, {}),
+    ).rejects.toThrow(MODULES_UNSUPPORTED_MESSAGE);
+  });
+});

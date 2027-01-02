@@ -11,12 +11,12 @@ import {
   getNextHandlerOrder,
   reorderHandlers,
 } from "./model";
-import type { Handler, HandlerId } from "./schema";
+import type { Handler, HandlerId, NewHandler } from "./schema";
 import { randomUUID } from "@/util/uuid";
 import { before } from "node:test";
 
 describe("handlers/model", () => {
-  let testHandler: Handler;
+  let testHandler: NewHandler;
 
   before(() => {
     clearHandlers();
@@ -367,6 +367,7 @@ describe("handlers/model", () => {
     test("should throw error for non-existent handler", () => {
       const nonExistentHandler = {
         ...testHandler,
+        module_name: "missing",
         id: randomUUID(),
       };
 

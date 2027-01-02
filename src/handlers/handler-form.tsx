@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import {
   BookOpen,
@@ -17,7 +17,10 @@ import { useServerConfig } from "@/dashboard/hooks";
 import { isBlank } from "@/util/pem";
 import { HandlerCodeEditor } from "./handler-code-editor";
 import { MtlsDisabledWarning } from "./mtls-disabled-warning";
-import { handlerSchema, type Handler } from "./schema";
+import { toModuleName } from "./module-name";
+import { handlerSchema, withRouteCheck, type Handler } from "./schema";
+
+const formSchema = withRouteCheck(handlerSchema.omit({ order: true }));
 
 export interface HandlerFormProps {
   initialValues?: Partial<Handler>;
@@ -31,7 +34,7 @@ export function HandlerForm({
   additionalButtons,
 }: HandlerFormProps) {
   const form = useForm<Handler>({
-    resolver: zodResolver(handlerSchema.omit({ order: true })) as never,
+    resolver: zodResolver(formSchema) as never,
     defaultValues: initialValues,
   });
   const openManual = useOpenManual();
@@ -41,15 +44,37 @@ export function HandlerForm({
     !serverConfig.webhookMtlsEnabled &&
     !isBlank(form.watch("mtls_ca"));
 
+  // A new handler's module name follows its name until it's edited by hand
+  const name = form.watch("name");
+  const followName = !initialValues?.module_name;
+  useEffect(() => {
+    if (!followName || form.getFieldState("module_name").isDirty) return;
+    form.setValue("module_name", name?.trim() ? toModuleName(name) : "");
+  }, [followName, name, form]);
+
   return (
     <Form form={form} onSubmit={(values) => onChange(values)}>
       <TextField name="name" label="Name" placeholder="Handler name" />
-      <MethodSelect name="method" includeWildcard />
-      <TextField name="path" label="Path" placeholder="/example/:id" mono />
+      <TextField
+        name="module_name"
+        label="Module name"
+        placeholder="auth-helpers"
+        description="Other handlers import this one with: import { ... } from '@handlers/<module name>'"
+        mono
+      />
+      <MethodSelect name="method" includeWildcard optional />
+      <TextField
+        name="path"
+        label="Path"
+        placeholder="/example/:id"
+        description="Leave method and path empty for a handler that never runs for requests and is only imported by other handlers."
+        mono
+      />
       <HandlerCodeEditor
         name="code"
-        label="Handler script"
-        description="Runs when a request matches the method and path."
+        label="Handler code"
+        description="Runs when a request matches the method and path. Can also export a handle function and import other handlers."
+        handlerId={initialValues?.id}
       />
       <div>
         <Button

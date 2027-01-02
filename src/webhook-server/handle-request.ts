@@ -1,7 +1,7 @@
 import "@/server-only";
 import Router from "router";
 
-import { getAllHandlers } from "@/handlers/model";
+import { getAllHandlers, getHandlerByModuleName } from "@/handlers/model";
 import type { RequestEvent } from "@/request-events/schema";
 import { now } from "@/util/datetime";
 import { deepFreeze } from "@/util/object";
@@ -181,16 +181,20 @@ async function runHandlers(
   let executionOrder = 0;
 
   for (const handler of handlers) {
+    // Module-only handlers are never run for a request, only imported
+    const { method, path } = handler;
+    if (!method || !path) continue;
+
     // AIDEV-NOTE: router.get() etc. ignore the method's case, so the method is
     // checked in the callback. router.all() matches the path the same way.
-    router[handler.method === "*" ? "use" : "all"](
-      handler.path,
+    router[method === "*" ? "use" : "all"](
+      path,
       async (
         req: HandlerRequest,
         resp: HandlerResponse,
         next: NextFunction,
       ) => {
-        if (!handlesMethod(handler.method, req.method)) return next();
+        if (!handlesMethod(method, req.method)) return next();
 
         const currentOrder = executionOrder++;
         const executionId = randomUUID();
@@ -303,26 +307,37 @@ async function runHandlers(
           };
 
           const handlerReq = deepFreeze(req);
+          const handlerCtx = deepFreeze(ctx);
 
           try {
-            await runHandlerCode(handler.code, {
-              req: handlerReq,
-              resp,
-              locals,
-              ctx: deepFreeze(ctx),
-              console: captureConsole,
-              jwt: jwtUtils,
-              clientCert: clientCertUtils,
-              shared: shared.data,
-              sleep,
-              forward: createForward(requestEvent, handlerReq),
-              files: createHandlerFiles(resp),
-              parseMultipart: (request: HandlerRequest = handlerReq) =>
-                parseMultipart(request),
-              btoa,
-              atob,
-              ...HandlerErrors,
-            });
+            await runHandlerCode(
+              handler.code,
+              {
+                req: handlerReq,
+                resp,
+                locals,
+                ctx: handlerCtx,
+                console: captureConsole,
+                jwt: jwtUtils,
+                clientCert: clientCertUtils,
+                shared: shared.data,
+                sleep,
+                forward: createForward(requestEvent, handlerReq),
+                files: createHandlerFiles(resp),
+                parseMultipart: (request: HandlerRequest = handlerReq) =>
+                  parseMultipart(request),
+                btoa,
+                atob,
+                ...HandlerErrors,
+              },
+              {
+                moduleName: handler.module_name,
+                loadModuleCode: (moduleName) =>
+                  getHandlerByModuleName(moduleName)?.code ?? null,
+                handleArgs: [handlerReq, resp, handlerCtx, locals],
+                keepError: (e) => isHandlerError(e) || isAbortSocketError(e),
+              },
+            );
           } finally {
             const unsavedKeys = shared.save();
             if (unsavedKeys.length > 0) {

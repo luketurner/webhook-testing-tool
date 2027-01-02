@@ -1,0 +1,149 @@
+import "@/server-only";
+import { Transpiler } from "bun";
+import { SourceTextModule, type Context, type Module } from "node:vm";
+import { HANDLER_MODULE_PREFIX } from "@/handlers/module-name";
+import { getErrorMessage } from "@/util/error-message";
+
+export const MISSING_HANDLE_MESSAGE =
+  "Handler module attached to a route must export a handle function";
+
+export interface HandlerModuleOptions {
+  /** Module name of the handler being run, so it can be imported by name too. */
+  moduleName?: string;
+  /** Returns the code of the handler with this module name, or null. */
+  loadModuleCode: (moduleName: string) => string | null;
+  /** Arguments to call the exported `handle` function with. */
+  handleArgs: unknown[];
+  /**
+   * Errors to rethrow as they are when an imported module throws them, rather
+   * than prefixing the module's name (e.g. errors that set the status code).
+   */
+  keepError?: (error: unknown) => boolean;
+}
+
+const transpiler = new Transpiler({ loader: "ts" });
+
+/**
+ * Runs handler code that is an ES module in the given context: links its
+ * `@handlers/<name>` imports, evaluates it, and calls its exported `handle`
+ * function.
+ *
+ * Every call builds a fresh module graph, so top-level code runs again on each
+ * request and module variables don't carry over. This keeps each module tied
+ * to the context (and so the `console`, `locals` etc.) of this execution.
+ */
+export async function runHandlerModule(
+  code: string,
+  context: Context,
+  options: HandlerModuleOptions,
+): Promise<void> {
+  const graph = new ModuleGraph(context, options);
+  const root = graph.create(options.moduleName, code);
+  await graph.evaluate(root);
+
+  const handle = (root.namespace as Record<string, unknown>).handle;
+  if (typeof handle !== "function") throw new Error(MISSING_HANDLE_MESSAGE);
+  await handle(...options.handleArgs);
+}
+
+/** The modules of one execution, by module name. */
+class ModuleGraph {
+  private readonly modules = new Map<string, SourceTextModule>();
+  private readonly names = new Map<Module, string | undefined>();
+  private readonly imports = new Map<Module, Module[]>();
+  private root: Module | undefined;
+
+  constructor(
+    private readonly context: Context,
+    private readonly options: HandlerModuleOptions,
+  ) {}
+
+  /** Creates the module for handler code. Syntax errors are thrown here. */
+  create(moduleName: string | undefined, code: string): SourceTextModule {
+    const isRoot = this.root === undefined;
+    let module: SourceTextModule;
+    try {
+      module = new SourceTextModule(transpiler.transformSync(code), {
+        context: this.context,
+        identifier: `${HANDLER_MODULE_PREFIX}${moduleName ?? "handler"}`,
+        importModuleDynamically: (specifier) =>
+          this.importDynamically(specifier),
+      });
+    } catch (error) {
+      throw isRoot ? error : this.wrapError(error, moduleName);
+    }
+    this.root ??= module;
+    this.names.set(module, moduleName);
+    if (moduleName !== undefined) this.modules.set(moduleName, module);
+    return module;
+  }
+
+  /** Links and evaluates a module and everything it imports. */
+  async evaluate(module: Module): Promise<void> {
+    if (module.status === "unlinked") {
+      await module.link((specifier, referencing) => {
+        const imported = this.resolve(specifier);
+        const list = this.imports.get(referencing) ?? [];
+        list.push(imported);
+        this.imports.set(referencing, list);
+        return imported;
+      });
+    }
+    // Imports are evaluated first, in the order ES modules would evaluate
+    // them, one at a time, so an error can be pinned on the module that threw.
+    // Evaluating an already evaluated module does nothing.
+    for (const each of this.evaluationOrder(module)) {
+      try {
+        await each.evaluate();
+      } catch (error) {
+        throw each === this.root
+          ? error
+          : this.wrapError(error, this.names.get(each));
+      }
+    }
+  }
+
+  private resolve(specifier: string): SourceTextModule {
+    if (!specifier.startsWith(HANDLER_MODULE_PREFIX)) {
+      throw new Error(
+        `Only handler modules can be imported (${HANDLER_MODULE_PREFIX}<name>), not '${specifier}'`,
+      );
+    }
+    const moduleName = specifier.slice(HANDLER_MODULE_PREFIX.length);
+    const existing = this.modules.get(moduleName);
+    if (existing) return existing;
+    const code = this.options.loadModuleCode(moduleName);
+    if (code === null) {
+      throw new Error(`No handler module named '${moduleName}'`);
+    }
+    return this.create(moduleName, code);
+  }
+
+  private async importDynamically(specifier: string): Promise<Module> {
+    const module = this.resolve(specifier);
+    await this.evaluate(module);
+    return module;
+  }
+
+  /** Post-order over static imports: each module after what it imports. */
+  private evaluationOrder(start: Module): Module[] {
+    const order: Module[] = [];
+    const seen = new Set<Module>();
+    const visit = (module: Module) => {
+      if (seen.has(module)) return;
+      seen.add(module);
+      for (const imported of this.imports.get(module) ?? []) visit(imported);
+      order.push(module);
+    };
+    visit(start);
+    return order;
+  }
+
+  private wrapError(error: unknown, moduleName: string | undefined): unknown {
+    if (this.options.keepError?.(error)) return error;
+    const message = getErrorMessage(error);
+    const prefix = `Handler module '${moduleName ?? "handler"}': `;
+    if (message.startsWith(prefix)) return error;
+    return new Error(`${prefix}${message}`, { cause: error });
+  }
+}

@@ -6,13 +6,13 @@ import {
   getAllHandlers,
   clearHandlers,
 } from "./model";
-import type { Handler, HandlerId } from "./schema";
+import type { Handler, HandlerId, NewHandler } from "./schema";
 import { randomUUID } from "@/util/uuid";
 import { getHandler } from "./model";
 import { getMtlsTestFixtures } from "@/webhook-server/mtls-test-fixtures";
 
 describe("handlers/controller", () => {
-  let testHandler: Handler;
+  let testHandler: NewHandler;
 
   beforeEach(() => {
     testHandler = {
@@ -656,9 +656,8 @@ describe("handlers/controller", () => {
         json: async () => invalidHandlerData,
       } as any;
 
-      await expect(
-        handlerController["/api/handlers"].POST(mockReq),
-      ).rejects.toThrow();
+      const response = await handlerController["/api/handlers"].POST(mockReq);
+      expect(response.status).toBe(400);
     });
 
     test("should handle invalid schema data in PUT", async () => {
@@ -675,9 +674,9 @@ describe("handlers/controller", () => {
         json: async () => invalidUpdates,
       } as any;
 
-      await expect(
-        handlerController["/api/handlers/:id"].PUT(mockReq),
-      ).rejects.toThrow();
+      const response =
+        await handlerController["/api/handlers/:id"].PUT(mockReq);
+      expect(response.status).toBe(400);
     });
 
     test("should handle invalid reorder schema", async () => {
@@ -738,10 +737,8 @@ describe("handlers/controller", () => {
         json: async () => invalidHandlerData,
       } as any;
 
-      // Should throw due to schema validation failures
-      await expect(
-        handlerController["/api/handlers"].POST(mockReq),
-      ).rejects.toThrow();
+      const response = await handlerController["/api/handlers"].POST(mockReq);
+      expect(response.status).toBe(400);
     });
   });
   describe("mtls_ca (client certificate CA)", () => {
@@ -787,6 +784,85 @@ describe("handlers/controller", () => {
         "not a valid X.509 certificate",
       );
       expect(getHandler(testHandler.id).mtls_ca ?? null).toBeNull();
+    });
+  });
+
+  describe("module names and module-only handlers", () => {
+    const post = (data: unknown) =>
+      handlerController["/api/handlers"].POST({
+        json: async () => data,
+      } as any);
+    const put = (id: string, data: unknown) =>
+      handlerController["/api/handlers/:id"].PUT({
+        params: { id },
+        json: async () => data,
+      } as any);
+
+    test("derives a module name from the name when none is given", async () => {
+      await post({ ...testHandler, name: "Auth helpers" });
+      expect(getHandler(testHandler.id).module_name).toBe("auth-helpers");
+    });
+
+    test("adds a suffix when the derived module name is taken", async () => {
+      await post({ ...testHandler, name: "Auth" });
+      const second = {
+        ...testHandler,
+        id: randomUUID(),
+        name: "Auth",
+        order: 2,
+      };
+      await post(second);
+      expect(getHandler(second.id).module_name).toBe("auth-2");
+    });
+
+    test("refuses a module name another handler uses", async () => {
+      await post({ ...testHandler, module_name: "taken" });
+      const response = await post({
+        ...testHandler,
+        id: randomUUID(),
+        name: "Other",
+        order: 2,
+        module_name: "taken",
+      });
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toBe(
+        "Module name 'taken' is already used by handler 'Test Handler'",
+      );
+    });
+
+    test("refuses an invalid module name", async () => {
+      const response = await post({ ...testHandler, module_name: "Not OK" });
+      expect(response.status).toBe(400);
+    });
+
+    test("a handler keeps its own module name on update", async () => {
+      await post({ ...testHandler, module_name: "mine" });
+      const response = await put(testHandler.id, {
+        ...getHandler(testHandler.id),
+        name: "Renamed",
+      });
+      expect(response.status).toBe(200);
+      expect(getHandler(testHandler.id)).toMatchObject({
+        name: "Renamed",
+        module_name: "mine",
+      });
+    });
+
+    test("stores an empty method and path as a module-only handler", async () => {
+      const response = await post({ ...testHandler, method: "", path: "" });
+      expect(response.status).toBe(200);
+      expect(getHandler(testHandler.id)).toMatchObject({
+        method: null,
+        path: null,
+      });
+    });
+
+    test("needs both method and path, or neither", async () => {
+      const response = await post({ ...testHandler, method: "GET", path: "" });
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toBe(
+        "Set both method and path, or neither",
+      );
     });
   });
 });

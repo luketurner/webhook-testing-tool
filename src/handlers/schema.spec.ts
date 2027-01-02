@@ -1,5 +1,7 @@
 import { expect, test, describe } from "bun:test";
 import {
+  isModuleOnly,
+  withRouteCheck,
   handlerSchema,
   handlerMetaSchema,
   bulkReorderSchema,
@@ -15,6 +17,7 @@ describe("handlers/schema", () => {
     version_id: "1.0.0",
     name: "Test Handler",
     code: "resp.status = 200; resp.body = 'Hello World';",
+    module_name: "test-handler",
     path: "/test",
     method: "GET" as const,
     order: 1,
@@ -181,8 +184,7 @@ describe("handlers/schema", () => {
           "version_id",
           "name",
           "code",
-          "path",
-          "method",
+          "module_name",
           "order",
         ];
 
@@ -195,7 +197,7 @@ describe("handlers/schema", () => {
       });
 
       test("should reject empty string fields", () => {
-        const stringFields = ["version_id", "name", "code", "path"];
+        const stringFields = ["version_id", "name", "code", "module_name"];
 
         stringFields.forEach((field) => {
           const invalidHandler = {
@@ -554,6 +556,7 @@ describe("handlers/schema", () => {
         version_id: "1.0.0",
         name: "Test Handler",
         code: "resp.status = 200;",
+        module_name: "test-handler",
         path: "/test",
         method: "GET",
         order: 1,
@@ -563,6 +566,7 @@ describe("handlers/schema", () => {
         id: randomUUID(),
         version_id: "1.0.0",
         name: "Test Handler Meta",
+        module_name: "test-handler-meta",
         path: "/test-meta",
         method: "POST",
         order: 2,
@@ -586,6 +590,7 @@ describe("handlers/schema", () => {
         id: randomUUID(),
         version_id: "1.0.0",
         name: "Test",
+        module_name: "test",
         path: "/test",
         method: "GET",
         order: 1,
@@ -601,6 +606,7 @@ describe("handlers/schema", () => {
         version_id: "1.0.0",
         name: "Wildcard Handler",
         code: "resp.status = 200;",
+        module_name: "wildcard-handler",
         path: "/wildcard",
         method: "*", // Should be valid
         order: 1,
@@ -651,6 +657,53 @@ describe("handlers/schema", () => {
         mtls_ca: "hello",
       });
       expect(result.success).toBe(false);
+    });
+  });
+
+  describe("module-only handlers", () => {
+    const routed = withRouteCheck(handlerSchema);
+
+    test("accepts no method and no path, as null or empty", () => {
+      for (const empty of [null, "", undefined]) {
+        const result = routed.parse({
+          ...validHandler,
+          method: empty,
+          path: empty,
+        });
+        expect(result.method).toBeNull();
+        expect(result.path).toBeNull();
+        expect(isModuleOnly(result)).toBe(true);
+      }
+    });
+
+    test("rejects a method without a path and the other way round", () => {
+      const noPath = routed.safeParse({ ...validHandler, path: "" });
+      expect(noPath.success).toBe(false);
+      expect(noPath.error!.issues[0]).toMatchObject({
+        message: "Set both method and path, or neither",
+        path: ["path"],
+      });
+      const noMethod = routed.safeParse({ ...validHandler, method: null });
+      expect(noMethod.error!.issues[0].path).toEqual(["method"]);
+    });
+
+    test("a handler with a route isn't module-only", () => {
+      expect(isModuleOnly(validHandler)).toBe(false);
+    });
+
+    test("module names are lowercase letters, numbers, - and _", () => {
+      for (const name of ["auth-helpers", "a_b", "v2"]) {
+        expect(
+          handlerSchema.safeParse({ ...validHandler, module_name: name })
+            .success,
+        ).toBe(true);
+      }
+      for (const name of ["Auth", "a b", "a/b", "@handlers/a"]) {
+        expect(
+          handlerSchema.safeParse({ ...validHandler, module_name: name })
+            .success,
+        ).toBe(false);
+      }
     });
   });
 });

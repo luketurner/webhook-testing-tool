@@ -2,6 +2,11 @@ import "@/server-only";
 import { Transpiler } from "bun";
 import { createContext, runInContext, type Context } from "node:vm";
 import { loadEsToolkit } from "./es-toolkit";
+import { isHandlerModule } from "./detect-module";
+import {
+  runHandlerModule,
+  type HandlerModuleOptions,
+} from "./run-handler-module";
 
 const define = (context: Context, name: string, value: unknown) =>
   Object.defineProperty(context, name, {
@@ -39,14 +44,29 @@ export function createHandlerContext(
   return context;
 }
 
+export const MODULES_UNSUPPORTED_MESSAGE =
+  "Only HTTP handlers can use import and export";
+
 /**
- * Runs Typescript handler code with the given globals. The code is wrapped in an
- * async function to support `await`. Syntax errors are thrown synchronously.
+ * Runs Typescript handler code with the given globals.
+ *
+ * A script (no top-level `import`/`export`) is wrapped in an async function to
+ * support `await`; its syntax errors are thrown synchronously. An ES module is
+ * run by `runHandlerModule` when `modules` is given, and is an error otherwise.
  */
 export function runHandlerCode(
   handlerCode: string,
   globals: Record<string, unknown>,
+  modules?: HandlerModuleOptions,
 ): Promise<void> {
+  if (isHandlerModule(handlerCode)) {
+    if (!modules) return Promise.reject(new Error(MODULES_UNSUPPORTED_MESSAGE));
+    return runHandlerModule(
+      handlerCode,
+      createHandlerContext(globals),
+      modules,
+    );
+  }
   const code = new Transpiler({ loader: "ts" }).transformSync(handlerCode);
   return runInContext(
     `(async () => { ${code} })()`,

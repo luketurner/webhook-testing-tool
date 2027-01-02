@@ -2523,4 +2523,154 @@ describe("handleRequest()", () => {
       expect(execution.error_message).toContain('".." segment');
     });
   });
+
+  describe("handler modules", () => {
+    const defineModule = (
+      name: string,
+      code: string,
+      route: { method?: string; path?: string } = {},
+    ) => {
+      const id = randomUUID();
+      createHandler({
+        id,
+        version_id: "1",
+        name,
+        module_name: name,
+        method: (route.method ?? null) as never,
+        path: route.path ?? null,
+        code,
+        order: nextOrder++,
+      });
+      return id;
+    };
+    let nextOrder = 1;
+
+    const event = (headers: [string, string][] = []) =>
+      createRequestEvent({
+        id: randomUUID(),
+        type: "inbound",
+        status: "running",
+        request_url: "/secure",
+        request_method: "GET",
+        request_timestamp: now(),
+        request_body: null,
+        request_headers: headers,
+        request_query_params: [],
+      } as RequestEvent);
+
+    const authHelpers = `
+      export function requireApiKey(request: HandlerRequest) {
+        const key = request.headers.find(([k]) => k.toLowerCase() === "x-api-key")?.[1];
+        if (key !== "secret") throw new UnauthorizedError("Missing or wrong x-api-key");
+      }
+    `;
+    const secure = `
+      import { requireApiKey } from "@handlers/auth-helpers";
+      export async function handle(req, resp, ctx, locals) {
+        requireApiKey(req);
+        locals.checked = true;
+        resp.status = 200;
+        resp.body = { ok: true, url: ctx.requestEvent.request_url };
+      }
+    `;
+
+    test("a routed module imports a module-only handler", async () => {
+      defineModule("auth-helpers", authHelpers);
+      defineModule("secure", secure, { method: "GET", path: "/secure" });
+
+      const okEvent = event([["X-Api-Key", "secret"]]);
+      const [err, resp] = await handleRequest(okEvent);
+      expect(err).toBeNull();
+      expect(resp.response_status).toBe(200);
+      expect(JSON.parse(atob(resp.response_body!))).toEqual({
+        ok: true,
+        url: "/secure",
+      });
+      const executions = getHandlerExecutionsByRequestId(okEvent.id);
+      expect(executions).toHaveLength(1);
+      expect(JSON.parse(executions[0].locals_data!)).toEqual({ checked: true });
+    });
+
+    test("handler errors from an imported module keep their status", async () => {
+      defineModule("auth-helpers", authHelpers);
+      defineModule("secure", secure, { method: "GET", path: "/secure" });
+
+      const denied = event();
+      const [err, resp] = await handleRequest(denied);
+      expect(err).not.toBeNull();
+      expect(resp.response_status).toBe(401);
+      expect(JSON.parse(atob(resp.response_body!))).toEqual({
+        error: "Missing or wrong x-api-key",
+      });
+      const [execution] = getHandlerExecutionsByRequestId(denied.id);
+      expect(execution.status).toBe("success");
+    });
+
+    test("module-only handlers never run for requests", async () => {
+      defineModule("helpers", `resp.status = 418;`);
+      const e = event();
+      const [err, resp] = await handleRequest(e);
+      expect(err).toBeNull();
+      expect(resp.response_status).toBe(200);
+      expect(getHandlerExecutionsByRequestId(e.id)).toHaveLength(0);
+    });
+
+    test("a routed module without handle fails the execution", async () => {
+      defineModule("nohandle", `export const x = 1;`, {
+        method: "*",
+        path: "/",
+      });
+      const e = event();
+      const [err, resp] = await handleRequest(e);
+      expect(err).not.toBeNull();
+      expect(resp.response_status).toBe(500);
+      const [execution] = getHandlerExecutionsByRequestId(e.id);
+      expect(execution.status).toBe("error");
+      expect(execution.error_message).toBe(
+        "Handler module attached to a route must export a handle function",
+      );
+    });
+
+    test("an unknown import fails the execution with its name", async () => {
+      defineModule(
+        "importer",
+        `import { x } from "@handlers/missing"; export function handle() {}`,
+        { method: "*", path: "/" },
+      );
+      const e = event();
+      const [, resp] = await handleRequest(e);
+      expect(resp.response_status).toBe(500);
+      const [execution] = getHandlerExecutionsByRequestId(e.id);
+      expect(execution.error_message).toBe("No handler module named 'missing'");
+    });
+
+    test("imported modules log to the importing execution's console", async () => {
+      defineModule(
+        "logger",
+        `export const log = (m: string) => console.log(m);`,
+      );
+      defineModule(
+        "main",
+        `import { log } from "@handlers/logger"; export function handle() { log("from logger"); }`,
+        { method: "*", path: "/" },
+      );
+      const e = event();
+      await handleRequest(e);
+      const [execution] = getHandlerExecutionsByRequestId(e.id);
+      expect(execution.console_output).toBe("[LOG] from logger");
+    });
+
+    test("script handlers still run next to module handlers", async () => {
+      defineModule(
+        "first",
+        `export function handle(req, resp) { resp.headers.push(["x-first", "1"]); }`,
+        { method: "*", path: "/" },
+      );
+      defineHandler(99, "GET", "/secure", `resp.status = 202;`);
+      const [err, resp] = await handleRequest(event());
+      expect(err).toBeNull();
+      expect(resp.response_status).toBe(202);
+      expect(resp.response_headers).toEqual([["x-first", "1"]]);
+    });
+  });
 });

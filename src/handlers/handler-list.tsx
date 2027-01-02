@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import {
   EmptyState,
   IconButton,
-  MethodPath,
+  Mono,
   Plus,
   ResourceList,
   ResourceListItem,
@@ -10,6 +10,8 @@ import {
 } from "@/design-system";
 import { useResourceList } from "@/dashboard/hooks";
 import { useHandlerReorder } from "@/util/hooks/use-handler-reorder";
+import { HandlerRoute } from "./handler-route";
+import { HANDLER_MODULE_PREFIX } from "./module-name";
 import type { Handler } from "./schema";
 
 /** The Handlers list pane, in execution order, drag to reorder. */
@@ -51,8 +53,12 @@ export function HandlerList() {
               <ResourceListItem
                 to={`/handlers/${handler.id}`}
                 primary={handler.name || "Unnamed handler"}
-                secondary={
-                  <MethodPath method={handler.method} path={handler.path} />
+                secondary={<HandlerRoute handler={handler} />}
+                trailing={
+                  <Mono>
+                    {HANDLER_MODULE_PREFIX}
+                    {handler.module_name}
+                  </Mono>
                 }
               />
             )}

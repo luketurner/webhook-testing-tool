@@ -29,11 +29,13 @@ type TypescriptDefaults =
  * parses the code as an ES module before the runtime wraps it.
  */
 export function configureHandlerEditor(monaco: Monaco) {
-  const { typescriptDefaults, ScriptTarget, ModuleKind } =
+  const { typescriptDefaults, ScriptTarget, ModuleKind, ModuleResolutionKind } =
     monaco.languages.typescript;
   applyHandlerEditorDefaults(typescriptDefaults, {
     target: ScriptTarget.ES2020,
     module: ModuleKind.ESNext,
+    // Finds es-toolkit and `@handlers/<name>` imports in node_modules
+    moduleResolution: ModuleResolutionKind.NodeJs,
   });
 }
 
@@ -45,7 +47,7 @@ export function applyHandlerEditorDefaults(
     | "getDiagnosticsOptions"
     | "setDiagnosticsOptions"
   >,
-  baseOptions: { target: number; module: number },
+  baseOptions: { target: number; module: number; moduleResolution?: number },
 ) {
   defaults.setCompilerOptions({
     ...defaults.getCompilerOptions(),

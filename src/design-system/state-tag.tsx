@@ -12,7 +12,8 @@ export type TagState =
   | "shared"
   | "inline"
   | "verified"
-  | "unverified";
+  | "unverified"
+  | "module";
 
 const colors: Record<TagState, string> = {
   error: "red",
@@ -27,10 +28,12 @@ const colors: Record<TagState, string> = {
   shared: "gray",
   inline: "gray",
   verified: "accent",
+  module: "gray",
 };
 
 const labels: Partial<Record<TagState, string>> = {
   unverified: "Not verified",
+  module: "Module only",
 };
 
 /** A small label for a non-default state. Never use it for the normal case. */

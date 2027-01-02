@@ -1,7 +1,7 @@
 import { useParams } from "react-router";
 import { Button, EmptyState, Page, PageSkeleton } from "@/design-system";
 import { HandlerForm } from "@/handlers/handler-form";
-import type { Handler } from "@/handlers/schema";
+import { isModuleOnly, type Handler } from "@/handlers/schema";
 import { useResource, useResourceUpdater } from "../hooks";
 
 export const EditHandlerPage = () => {
@@ -24,11 +24,13 @@ export const EditHandlerPage = () => {
         }}
         onChange={(resource) => mutate(resource)}
         additionalButtons={
-          <Button
-            to={`/requests/new?method=${handler.method === "*" ? "GET" : handler.method}&path=${encodeURIComponent(handler.path)}`}
-          >
-            Test handler
-          </Button>
+          isModuleOnly(handler) ? undefined : (
+            <Button
+              to={`/requests/new?method=${handler.method === "*" ? "GET" : handler.method}&path=${encodeURIComponent(handler.path)}`}
+            >
+              Test handler
+            </Button>
+          )
         }
       />
     </Page>
