@@ -10,6 +10,10 @@ import { TcpConnectionPage } from "./pages/tcp-connection-page";
 import { EmailPage } from "./pages/email-page";
 import { FilesPage } from "./pages/files-page";
 import { TcpHandlerPage } from "./pages/tcp-handler-page";
+import { EmailsIndexPage } from "./pages/section-index/emails-index-page";
+import { HandlersIndexPage } from "./pages/section-index/handlers-index-page";
+import { RequestsIndexPage } from "./pages/section-index/requests-index-page";
+import { TcpConnectionsIndexPage } from "./pages/section-index/tcp-connections-index-page";
 import { UserManagementPage } from "@/user-management/page";
 import { DesignSystemProvider } from "@/design-system";
 import { DashboardLayout } from "./layout/dashboard-layout";
@@ -51,10 +55,18 @@ export function App() {
                       <Routes>
                         <Route index element={<HomePage />} />
                         <Route
+                          path="/requests"
+                          element={<RequestsIndexPage />}
+                        />
+                        <Route
                           path="/requests/new"
                           element={<CreateRequestPage />}
                         />
                         <Route path="/requests/:id" element={<RequestPage />} />
+                        <Route
+                          path="/handlers"
+                          element={<HandlersIndexPage />}
+                        />
                         <Route
                           path="/handlers/new"
                           element={<CreateHandlerPage />}
@@ -64,9 +76,14 @@ export function App() {
                           element={<EditHandlerPage />}
                         />
                         <Route
+                          path="/tcp-connections"
+                          element={<TcpConnectionsIndexPage />}
+                        />
+                        <Route
                           path="/tcp-connections/:id"
                           element={<TcpConnectionPage />}
                         />
+                        <Route path="/emails" element={<EmailsIndexPage />} />
                         <Route path="/emails/:id" element={<EmailPage />} />
                         <Route path="/files" element={<FilesPage />} />
                         <Route

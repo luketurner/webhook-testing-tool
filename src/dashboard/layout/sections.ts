@@ -9,16 +9,20 @@ export type SectionId =
 export interface SectionDefinition {
   id: SectionId;
   label: string;
-  /** Sections with a route navigate; the others switch the list pane. */
-  route?: string;
+  /** Where the section's header tab links to. */
+  route: string;
 }
 
 export const SECTIONS: SectionDefinition[] = [
-  { id: "requests", label: "Requests" },
-  { id: "handlers", label: "Handlers" },
-  { id: "tcp-connections", label: "TCP Connections" },
+  { id: "requests", label: "Requests", route: "/requests" },
+  { id: "handlers", label: "Handlers", route: "/handlers" },
+  {
+    id: "tcp-connections",
+    label: "TCP Connections",
+    route: "/tcp-connections",
+  },
   { id: "tcp-handler", label: "TCP Handler", route: "/tcp-handler" },
-  { id: "emails", label: "Emails" },
+  { id: "emails", label: "Emails", route: "/emails" },
   { id: "files", label: "Files", route: "/files" },
 ];
 
