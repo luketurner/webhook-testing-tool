@@ -4,6 +4,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { SourceTextModule, type Context, type Module } from "node:vm";
 import { HANDLER_MODULE_PREFIX } from "@/handlers/module-name";
 import { getErrorMessage } from "@/util/error-message";
+import { isHandlerModule } from "./detect-module";
 
 export const MISSING_HANDLE_MESSAGE =
   "Handler module attached to a route must export a handle function";
@@ -185,11 +186,34 @@ class ModuleGraph {
     const moduleName = specifier.slice(HANDLER_MODULE_PREFIX.length);
     const existing = this.modules.get(moduleName);
     if (existing) return existing;
+    // A running handler module is already in `modules`, so this is a script.
+    // Loading its code here would run it a second time.
+    if (moduleName === this.options.moduleName) {
+      throw new Error(
+        `Handler '${moduleName}' is a script that is already running, so it can't be imported`,
+      );
+    }
     const code = this.options.loadModuleCode(moduleName);
     if (code === null) {
       throw new Error(`No handler module named '${moduleName}'`);
     }
+    this.assertImportable(moduleName, code);
     return this.create(moduleName, code);
+  }
+
+  /** Only modules can be imported: evaluating a script would run it. */
+  private assertImportable(moduleName: string, code: string): void {
+    if (isHandlerModule(code)) return;
+    // Code that doesn't parse isn't detected as a module either, so report the
+    // syntax error instead.
+    try {
+      transpiler.transformSync(code);
+    } catch (error) {
+      throw this.wrapError(error, moduleName);
+    }
+    throw new Error(
+      `Handler '${moduleName}' is a script, not a module; add an export to import it`,
+    );
   }
 
   async importDynamically(specifier: string): Promise<Module> {

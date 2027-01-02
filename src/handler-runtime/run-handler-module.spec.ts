@@ -141,7 +141,7 @@ describe("runHandlerCode() with modules", () => {
     test("names the imported module that throws", async () => {
       await expect(
         run(`await import("@handlers/bad");`, {
-          bad: `throw new Error("boom");`,
+          bad: `export const x = 1; throw new Error("boom");`,
         }),
       ).rejects.toThrow("Handler module 'bad': boom");
     });
@@ -149,11 +149,37 @@ describe("runHandlerCode() with modules", () => {
     test("keeps errors that keepError picks as they are", async () => {
       const error = await run(
         `await import("@handlers/auth");`,
-        { auth: `throw new StatusError("nope");` },
+        { auth: `export const x = 1; throw new StatusError("nope");` },
         { keepError: (e) => e instanceof StatusError },
       ).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(StatusError);
     });
+
+    test.each([
+      ["a static import", `import "@handlers/main";`],
+      ["import()", `export const x = 1; await import("@handlers/main");`],
+    ])(
+      "doesn't run the script again when a module it loads uses %s of it",
+      async (_, b) => {
+        const main = `out.n = ((out.n as number) ?? 0) + 1; await import("@handlers/b");`;
+        const out: Record<string, unknown> = {};
+        const modules: Record<string, string> = { main, b };
+        await expect(
+          runHandlerCode(
+            main,
+            { out },
+            {
+              moduleName: "main",
+              loadModuleCode: (name) => modules[name] ?? null,
+              handleArgs: [],
+            },
+          ),
+        ).rejects.toThrow(
+          "Handler 'main' is a script that is already running, so it can't be imported",
+        );
+        expect(out.n).toBe(1);
+      },
+    );
 
     test("refuses disallowed imports", async () => {
       await expect(run(`await import("node:fs");`)).rejects.toThrow(
@@ -200,6 +226,28 @@ describe("runHandlerCode() with modules", () => {
     expect(out.value).toBe("ab");
   });
 
+  test.each([
+    [
+      "a static import",
+      `import "@handlers/legacy"; export function handle() {}`,
+    ],
+    ["import()", `await import("@handlers/legacy");`],
+  ])("refuses %s of a script, without running it", async (_, code) => {
+    for (const legacy of [`out.ran = true;`, `out.ran = true; return;`]) {
+      const out: Record<string, unknown> = {};
+      await expect(
+        runHandlerCode(
+          code,
+          { out },
+          { loadModuleCode: () => legacy, handleArgs: [] },
+        ),
+      ).rejects.toThrow(
+        "Handler 'legacy' is a script, not a module; add an export to import it",
+      );
+      expect(out).toEqual({});
+    }
+  });
+
   test("evaluates a module imported twice only once", async () => {
     const out = await run(
       `
@@ -210,7 +258,8 @@ describe("runHandlerCode() with modules", () => {
       {
         left: `import "@handlers/shared";`,
         right: `import "@handlers/shared";`,
-        shared: `out.count = ((out.count as number) ?? 0) + 1;`,
+        shared: `out.count = ((out.count as number) ?? 0) + 1;
+          export const x = 1;`,
       },
     );
     expect(out.count).toBe(1);
@@ -228,13 +277,13 @@ describe("runHandlerCode() with modules", () => {
       "a module further up the chain",
       "a",
       `await import("@handlers/b");`,
-      { b: `await import("@handlers/a");` },
+      { b: `export const x = 1; await import("@handlers/a");` },
     ],
     [
       "a module that statically imports it",
       "b",
       `import "@handlers/b";`,
-      { b: `await import("@handlers/main");` },
+      { b: `export const x = 1; await import("@handlers/main");` },
     ],
     [
       "itself through another module's function",
@@ -326,7 +375,7 @@ describe("runHandlerCode() with modules", () => {
         `import "@handlers/ok"; import "@handlers/bad"; export function handle() {}`,
         {
           ok: `export const ok = 1;`,
-          bad: `throw new Error("boom");`,
+          bad: `export const x = 1; throw new Error("boom");`,
         },
       ),
     ).rejects.toThrow("Handler module 'bad': boom");
@@ -335,7 +384,7 @@ describe("runHandlerCode() with modules", () => {
   test("keeps errors that keepError picks as they are", async () => {
     const error = await run(
       `import "@handlers/auth"; export function handle() {}`,
-      { auth: `throw new StatusError("nope");` },
+      { auth: `export const x = 1; throw new StatusError("nope");` },
       { keepError: (e) => e instanceof StatusError },
     ).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(StatusError);

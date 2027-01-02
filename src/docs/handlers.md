@@ -662,6 +662,7 @@ const { render } = await import("@handlers/templates");
 - A new handler's module name is filled in from its name ("Auth helpers" becomes `auth-helpers`). You can change it; it must be unique and use only lowercase letters, numbers, `-` and `_`. Renaming a handler doesn't change its module name.
 - Only `@handlers/...` can be imported. Anything else, such as `node:fs`, a package name, a relative path or a URL, fails with "Only handler modules can be imported (@handlers/<name>)".
 - Importing an unknown name fails with "No handler module named 'x'". A syntax error or a throw in an imported module's top-level code fails the importing handler, with the module's name in the message. Error classes like `UnauthorizedError` thrown from an imported module keep their status code.
+- Only modules can be imported. Importing a script fails with "Handler 'x' is a script, not a module; add an export to import it", without running it. A script therefore can't be imported by the modules it loads either.
 - Import cycles work as in any ES modules.
 - Importing a handler that has a route only loads its exports; its `handle` isn't called.
 - Imports are resolved when a request runs, not when you save. Deleting or renaming a module that other handlers import isn't blocked, and those handlers fail until you fix the import.
