@@ -4,6 +4,7 @@ import { createContext, runInContext, type Context } from "node:vm";
 import { loadEsToolkit } from "./es-toolkit";
 import { isHandlerModule } from "./detect-module";
 import {
+  createScriptImporter,
   runHandlerModule,
   type HandlerModuleOptions,
 } from "./run-handler-module";
@@ -53,6 +54,7 @@ export const MODULES_UNSUPPORTED_MESSAGE =
  * A script (no top-level `import`/`export`) is wrapped in an async function to
  * support `await`; its syntax errors are thrown synchronously. An ES module is
  * run by `runHandlerModule` when `modules` is given, and is an error otherwise.
+ * The same goes for `import()` in a script.
  */
 export function runHandlerCode(
   handlerCode: string,
@@ -68,8 +70,10 @@ export function runHandlerCode(
     );
   }
   const code = new Transpiler({ loader: "ts" }).transformSync(handlerCode);
-  return runInContext(
-    `(async () => { ${code} })()`,
-    createHandlerContext(globals),
-  );
+  const context = createHandlerContext(globals);
+  return runInContext(`(async () => { ${code} })()`, context, {
+    importModuleDynamically: modules
+      ? createScriptImporter(context, modules)
+      : () => Promise.reject(new Error(MODULES_UNSUPPORTED_MESSAGE)),
+  });
 }

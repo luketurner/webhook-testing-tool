@@ -44,8 +44,15 @@ export const handlerController = {
       const handlerData = await req.json();
       const mtlsCaError = validateMtlsCa(handlerData?.mtls_ca);
       if (mtlsCaError) return apiResponse.error(mtlsCaError, 400);
+      // Method and path are checked as a pair, so a PUT with only one of them
+      // takes the other from the stored handler.
+      let route = {};
+      if ("method" in handlerData !== "path" in handlerData) {
+        const { method, path } = getHandler(req.params.id);
+        route = { method, path };
+      }
       const input = normalizeHandlerInput(
-        { ...handlerData, id: req.params.id },
+        { ...route, ...handlerData, id: req.params.id },
         { creating: false },
       );
       if ("error" in input) return apiResponse.error(input.error, 400);

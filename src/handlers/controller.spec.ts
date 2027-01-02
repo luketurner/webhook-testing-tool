@@ -857,6 +857,23 @@ describe("handlers/controller", () => {
       });
     });
 
+    test.each([
+      [{ method: "POST" }, { method: "POST", path: "/test" }],
+      [{ path: "/moved" }, { method: "GET", path: "/moved" }],
+    ])("keeps the stored route field on a PUT of %p", async (body, route) => {
+      await post(testHandler);
+      const response = await put(testHandler.id, body);
+      expect(response.status).toBe(200);
+      expect(getHandler(testHandler.id)).toMatchObject(route);
+    });
+
+    test("refuses a PUT that empties only one of method and path", async () => {
+      await post(testHandler);
+      const response = await put(testHandler.id, { path: "" });
+      expect(response.status).toBe(400);
+      expect(getHandler(testHandler.id).path).toBe("/test");
+    });
+
     test("needs both method and path, or neither", async () => {
       const response = await post({ ...testHandler, method: "GET", path: "" });
       expect(response.status).toBe(400);

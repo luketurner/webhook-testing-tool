@@ -113,6 +113,79 @@ describe("runHandlerCode() with modules", () => {
     expect(out.value).toBe("lazy");
   });
 
+  describe("import() in a script", () => {
+    test("resolves to the module's exports", async () => {
+      const out = await run(
+        `const { value } = await import("@handlers/lazy"); out.value = value;`,
+        { lazy: `export const value = "lazy";` },
+      );
+      expect(out.value).toBe("lazy");
+    });
+
+    test("shares one instance of each module within an execution", async () => {
+      const out = await run(
+        `
+        const a = await import("@handlers/counter");
+        const b = await import("@handlers/user");
+        out.values = [a.next(), b.value];
+      `,
+        {
+          counter: `let count = 0; export const next = () => ++count;`,
+          user: `import { next } from "@handlers/counter"; export const value = next();`,
+        },
+      );
+      // The static import runs first, when "user" is loaded.
+      expect(out.values).toEqual([2, 1]);
+    });
+
+    test("names the imported module that throws", async () => {
+      await expect(
+        run(`await import("@handlers/bad");`, {
+          bad: `throw new Error("boom");`,
+        }),
+      ).rejects.toThrow("Handler module 'bad': boom");
+    });
+
+    test("keeps errors that keepError picks as they are", async () => {
+      const error = await run(
+        `await import("@handlers/auth");`,
+        { auth: `throw new StatusError("nope");` },
+        { keepError: (e) => e instanceof StatusError },
+      ).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(StatusError);
+    });
+
+    test("refuses disallowed imports", async () => {
+      await expect(run(`await import("node:fs");`)).rejects.toThrow(
+        "Only handler modules can be imported",
+      );
+    });
+
+    test("is refused without module options", async () => {
+      await expect(
+        runHandlerCode(`await import("@handlers/x");`, {}),
+      ).rejects.toThrow(MODULES_UNSUPPORTED_MESSAGE);
+    });
+  });
+
+  test.each([
+    [
+      "a script",
+      `const all = await Promise.all([import("@handlers/x"), import("@handlers/x"), import("@handlers/z")]); out.values = all.map((m) => m.v);`,
+    ],
+    [
+      "a module",
+      `export async function handle() { const all = await Promise.all([import("@handlers/x"), import("@handlers/x"), import("@handlers/z")]); out.values = all.map((m) => m.v); }`,
+    ],
+  ])("supports concurrent import() calls in %s", async (_, code) => {
+    const out = await run(code, {
+      x: `import { w } from "@handlers/y"; export const v = w;`,
+      z: `import { w } from "@handlers/y"; export const v = w;`,
+      y: `await Promise.resolve(); export const w = 1;`,
+    });
+    expect(out.values).toEqual([1, 1, 1]);
+  });
+
   test("supports import cycles, including back to the handler itself", async () => {
     const out = await run(
       `

@@ -38,12 +38,29 @@ export async function runHandlerModule(
   options: HandlerModuleOptions,
 ): Promise<void> {
   const graph = new ModuleGraph(context, options);
-  const root = graph.create(options.moduleName, code);
+  const root = graph.createRoot(options.moduleName, code);
   await graph.evaluate(root);
 
   const handle = (root.namespace as Record<string, unknown>).handle;
   if (typeof handle !== "function") throw new Error(MISSING_HANDLE_MESSAGE);
   await handle(...options.handleArgs);
+}
+
+/**
+ * The `import()` of a script handler: loads `@handlers/<name>` modules into the
+ * script's context. One module graph is shared by all of the execution's
+ * imports.
+ */
+export function createScriptImporter(
+  context: Context,
+  options: HandlerModuleOptions,
+): (specifier: string) => Promise<Module> {
+  const graph = new ModuleGraph(context, options);
+  // AIDEV-NOTE: Has to resolve to the namespace. For import() in a script, Bun
+  // hands the handler whatever this returns; a Module has no exports on it. The
+  // types only allow a Module, hence the cast.
+  return async (specifier) =>
+    (await graph.importDynamically(specifier)).namespace as unknown as Module;
 }
 
 /** The modules of one execution, by module name. */
@@ -52,15 +69,27 @@ class ModuleGraph {
   private readonly names = new Map<Module, string | undefined>();
   private readonly imports = new Map<Module, Module[]>();
   private root: Module | undefined;
+  // Concurrent import() calls share modules, so linking happens one at a time
+  // and each module is only evaluated once.
+  private linking: Promise<void> = Promise.resolve();
+  private readonly evaluations = new Map<Module, Promise<void>>();
 
   constructor(
     private readonly context: Context,
     private readonly options: HandlerModuleOptions,
   ) {}
 
+  /** Creates the module for the handler being run. */
+  createRoot(moduleName: string | undefined, code: string): SourceTextModule {
+    return this.create(moduleName, code, true);
+  }
+
   /** Creates the module for handler code. Syntax errors are thrown here. */
-  create(moduleName: string | undefined, code: string): SourceTextModule {
-    const isRoot = this.root === undefined;
+  private create(
+    moduleName: string | undefined,
+    code: string,
+    isRoot = false,
+  ): SourceTextModule {
     let module: SourceTextModule;
     try {
       module = new SourceTextModule(transpiler.transformSync(code), {
@@ -72,7 +101,7 @@ class ModuleGraph {
     } catch (error) {
       throw isRoot ? error : this.wrapError(error, moduleName);
     }
-    this.root ??= module;
+    if (isRoot) this.root = module;
     this.names.set(module, moduleName);
     if (moduleName !== undefined) this.modules.set(moduleName, module);
     return module;
@@ -80,7 +109,24 @@ class ModuleGraph {
 
   /** Links and evaluates a module and everything it imports. */
   async evaluate(module: Module): Promise<void> {
-    if (module.status === "unlinked") {
+    await this.link(module);
+    // Imports are evaluated first, in the order ES modules would evaluate
+    // them, one at a time, so an error can be pinned on the module that threw.
+    // Evaluating an already evaluated module does nothing.
+    for (const each of this.evaluationOrder(module)) {
+      try {
+        await this.evaluateOnce(each);
+      } catch (error) {
+        throw each === this.root
+          ? error
+          : this.wrapError(error, this.names.get(each));
+      }
+    }
+  }
+
+  private link(module: Module): Promise<void> {
+    const linked = this.linking.then(async () => {
+      if (module.status !== "unlinked") return;
       await module.link((specifier, referencing) => {
         const imported = this.resolve(specifier);
         const list = this.imports.get(referencing) ?? [];
@@ -88,19 +134,19 @@ class ModuleGraph {
         this.imports.set(referencing, list);
         return imported;
       });
+    });
+    // A failed link is this caller's error, not the next one's.
+    this.linking = linked.catch(() => {});
+    return linked;
+  }
+
+  private evaluateOnce(module: Module): Promise<void> {
+    let evaluation = this.evaluations.get(module);
+    if (!evaluation) {
+      evaluation = module.evaluate();
+      this.evaluations.set(module, evaluation);
     }
-    // Imports are evaluated first, in the order ES modules would evaluate
-    // them, one at a time, so an error can be pinned on the module that threw.
-    // Evaluating an already evaluated module does nothing.
-    for (const each of this.evaluationOrder(module)) {
-      try {
-        await each.evaluate();
-      } catch (error) {
-        throw each === this.root
-          ? error
-          : this.wrapError(error, this.names.get(each));
-      }
-    }
+    return evaluation;
   }
 
   private resolve(specifier: string): SourceTextModule {
@@ -119,7 +165,7 @@ class ModuleGraph {
     return this.create(moduleName, code);
   }
 
-  private async importDynamically(specifier: string): Promise<Module> {
+  async importDynamically(specifier: string): Promise<Module> {
     const module = this.resolve(specifier);
     await this.evaluate(module);
     return module;

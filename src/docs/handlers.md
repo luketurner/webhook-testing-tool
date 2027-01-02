@@ -637,7 +637,7 @@ export async function handle(
 
 ### Scripts and modules
 
-Handler code with a top-level `import` or `export` is a module. Anything else is a script and runs exactly as before, so existing handlers don't change. (Mentions of `import` in strings or comments, type-only imports, and dynamic `import()` don't make a module.)
+Handler code with a top-level `import` or `export` is a module. Anything else is a script and runs exactly as before, so existing handlers don't change. (Mentions of `import` in strings or comments, type-only imports, and dynamic `import()` don't make a module.) A script can still use `await import("@handlers/<module name>")`, and doesn't need a `handle` function.
 
 ### The `handle` function
 
@@ -655,7 +655,7 @@ Every handler has a **module name**, and other handlers import it as `@handlers/
 import { requireApiKey, currentUser } from "@handlers/auth-helpers";
 import * as layout from "@handlers/layout";
 
-// Dynamic import works too
+// Dynamic import works too, in modules and in scripts
 const { render } = await import("@handlers/templates");
 ```
 
