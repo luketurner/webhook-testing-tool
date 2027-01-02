@@ -8,10 +8,10 @@ function encodeRfc8187(value: string): string {
 }
 
 /**
- * Serves bytes from an email as a file download. The sender controls both the
- * content and the filename, so the response never carries the declared content
- * type: an HTML or SVG attachment must not be able to run on the dashboard's
- * origin.
+ * Serves untrusted bytes (an email attachment, a stored file) as a file
+ * download. Whoever wrote them controls both the content and the filename, so
+ * the response never carries the declared content type: an HTML or SVG file
+ * must not be able to run on the dashboard's origin.
  */
 export function downloadResponse(
   content: Uint8Array<ArrayBuffer>,

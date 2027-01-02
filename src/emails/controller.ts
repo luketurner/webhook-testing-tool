@@ -3,7 +3,7 @@ import type { BunRequest } from "bun";
 import { z } from "zod/v4";
 import { timestampSchema } from "@/util/datetime";
 import { uuidSchema } from "@/util/uuid";
-import { downloadResponse } from "./download-response";
+import { downloadResponse } from "@/util/download-response";
 import {
   archiveEmail,
   bulkArchiveEmails,

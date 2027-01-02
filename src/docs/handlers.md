@@ -13,7 +13,8 @@ Handlers are transpiled from Typescript and executed in a sandboxed context with
 3. Access request-local state in `locals` or globally shared state in `shared`.
 4. Access additional execution context from `ctx`.
 5. Use a collection of utilities like `sleep`, `forward`, `jwt`, and `console`.
-6. Use the es-toolkit library as `_`.
+6. Read and write stored files with `files`, and parse uploads with `parseMultipart`.
+7. Use the es-toolkit library as `_`.
 
 ### Handler Chains
 
@@ -226,6 +227,24 @@ shared.count = count + 1; // overwrites changes made during the sleep
 - Objects are stored by reference, not copied. After `shared.last = resp`, later changes to `resp` also change `shared.last`.
 - Values from `req` and `ctx` are read-only, including when stored in `shared`. Store a copy, e.g. `shared.headers = JSON.parse(JSON.stringify(req.headers))`.
 
+### Files (`files`) and uploads (`parseMultipart`)
+
+Handlers share a file system stored in the database. `files` reads, writes, lists, moves and deletes files and folders, and `files.serve(path)` sends a stored file as the response. `await parseMultipart()` parses a `multipart/form-data` upload into its fields and files.
+
+```javascript
+// POST /upload: save each uploaded file under /uploads
+const form = await parseMultipart();
+if (!form) throw new UnsupportedMediaTypeError("Send multipart/form-data");
+for (const upload of form.files) {
+  files.write(`/uploads/${upload.filename}`, upload.content);
+}
+
+// GET /logo.png: serve a stored file
+if (!files.serve("/images/logo.png")) resp.status = 404;
+```
+
+See [Files](./files.md) for the full reference and more examples.
+
 ### Console Object (`console`)
 
 Capture debug information and logs.
@@ -435,7 +454,7 @@ An invalid argument, such as an object for `headers`, is an ordinary error: the 
 
 - **Don't forward to `wtt` itself** in a way that matches the same handler again. Nothing detects the loop.
 - Responses are buffered, so endless streams (such as server-sent events) end in a timeout. WebSockets aren't supported.
-- Request bodies over 100 KB are rejected with a 413 before any handler runs. The limit applies both as sent and once decoded.
+- Request bodies over 1 MB (`WTT_MAX_BODY_SIZE`) are rejected with a 413 before any handler runs. The limit applies both as sent and once decoded.
 - Query strings are re-encoded: `%20` becomes `+`, and `?flag` becomes `?flag=`. A signature over the exact URL won't match.
 - A compressed request body (`gzip`, `deflate`, `br` or `zstd`) is decoded when `wtt` receives it, over HTTP/1.1 and HTTP/2, so it's forwarded uncompressed, without its `Content-Encoding`. The header is kept if your handler passes on the bytes as sent (`body: ctx.requestEvent.request_body_encoded`) or replaces the body with one in that encoding, or if `wtt` couldn't decode the body (it's then forwarded as sent).
 - Over HTTP/1.1, some response headers are added or completed: `X-Powered-By`, an `ETag` if there is none, a `Content-Type` if there is none, and `; charset=utf-8` on text and JSON types without a charset. The status message isn't passed on.

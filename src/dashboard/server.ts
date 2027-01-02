@@ -14,10 +14,11 @@ import { tcpConnectionController } from "@/tcp-connections/controller";
 import { tcpHandlerController } from "@/tcp-handlers/controller";
 import { tcpHandlerExecutionController } from "@/tcp-handler-executions/controller";
 import { emailController } from "@/emails/controller";
+import { fileController } from "@/files/controller";
 import { userManagementController } from "@/user-management/controller";
 import { withAuth } from "@/auth/middleware";
 import { getRequestEventBySharedId } from "@/request-events/model";
-import { appEvents, type EmailEvent } from "@/db/events";
+import { appEvents, type EmailEvent, type FileEvent } from "@/db/events";
 import { requestEventMetaSchema } from "@/request-events/schema";
 import type { BunRequest } from "bun";
 import {
@@ -40,6 +41,7 @@ import {
   PUBLIC_SMTP_PORT,
   SMTP_DOMAINS,
   SMTP_MAX_SIZE,
+  MAX_FILE_SIZE,
 } from "@/config";
 import indexPage from "./index.html";
 import { manualPages } from "@/docs";
@@ -95,6 +97,7 @@ export const startDashboardServer = () =>
       ...buildController(tcpHandlerController),
       ...buildController(tcpHandlerExecutionController),
       ...buildController(emailController),
+      ...buildController(fileController),
       ...buildController(userManagementController),
       ...buildController(oauthConsentsController),
       ...buildController({
@@ -117,6 +120,7 @@ export const startDashboardServer = () =>
               publicSmtpPort: PUBLIC_SMTP_PORT,
               smtpDomains: SMTP_DOMAINS,
               smtpMaxSize: SMTP_MAX_SIZE,
+              maxFileSize: MAX_FILE_SIZE,
             });
           },
         },
@@ -251,10 +255,24 @@ function sseEndpoint(req: BunRequest, server: Bun.Server<undefined>) {
           }
         };
 
+        const onFileEvent = ({ action, path }: FileEvent) => {
+          try {
+            controller.enqueue(
+              `data: ${JSON.stringify({
+                type: `file:${action}`,
+                payload: { path },
+              })}\n\n`,
+            );
+          } catch (error) {
+            console.error(`Error sending file:${action} event:`, error);
+          }
+        };
+
         appEvents.on("request:created", onRequestCreated);
         appEvents.on("request:updated", onRequestUpdated);
         appEvents.on("tcp_connection", onTcpConnectionEvent);
         appEvents.on("email", onEmailEvent);
+        appEvents.on("file", onFileEvent);
 
         // Keep-alive ping every 30 seconds
         const keepAlive = setInterval(() => {
@@ -273,6 +291,7 @@ function sseEndpoint(req: BunRequest, server: Bun.Server<undefined>) {
           appEvents.off("request:updated", onRequestUpdated);
           appEvents.off("tcp_connection", onTcpConnectionEvent);
           appEvents.off("email", onEmailEvent);
+          appEvents.off("file", onFileEvent);
         };
       } catch (error) {
         console.error("Error setting up SSE stream:", error);

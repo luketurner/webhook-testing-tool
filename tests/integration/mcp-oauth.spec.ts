@@ -221,7 +221,7 @@ describe("MCP OAuth flow", () => {
     const mcpResponse = await callMcp(tokens.access_token);
     expect(mcpResponse.status).toBe(200);
     const rpc = await mcpResponse.json();
-    expect(rpc.result.tools).toHaveLength(19);
+    expect(rpc.result.tools).toHaveLength(25);
     const names = rpc.result.tools.map((t: { name: string }) => t.name);
     expect(names).toContain("list-http-requests");
     expect(names).toContain("send-http-request");

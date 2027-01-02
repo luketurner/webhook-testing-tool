@@ -148,6 +148,80 @@ export const HANDLER_TYPE_DECLARATIONS = `
     // Shared state object (persisted across requests and handlers)
     declare var shared: Record<string, any>;
 
+    declare interface FileInfo {
+      /** Normalized absolute path, e.g. "/public_html/index.html" */
+      path: string;
+      /** The last path segment */
+      name: string;
+      kind: "file" | "folder";
+      /** Null for folders */
+      content_type: string | null;
+      /** Bytes of content (0 for folders) */
+      size: number;
+      /** Milliseconds since the epoch */
+      created_at: number;
+      updated_at: number;
+    }
+
+    declare interface FileWriteOptions {
+      /** Defaults to the file's current content type, or one guessed from its name */
+      contentType?: string;
+    }
+
+    declare interface Files {
+      /** A file's content, base64-encoded, or null if there's no file at the path */
+      read(path: string): string | null;
+      /** A file's content as UTF-8 text, or null if there's no file at the path */
+      readText(path: string): string | null;
+      /** Creates or replaces a file (content base64-encoded), creating missing folders */
+      write(path: string, base64: string, options?: FileWriteOptions): FileInfo;
+      /** Creates or replaces a file with UTF-8 text, creating missing folders */
+      writeText(path: string, text: string, options?: FileWriteOptions): FileInfo;
+      /** Metadata for a file or folder, or null if nothing is at the path */
+      stat(path: string): FileInfo | null;
+      /** The entries in a folder (default "/"); a missing folder is empty */
+      list(folder?: string, options?: { recursive?: boolean }): FileInfo[];
+      exists(path: string): boolean;
+      /** Creates a folder and any missing parents */
+      createFolder(path: string): FileInfo;
+      /** Deletes a file, or a folder and everything in it. False if nothing was there */
+      delete(path: string): boolean;
+      /** Moves or renames a file or folder. Never overwrites */
+      move(from: string, to: string): FileInfo;
+      /**
+       * Sends a stored file as the response: sets resp.body_raw and the
+       * Content-Type header, and removes headers that described or cached the
+       * previous body. Returns false, leaving resp alone, if there's no file
+       * at the path.
+       */
+      serve(path: string): boolean;
+    }
+
+    /** The shared file system, stored in the database. */
+    declare var files: Files;
+
+    declare interface MultipartFile {
+      /** The form field name */
+      field: string;
+      filename: string;
+      contentType: string;
+      size: number;
+      /** Base64-encoded, ready for files.write */
+      content: string;
+    }
+
+    declare interface MultipartForm {
+      /** Text fields. A repeated field keeps its last value */
+      fields: Record<string, string>;
+      files: MultipartFile[];
+    }
+
+    /**
+     * Parses a multipart/form-data body (default: req). Resolves to null if
+     * the request isn't multipart/form-data.
+     */
+    declare function parseMultipart(request?: HandlerRequest): Promise<MultipartForm | null>;
+
     // Promise-related helpers
     declare var sleep: (ms: number) => Promise<void>;
 

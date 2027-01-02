@@ -468,3 +468,70 @@ body {
   flex: 1;
   min-width: 0;
 }
+
+/* Breadcrumbs */
+.wtt-breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  min-width: 0;
+}
+.wtt-breadcrumb-link {
+  color: var(--wtt-link);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.wtt-breadcrumb-link:hover {
+  text-decoration: underline;
+}
+.wtt-breadcrumb-current {
+  color: var(--wtt-text);
+  overflow-wrap: anywhere;
+}
+
+/* File drop zone */
+.wtt-drop-zone {
+  border: 1px dashed var(--wtt-rule);
+  border-radius: 6px;
+  padding: var(--mantine-spacing-lg);
+  color: var(--wtt-text-muted);
+  font-size: 14px;
+}
+.wtt-drop-zone[data-over] {
+  border-color: var(--wtt-accent-rule);
+  background: var(--wtt-active-bg);
+  color: var(--wtt-active-text);
+}
+.wtt-drop-zone[data-disabled] {
+  opacity: 0.6;
+}
+
+/* Image preview */
+.wtt-image-preview {
+  border: 1px solid var(--wtt-rule);
+  border-radius: 6px;
+  padding: var(--mantine-spacing-sm);
+  background: var(--wtt-code-bg);
+  display: inline-block;
+  max-width: 100%;
+}
+.wtt-image-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  height: auto;
+}
+
+/* Icon beside a list row's label */
+.wtt-list-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.wtt-list-label > svg {
+  flex: none;
+  color: var(--wtt-text-muted);
+}

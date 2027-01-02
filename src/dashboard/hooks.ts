@@ -253,6 +253,8 @@ export interface ServerConfig {
   smtpDomains: string[];
   /** Largest accepted message, in bytes. */
   smtpMaxSize: number;
+  /** Largest file the file system stores, in bytes (WTT_MAX_FILE_SIZE). */
+  maxFileSize: number;
 }
 
 export function useServerConfig() {

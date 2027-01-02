@@ -21,6 +21,7 @@ export const MANUAL_SECTIONS: { label: string; pages: [string, string][] }[] = [
     pages: [
       ["handlers", "Handlers"],
       ["tcp-handlers", "TCP handlers"],
+      ["files", "Files"],
     ],
   },
   {

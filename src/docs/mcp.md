@@ -1,6 +1,6 @@
 # MCP Server
 
-Webhook Testing Tool includes a built-in [MCP](https://modelcontextprotocol.io) (Model Context Protocol) server, so AI clients like Claude can inspect captured requests and emails, manage webhook handlers, and debug JWTs.
+Webhook Testing Tool includes a built-in [MCP](https://modelcontextprotocol.io) (Model Context Protocol) server, so AI clients like Claude can inspect captured requests and emails, manage webhook handlers and stored files, and debug JWTs.
 
 ## Connecting
 
@@ -41,6 +41,12 @@ If the dashboard is deployed behind a reverse proxy, set the `WTT_BASE_URL` envi
 | `create-handler` | Create a new webhook handler. |
 | `update-handler` | Update fields on an existing webhook handler. |
 | `delete-handler` | Permanently delete a webhook handler. |
+| `list-files` | List the files and folders in a folder of the [file system](./files.md) (`recursive: true` for everything under it). |
+| `get-file` | Get a file's metadata and content: `text` for text files that are valid UTF-8, otherwise `base64`. |
+| `write-file` | Create or replace a file from `text` or `base64`, creating missing folders. |
+| `create-folder` | Create a folder and any missing parents. |
+| `move-file` | Move or rename a file or folder. Never overwrites. |
+| `delete-file` | Permanently delete a file, or a folder and everything in it. |
 | `inspect-jwt` | Decode a JWT's header and payload (no signature check). |
 | `verify-jwt` | Verify a JWT's signature and claims against a key, JWKS, or JWKS URL. |
 | `list-manual-pages` | List the built-in manual pages. |

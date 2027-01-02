@@ -10,6 +10,12 @@ export {
   Copy,
   Download,
   ExternalLink,
+  File as FileIcon,
+  Folder,
+  FolderPlus,
+  FilePlus,
+  FolderUp,
+  Pencil,
   GripVertical,
   Link as LinkIcon,
   Link2Off,
@@ -25,6 +31,7 @@ export {
   Search,
   Sun,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 export type { LucideIcon as Icon } from "lucide-react";

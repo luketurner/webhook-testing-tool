@@ -8,6 +8,7 @@ import { RequestPage } from "./pages/request-page";
 import { SharedRequestPage } from "./pages/shared-request-page";
 import { TcpConnectionPage } from "./pages/tcp-connection-page";
 import { EmailPage } from "./pages/email-page";
+import { FilesPage } from "./pages/files-page";
 import { TcpHandlerPage } from "./pages/tcp-handler-page";
 import { UserManagementPage } from "@/user-management/page";
 import { DesignSystemProvider } from "@/design-system";
@@ -67,6 +68,7 @@ export function App() {
                           element={<TcpConnectionPage />}
                         />
                         <Route path="/emails/:id" element={<EmailPage />} />
+                        <Route path="/files" element={<FilesPage />} />
                         <Route
                           path="/tcp-handler"
                           element={<TcpHandlerPage />}
